@@ -40,6 +40,7 @@ export const Route = createFileRoute('/sitemap.xml')({
           { path: '/' },
           { path: DOCS_PATHS.whatsappWebApi },
           ...Object.values(TOOL_PAGES).map((tool) => ({ path: tool.path })),
+          { path: DOCS_PATHS.messageStudio },
           { path: '/blog' },
           ...(await blogEntries()),
           ...source.getPages().map((page) => ({ path: page.url, lastmod: gitDates[page.path]?.modified })),

@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "VITE_EASY_API_URL=http://localhost:8002 vite dev --port 3000",
     "build": "vite build",
+    "dev:message-studio": "vite --config vite.message-studio.config.ts",
+    "build:message-studio": "vite build --config vite.message-studio.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint",

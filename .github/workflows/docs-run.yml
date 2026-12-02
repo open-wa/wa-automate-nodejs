@@ -23,6 +23,7 @@ on:
     branches: [master]
     paths:
       - 'apps/docs/**'
+      - 'apps/dashboard-neo/**'
       - 'packages/schema/**'
       - 'packages/config/**'
       - 'packages/client/src/**'

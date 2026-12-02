@@ -7,7 +7,7 @@
     "predev": "pnpm openapi && pnpm asyncapi",
     "prebuild": "pnpm openapi",
     "dev": "vite dev",
-    "build": "pnpm workspace-docs && vite build",
+    "build": "pnpm workspace-docs && pnpm --filter @open-wa/dashboard-neo build:message-studio && vite build",
     "start": "serve dist/client",
     "types": "pnpm workspace-docs && fumadocs-mdx && tsc --noEmit",
     "check": "pnpm workspace-docs && pnpm check:ste && fumadocs-mdx && tsc --noEmit",
