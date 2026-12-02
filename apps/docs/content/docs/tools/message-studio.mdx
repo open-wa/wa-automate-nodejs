@@ -1,0 +1,26 @@
+---
+title: WhatsApp Message Studio
+sidebarTitle: Message Studio
+seoTitle: "WhatsApp Interactive Message Builder | open-wa"
+description: Build WhatsApp reply buttons, lists, forms, and cards in your browser. Try the message preview and copy OpenWA JavaScript, cURL, or JSON.
+---
+
+# WhatsApp Message Studio
+
+## How to build WhatsApp reply buttons
+
+1. Select **Reply buttons**, enter the message body, and add the labels people will tap.
+2. Give each button a stable reply key, such as `track_order`. Your bot uses that key to handle the reply even if you edit the label later.
+3. Select **Try message** and tap a button to see the simulated reply. Select **Copy code** to use the message in your project.
+
+Use **Menu** for choices grouped into sections, **Questions** for a form, and **Image cards** for products or options with photos. The [interactive messages guide](/docs/guides/interactive-messages) covers the document format and the rules for combining actions.
+
+## How to send the message from your app
+
+Choose **JavaScript** for a snippet that calls `client.sendInteractive()`, **HTTP** for a cURL request to Easy API, or **JSON** for the message document. **Download example** includes a Bun script and the message JSON.
+
+Sending requires a linked OpenWA session and an applied [license](/docs/licensing/pricing). To act on replies, choose **Handle replies** and register the listener before sending. See the [interactive response event](/docs/reference/client/events#interactiveresponse) for reply keys, list selections, and form answers.
+
+## Does the WhatsApp preview send a real message?
+
+The editor and preview run in your browser without a WhatsApp session or API key. **Try message** simulates clicks locally. Your draft stays in that browser, and copying or downloading the code leaves WhatsApp untouched. The preview shows the message structure and actions. The exact appearance can vary by WhatsApp version.

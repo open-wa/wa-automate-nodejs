@@ -3,9 +3,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL('./message-studio', import.meta.url)),
-  base: '/tools/message-studio/',
+  base: command === 'serve' ? '/tools/message-studio/' : '/tools/message-studio-editor/',
   publicDir: false,
   resolve: {
     alias: {
@@ -16,7 +16,7 @@ export default defineConfig({
   },
   plugins: [tailwindcss(), react()],
   build: {
-    outDir: fileURLToPath(new URL('../docs/public/tools/message-studio', import.meta.url)),
+    outDir: fileURLToPath(new URL('../docs/public/tools/message-studio-editor', import.meta.url)),
     emptyOutDir: true,
   },
-});
+}));

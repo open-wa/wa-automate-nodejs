@@ -20,7 +20,7 @@ export const DOCS_PATHS = {
   releases: RELEASES_URL,
   overview: '/docs',
   apiExplorer: '/api-explorer/',
-  messageStudio: '/tools/message-studio/',
+  tools: '/docs/tools',
   projectBuilder: '/new/',
   whatsappWebApi: '/whatsapp-web-api',
   quickstart: '/docs/getting-started/quickstart',

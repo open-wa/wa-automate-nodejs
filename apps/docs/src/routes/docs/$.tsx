@@ -11,6 +11,7 @@ import { QuickstartPre } from '@/components/quickstart-command';
 import { GrowthMetricsPreference } from '@/components/growth-metrics-preference';
 import { recordGuideLink, type GrowthGuide } from '@/lib/growth-metrics';
 import { DocsPageHeader } from '@/components/docs-page-header';
+import { MessageStudioFrame } from '@/components/message-studio-frame';
 import {
   getAbsoluteDocsUrl,
   getDocsDocumentTitle,
@@ -129,16 +130,18 @@ const clientLoader = browserCollections.docs.createClientLoader<{
   component({ toc, frontmatter, default: MDX }, { pagePath, crumbs }) {
     const normalizedPagePath = pagePath.replace(/^\/+/, '').replace(/\.mdx$/, '');
     const isCompactClientReference = normalizedPagePath === 'reference/client/client';
+    const isMessageStudio = normalizedPagePath === 'tools/message-studio';
+    const fullWidth = isCompactClientReference || isMessageStudio;
     const pageClass = isCompactClientReference ? 'docs-reference-page' : 'docs-guide-page';
     const growthGuide = trackedGuides.get(pagePath);
     const isQuickstart = pagePath === QUICKSTART_PAGE;
 
     return (
       <DocsPage
-        full={isCompactClientReference}
+        full={fullWidth}
         className={frontmatter.numberedSections ? `${pageClass} docs-numbered-sections` : pageClass}
-        toc={isCompactClientReference ? [] : toc.filter((item) => item.depth > 1)}
-        tableOfContent={{ enabled: !isCompactClientReference }}
+        toc={fullWidth ? [] : toc.filter((item) => item.depth > 1)}
+        tableOfContent={{ enabled: !fullWidth }}
         breadcrumb={{ enabled: false }}
       >
         <DocsPageHeader
@@ -147,6 +150,7 @@ const clientLoader = browserCollections.docs.createClientLoader<{
           pagePath={pagePath}
           crumbs={crumbs}
         />
+        {isMessageStudio && <MessageStudioFrame />}
         <DocsBody
           className="pb-20 sm:pb-0"
           onClickCapture={growthGuide ? (event) => recordGuideLink(growthGuide, event.target) : undefined}

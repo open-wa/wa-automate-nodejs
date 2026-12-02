@@ -26,7 +26,7 @@ export function baseOptions(): BaseLayoutProps {
       {
         text: 'Resources', type: 'menu', items: [
           { text: 'API Explorer', url: DOCS_PATHS.apiExplorer },
-          { text: 'Message Studio', url: DOCS_PATHS.messageStudio, external: true },
+          { text: 'Tools', url: DOCS_PATHS.tools },
           { text: 'Pricing', url: DOCS_PATHS.pricing },
           { text: 'Releases', url: DOCS_PATHS.releases, external: true },
           { text: 'GitHub', url: REPO_URL, external: true },
