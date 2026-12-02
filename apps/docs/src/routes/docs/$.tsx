@@ -12,6 +12,9 @@ import { GrowthMetricsPreference } from '@/components/growth-metrics-preference'
 import { recordGuideLink, type GrowthGuide } from '@/lib/growth-metrics';
 import { DocsPageHeader } from '@/components/docs-page-header';
 import { MessageStudioFrame } from '@/components/message-studio-frame';
+import { ToolsCatalog } from '@/components/tools/catalog';
+import { ToolWorkbench } from '@/components/tools/workbench';
+import { findPublicTool } from '@/lib/public-tools';
 import {
   getAbsoluteDocsUrl,
   getDocsDocumentTitle,
@@ -130,9 +133,11 @@ const clientLoader = browserCollections.docs.createClientLoader<{
   component({ toc, frontmatter, default: MDX }, { pagePath, crumbs }) {
     const normalizedPagePath = pagePath.replace(/^\/+/, '').replace(/\.mdx$/, '');
     const isCompactClientReference = normalizedPagePath === 'reference/client/client';
-    const isMessageStudio = normalizedPagePath === 'tools/message-studio';
-    const fullWidth = isCompactClientReference || isMessageStudio;
-    const pageClass = isCompactClientReference ? 'docs-reference-page' : 'docs-guide-page';
+    const tool = findPublicTool(normalizedPagePath);
+    const isToolsIndex = normalizedPagePath === 'tools/index';
+    const isToolsPage = !!tool || isToolsIndex;
+    const fullWidth = isCompactClientReference || isToolsPage;
+    const pageClass = isToolsPage ? 'docs-tools-page' : isCompactClientReference ? 'docs-reference-page' : 'docs-guide-page';
     const growthGuide = trackedGuides.get(pagePath);
     const isQuickstart = pagePath === QUICKSTART_PAGE;
 
@@ -149,8 +154,11 @@ const clientLoader = browserCollections.docs.createClientLoader<{
           description={frontmatter.description}
           pagePath={pagePath}
           crumbs={crumbs}
+          showActions={!isToolsPage}
         />
-        {isMessageStudio && <MessageStudioFrame />}
+        {isToolsIndex && <ToolsCatalog />}
+        {tool?.id === 'message-studio' && <MessageStudioFrame />}
+        {tool && tool.id !== 'message-studio' && <ToolWorkbench id={tool.id} />}
         <DocsBody
           className="pb-20 sm:pb-0"
           onClickCapture={growthGuide ? (event) => recordGuideLink(growthGuide, event.target) : undefined}

@@ -60,6 +60,8 @@ A video note shows as a circle. Supply a square MP4 of 60 seconds or less; video
 
 ## Voice notes
 
+Use the [voice note converter](/docs/tools/voice-note-converter) to prepare a mono Ogg Opus file in your browser.
+
 ```ts
 await client.sendPtt(chatId, './reply.mp3');
 await client.sendPtt(chatId, './voice.ogg', { quotedMsgId: messageId });
@@ -172,6 +174,8 @@ A sticker holds at most 10 seconds, so a longer video is cut to its first 10 sec
 H.264 MP4 and WebM videos work everywhere. The session's browser usually can't read HEVC (H.265) video, which iPhones record by default, so open-wa converts it with [ffmpeg](https://ffmpeg.org/download.html) when ffmpeg is installed on the machine that runs open-wa. ffmpeg doesn't come with open-wa. If it's missing, the send fails and the log tells you to install it. Animated GIF and WebP inputs also become animated stickers.
 
 ### Send a sound sticker
+
+Use [Sound Sticker Studio](/docs/tools/sound-sticker-studio) to prepare a WebP and audio clip, or check an existing animation in the [Animated WebP inspector](/docs/tools/webp-inspector).
 
 Set `audio` to send a sticker with a sound the recipient can play. `audio: true` keeps the video's own sound, cut to the same part of the video as the sticker:
 

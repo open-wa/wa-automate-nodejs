@@ -10,6 +10,7 @@ type DocsPageHeaderProps = Readonly<{
   description?: string;
   pagePath: string;
   crumbs?: ReadonlyArray<Crumb>;
+  showActions?: boolean;
 }>;
 
 export function DocsPageHeader({
@@ -17,6 +18,7 @@ export function DocsPageHeader({
   description,
   pagePath,
   crumbs = [],
+  showActions = true,
 }: DocsPageHeaderProps) {
   return (
     <header className="docs-page-header">
@@ -34,7 +36,7 @@ export function DocsPageHeader({
         <DocsTitle>{title}</DocsTitle>
         {description ? <DocsDescription>{description}</DocsDescription> : null}
       </div>
-      <PageActions pagePath={pagePath} />
+      {showActions && <PageActions pagePath={pagePath} />}
     </header>
   );
 }

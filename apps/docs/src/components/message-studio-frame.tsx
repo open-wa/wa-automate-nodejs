@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { useRouterState } from '@tanstack/react-router';
 
 export function MessageStudioFrame() {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const search = useRouterState({ select: (state) => state.location.searchStr });
+  const preset = new URLSearchParams(search).get('preset');
+  const source = `/tools/message-studio-editor/${preset ? `?preset=${encodeURIComponent(preset)}` : ''}`;
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -20,7 +24,8 @@ export function MessageStudioFrame() {
       if (!app) return;
 
       resize = new ResizeObserver(() => {
-        frame.style.height = `${Math.ceil(app.getBoundingClientRect().height)}px`;
+        frame.style.height = `${Math.ceil(app.getBoundingClientRect().height) + 2}px`;
+        app.ownerDocument.documentElement.style.overflowY = 'hidden';
       });
       resize.observe(app);
     };
@@ -41,7 +46,7 @@ export function MessageStudioFrame() {
     <iframe
       ref={frameRef}
       title="WhatsApp Message Studio editor"
-      src="/tools/message-studio-editor/"
+      src={source}
       height={740}
       className="block min-h-[36rem] w-full rounded-xl border border-border bg-background"
     />

@@ -14,8 +14,8 @@ createRoot(root).render(
         <a href="https://openwa.dev/docs/guides/interactive-messages" className="text-sm text-primary">Interactive messages guide</a>
       </nav>
     </header>}
-    <main className="mx-auto max-w-[100rem] px-4 pb-8 sm:px-6">
-      <MessageStudio />
+    <main className="mx-auto max-w-[100rem] px-3 pb-3 sm:px-4">
+      <MessageStudio embedded={!import.meta.env.DEV} presetId={new URLSearchParams(window.location.search).get('preset')} />
     </main>
     <Toaster />
   </>,

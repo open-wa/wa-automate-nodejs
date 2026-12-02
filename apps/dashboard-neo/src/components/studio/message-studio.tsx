@@ -9,6 +9,7 @@ import { MessagePreview } from "@/components/studio/message-preview"
 import { useBrowserDraft } from "@/lib/studio/use-browser-draft"
 import { apiExampleFiles, copyStudioCode, downloadStudioArchive } from "@/lib/studio/files"
 import { acceptsMessageDraft, codeFormats, fieldId, initialMessageDraft, messageCode, messageExamples, messageKinds, pathValue, supportsReply, updatePath, validateMessage, type CodeFormat, type FieldPath } from "@/lib/studio/messages"
+import { findMessagePreset } from "@/lib/studio/public-presets"
 
 type SendPanel = {
   open: boolean
@@ -17,8 +18,14 @@ type SendPanel = {
   content: InteractiveContent
 }
 
-export function MessageStudio({ renderSend }: { renderSend?: (panel: SendPanel) => ReactNode }) {
-  const [draft, setDraft, saved] = useBrowserDraft("openwa-message-studio-v1", initialMessageDraft, acceptsMessageDraft)
+export function MessageStudio({ renderSend, embedded, presetId }: { renderSend?: (panel: SendPanel) => ReactNode; embedded?: boolean; presetId?: string | null }) {
+  const preset = findMessagePreset(presetId)
+  const examples = preset ? { ...messageExamples, [preset.kind]: preset.content } : messageExamples
+  const [draft, setDraft, saved] = useBrowserDraft(
+    preset ? `openwa-message-studio-v1-${preset.id}` : "openwa-message-studio-v1",
+    preset ? { active: preset.kind, documents: examples } : initialMessageDraft,
+    acceptsMessageDraft,
+  )
   const [view, setView] = useState<StudioView>("edit")
   const [format, setFormat] = useState<CodeFormat>("javascript")
   const [purpose, setPurpose] = useState<"send" | "replies">("send")
@@ -63,11 +70,11 @@ export function MessageStudio({ renderSend }: { renderSend?: (panel: SendPanel) 
     } catch { toast.error("The example couldn't be downloaded. Try again.") }
   }
   return <>
-    <StudioLayout title="Message studio" description="Preview a message and copy the code." view={view} onViewChange={setView} previewLabel="Try message"
+    <StudioLayout title="Message studio" description="Preview a message and copy the code." view={view} onViewChange={setView} previewLabel="Try message" embedded={embedded}
       actions={<><span role="status" className="studio-note">{saved}</span>{renderSend && <span className="studio-desktop-actions"><Button variant="outline" disabled={!valid} onClick={() => setSendOpen(true)}>Send to chat</Button></span>}<Button disabled={!code} onClick={() => void copyStudioCode(code, () => setView("code"))}>Copy code</Button></>}
       mobileActions={renderSend && <Button variant="outline" disabled={!valid} onClick={() => setSendOpen(true)}>Send to chat</Button>}
       navigation={<div className="studio-message-navigation"><div className="studio-type-picker"><StudioTypeChoices label="Message type" value={kind} choices={messageKinds} onChange={active => { setDraft(previous => ({ ...previous, active })); setSelected("actions.0.label"); setPurpose("send") }} /></div>
-        <Button variant="ghost" size="sm" onClick={() => { setDraft(previous => ({ ...previous, documents: { ...previous.documents, [kind]: structuredClone(messageExamples[kind]) }, ...(kind === "native" ? { nativeSource: undefined } : {}) })); setSelected("actions.0.label") }}>Reset example</Button></div>}
+        <Button variant="ghost" size="sm" onClick={() => { setDraft(previous => ({ ...previous, documents: { ...previous.documents, [kind]: structuredClone(examples[kind]) }, ...(kind === "native" ? { nativeSource: undefined } : {}) })); setSelected("actions.0.label") }}>Reset example</Button></div>}
       inspector={<MessageEditor content={content} kind={kind} change={change} errors={validation.errors} selected={selected} select={path => setSelected(path.join("."))} details={openDetails}
         nativeSource={draft.nativeSource ?? JSON.stringify(content, null, 2)} nativeError={native.error} onNativeChange={nativeSource => setDraft(previous => ({ ...previous, nativeSource }))} />}
       preview={native.error ? <EmptyStudio title="Check the message JSON"><p className="studio-note">Fix the JSON to see the preview.</p></EmptyStudio> : <MessagePreview content={content} valid={valid} edit={edit} view={view} onViewChange={setView} selected={selected} />}

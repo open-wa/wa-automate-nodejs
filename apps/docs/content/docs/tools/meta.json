@@ -1,5 +1,15 @@
 {
   "title": "Tools",
   "icon": "Wrench",
-  "pages": ["index", "message-studio"]
+  "pages": [
+    "index",
+    "sound-sticker-studio",
+    "message-studio",
+    "webp-inspector",
+    "voice-note-converter",
+    "whatsapp-link-builder",
+    "message-templates",
+    "webhook-inspector",
+    "config-checker"
+  ]
 }

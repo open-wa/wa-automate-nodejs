@@ -21,12 +21,12 @@ export function baseOptions(): BaseLayoutProps {
       { type: 'custom', secondary: true, children: <GetLicenseButton className="license-header-button" /> },
       { text: 'Docs', url: DOCS_PATHS.overview },
       { text: 'API reference', url: DOCS_PATHS.referenceClient },
+      { text: 'Tools', url: DOCS_PATHS.tools, active: 'nested-url' },
       { text: 'Integrations', url: DOCS_PATHS.integrations },
       { text: 'Blog', url: DOCS_PATHS.blog, active: 'nested-url' },
       {
         text: 'Resources', type: 'menu', items: [
           { text: 'API Explorer', url: DOCS_PATHS.apiExplorer },
-          { text: 'Tools', url: DOCS_PATHS.tools },
           { text: 'Pricing', url: DOCS_PATHS.pricing },
           { text: 'Releases', url: DOCS_PATHS.releases, external: true },
           { text: 'GitHub', url: REPO_URL, external: true },
