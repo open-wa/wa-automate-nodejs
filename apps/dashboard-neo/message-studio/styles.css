@@ -20,12 +20,12 @@ main .studio .studio-heading {
     display: none;
   }
 
-  main .studio .studio-panels[data-view] .studio-panel,
-  main .studio .studio-panels .studio-preview > .studio-panel-heading {
+  main .studio .studio-panels[data-view] :is(.studio-preview, .studio-code) {
     display: block;
   }
 
-  main .studio .studio-panel.studio-editor {
+  main .studio .studio-panels[data-view] .studio-editor,
+  main .studio .studio-panels .studio-preview > .studio-panel-heading {
     display: flex;
   }
 
