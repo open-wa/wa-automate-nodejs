@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { BlogArticle, BlogLayout } from '@/components/blog';
 import { publicEditorialImageUrl } from '@/lib/editorial-markdown';
-import { getAbsoluteDocsUrl, getDocsSocialMeta, getPageImage } from '@/lib/og';
+import { getAbsoluteDocsUrl, getBlogPostingSchema, getDocsSocialMeta, getPageImage } from '@/lib/og';
 
 function articleCanonical(value: string | null | undefined, path: string) {
   try {
@@ -24,6 +24,7 @@ export const Route = createFileRoute('/blog/$slug')({
   head: ({loaderData:article}) => article ? ({
     meta:[...getDocsSocialMeta({title:article.seo.title || `${article.title} — open-wa`,description:article.seo.description || article.description,url:articleCanonical(article.seo.canonical, article.url),imageUrl:getAbsoluteDocsUrl(article.image || getPageImage([]).url)}),{property:'og:type',content:'article'},{name:'author',content:'open-wa'},...(article.publishedAt ? [{property:'article:published_time',content:article.publishedAt}] : []),...(article.seo.robots ? [{name:'robots',content:article.seo.robots}] : [])],
     links:[{rel:'canonical',href:articleCanonical(article.seo.canonical, article.url)}],
+    scripts:[{type:'application/ld+json',children:JSON.stringify(getBlogPostingSchema({title:article.title,description:article.seo.description || article.description,url:articleCanonical(article.seo.canonical, article.url),imageUrl:getAbsoluteDocsUrl(article.image || getPageImage([]).url),publishedAt:article.publishedAt,updatedAt:article.updatedAt}))}],
   }) : {},
   component: Article,
   notFoundComponent: () => <BlogLayout><h1>Article not found</h1><a href="/blog">Browse the blog →</a></BlogLayout>,
