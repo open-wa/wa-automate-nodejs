@@ -38,10 +38,10 @@ const apiKey = process.env.WA_API_KEY;
 if (!url) throw new Error('Set EASY_API_URL to the Easy API base URL');
 
 const client = await SocketClient.connect(url, apiKey);
+console.log('Easy API event stream connected');
 
-client.socket.on('connect', () => console.log('Easy API event stream connected'));
+client.socket.on('connect', () => console.log('Easy API event stream reconnected'));
 client.socket.on('disconnect', (reason) => console.warn('Event stream disconnected:', reason));
-client.socket.on('connect_error', (error) => console.error('Event stream connection failed:', error));
 
 await client.onMessage((message) => {
   console.log('Incoming message:', message.from, message.body);
@@ -137,7 +137,9 @@ The `client.socket` event hooks report the SSE connection. They do not indicate 
 
 ## Reconnect and shutdown
 
-`SocketClient.connect()` waits for the first SSE connection before resolving. The underlying event source retries a dropped stream; listeners are registered again after it reconnects. HTTP command calls can fail independently, so handle command errors at the call site.
+`SocketClient.connect()` resolves after the first SSE connection opens. Run startup code after the `await`, or use `client.onConnected(callback)` in a helper that receives an existing client. The callback runs immediately when the stream is already open. A `client.socket.on('connect', callback)` listener attached after the `await` fires on later reconnects.
+
+The underlying event source retries a dropped stream and registers the listeners again after it reconnects. HTTP command calls can fail independently, so handle command errors at the call site.
 
 If you need to initiate a reconnect yourself, call `reconnect()`. Use `close()` or `disconnect()` when stopping the consumer:
 
