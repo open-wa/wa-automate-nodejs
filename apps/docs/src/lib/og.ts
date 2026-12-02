@@ -226,7 +226,6 @@ export function getBlogPostingSchema({
   publishedAt?: string | null;
   updatedAt?: string | null;
 }>) {
-  const modified = updatedAt || publishedAt;
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -239,7 +238,7 @@ export function getBlogPostingSchema({
         image: imageUrl,
         inLanguage: 'en',
         ...(publishedAt ? { datePublished: publishedAt } : {}),
-        ...(modified ? { dateModified: modified } : {}),
+        ...(updatedAt ? { dateModified: updatedAt } : {}),
         author: { '@id': SCHEMA_IDS.organization },
         publisher: { '@id': SCHEMA_IDS.organization },
         isPartOf: { '@id': SCHEMA_IDS.website },
