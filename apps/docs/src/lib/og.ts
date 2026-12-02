@@ -207,6 +207,63 @@ export function getDocsPageSchema({
   };
 }
 
+/**
+ * Structured data for a blog post: a BlogPosting by open-wa with breadcrumbs
+ * back to the blog index. Dates come from the CMS and are left out when unset.
+ */
+export function getBlogPostingSchema({
+  title,
+  description,
+  url,
+  imageUrl,
+  publishedAt,
+  updatedAt,
+}: Readonly<{
+  title: string;
+  description?: string;
+  url: string;
+  imageUrl: string;
+  publishedAt?: string | null;
+  updatedAt?: string | null;
+}>) {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BlogPosting',
+        '@id': `${url}#article`,
+        headline: title,
+        url,
+        ...(description ? { description } : {}),
+        image: imageUrl,
+        inLanguage: 'en',
+        ...(publishedAt ? { datePublished: publishedAt } : {}),
+        ...(updatedAt ? { dateModified: updatedAt } : {}),
+        author: { '@id': SCHEMA_IDS.organization },
+        publisher: { '@id': SCHEMA_IDS.organization },
+        isPartOf: { '@id': SCHEMA_IDS.website },
+        about: { '@id': SCHEMA_IDS.software },
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url, breadcrumb: { '@id': `${url}#breadcrumbs` } },
+      },
+      {
+        '@type': 'Organization',
+        '@id': SCHEMA_IDS.organization,
+        name: 'open-wa',
+        url: SITE_ORIGIN,
+        logo: `${SITE_ORIGIN}/logo.png`,
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumbs`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Blog', item: `${SITE_ORIGIN}/blog` },
+          { '@type': 'ListItem', position: 2, name: title, item: url },
+        ],
+      },
+    ],
+  };
+}
+
 export function getSlugsFromImagePath(path: string): string[] {
   const parts = path.split('/').filter(Boolean);
 

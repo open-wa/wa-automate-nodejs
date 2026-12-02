@@ -2,7 +2,7 @@ import { EventEmitter } from '@open-wa/hyperemitter';
 import { Effect } from 'effect';
 import { EventSource as EventSourcePolyfill } from 'eventsource';
 import type { SimpleListener, Chat, ChatId, Message, GroupId, ParticipantChange } from "@open-wa/schema";
-import type { RemoteClientMethods, RemoteMethodInputs, RemoteMethodName, RemoteMethodOutputs } from "@open-wa/schema/generated";
+import type { RemoteClientMethods, RemoteMethodInputs, RemoteMethodName, RemoteMethodOutputs } from "@open-wa/schema";
 import { RemoteCalls } from './calling';
 import type { SessionRefreshOptions, SessionRefreshResult, SessionRefreshSnapshot } from '@open-wa/schema';
 import { normalizeCallMedia } from '@open-wa/schema/calling-media';

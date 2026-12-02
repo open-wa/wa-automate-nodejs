@@ -54,3 +54,5 @@ export * from './whatsapp-events';
 export * from './media-options';
 export * from './polls';
 export * from './session-refresh';
+
+export type { RemoteClientMethods, RemoteMethodInputs, RemoteMethodName, RemoteMethodOutputs } from './generated/RemoteClient';

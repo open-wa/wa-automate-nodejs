@@ -19,6 +19,12 @@
 
 
 
+
+## 5.15.1
+<sub>2026-12-02</sub>
+
+- *(patch)* Version bump from group with `@open-wa/socket-client` v5.15.1
+
 ## 5.15.0
 <sub>2026-11-28</sub>
 
