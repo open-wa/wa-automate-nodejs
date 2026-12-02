@@ -34,6 +34,12 @@
 
 
 
+
+## 5.15.1
+<sub>2026-12-02</sub>
+
+-  *(patch)* - 🐛 Restore direct method autocomplete and type checking for SocketClient consumers in CommonJS and ESM projects.
+
 ## 5.15.0
 <sub>2026-11-28</sub>
 
