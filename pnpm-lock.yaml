@@ -351,6 +351,12 @@ importers:
       '@fumadocs/asyncapi':
         specifier: 0.6.3
         version: 0.6.3(201ca127fed39be7bc559b04ca46730f)
+      '@open-wa/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@open-wa/stickers':
+        specifier: workspace:*
+        version: link:../../packages/stickers
       '@open-wa/ui-components':
         specifier: workspace:*
         version: link:../../packages/ui-components
@@ -411,6 +417,9 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       flexsearch:
         specifier: ^0.8.212
         version: 0.8.212
@@ -429,12 +438,18 @@ importers:
       hast-util-to-jsx-runtime:
         specifier: ^2.3.7
         version: 2.3.7(supports-color@10.2.2)
+      libphonenumber-js:
+        specifier: ^1.13.17
+        version: 1.13.17
       lucide-react:
         specifier: 'catalog:'
         version: 1.79.0(@types/react@19.3.0)(react@19.3.1)
       lucide-static:
         specifier: ^1.79.0
         version: 1.79.0
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -478,6 +493,9 @@ importers:
       '@types/hast':
         specifier: ^3.0.5
         version: 3.0.5
+      '@types/qrcode':
+        specifier: ^1.5.6
+        version: 1.5.6
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -7813,6 +7831,9 @@ packages:
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
+
+  libphonenumber-js@1.13.17:
+    resolution: {integrity: sha512-V92dxRHhYTsHF5B6IjR8rtKW6qL7xKuERPFFqZt7XQl8A+NikbwEzjhxGpM+R6JnWjaL7/wokWSdTG/eyYAscQ==}
 
   lighthouse-logger@2.0.2:
     resolution: {integrity: sha512-vWl2+u5jgOQuZR55Z1WM0XDdrJT6mzMP8zHUct7xTlWhuQs+eV0g+QL0RQdFjT54zVmbhLCP8vIVpy1wGn/gCg==}
@@ -17137,6 +17158,8 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
       type-check: 0.4.0
+
+  libphonenumber-js@1.13.17: {}
 
   lighthouse-logger@2.0.2(supports-color@10.2.2):
     dependencies:
