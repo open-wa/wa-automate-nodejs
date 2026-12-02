@@ -13,6 +13,7 @@ export const GITHUB_RELEASES_URL = 'https://github.com/open-wa/wa-automate-nodej
  * every redirect lands on the final page in one hop.
  */
 const movedDocs: Record<string, string> = {
+  '/docs/reference/client/messaging': '/docs/reference/client/messages',
   '/docs/guides/whatsapp-bot-python': '/docs/build/whatsapp-bot-python',
   '/docs/getting-started/initializer': '/docs/getting-started/quickstart/generator-options',
   '/docs/getting-started/link-code': '/docs/sessions/link-code',

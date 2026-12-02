@@ -214,6 +214,7 @@ export function ConfigExplorer() {
         </div>
       ) : (
         <div className="flex flex-col gap-6">
+          <h2 className="sr-only">Configuration categories</h2>
           {grouped.map(({ group: entryGroup, entries }) => (
             <section key={entryGroup} className="flex flex-col gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-fd-muted-foreground">

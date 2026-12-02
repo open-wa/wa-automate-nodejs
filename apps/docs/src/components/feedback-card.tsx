@@ -73,11 +73,11 @@ export function FeedbackCard({ className }: { className?: string }) {
   })();
 
   return (
-    <div className={cn("mt-12 flex flex-col gap-4 rounded-2xl border border-border bg-muted p-5", className)}>
+    <div role="group" aria-label="Documentation feedback" className={cn("mt-12 flex flex-col gap-4 rounded-2xl border border-border bg-muted p-5", className)}>
 
       <div className="relative z-10 flex w-full flex-col items-center gap-4 sm:flex-row">
         <div className="flex-1 text-center sm:text-left">
-          <h4 className="mb-1 text-base font-semibold text-foreground">Was this helpful?</h4>
+          <p className="mb-1 text-base font-semibold text-foreground">Was this helpful?</p>
           <p className="text-sm text-muted-foreground">
             Your answer includes the page path and docs version.
           </p>
