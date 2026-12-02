@@ -75,13 +75,16 @@ curl -i -X POST \
   -d '{"args":["1234567890@c.us","Hello through Cloudflare"]}'
 ```
 
-Node clients can use the compatibility URL. The client converts it to the tunnel WebSocket and sends the consumer token to `/sessions/<sessionId>/connect`:
+SocketClient can use the compatibility URL. The client converts it to the tunnel WebSocket and sends the consumer token to `/sessions/<sessionId>/connect`:
 
 ```ts
 import { SocketClient } from '@open-wa/socket-client';
 
+const token = Bun.env.OPENWA_PROXY_CONSUMER_TOKEN;
+if (!token) throw new Error('Set OPENWA_PROXY_CONSUMER_TOKEN before connecting');
+
 const client = await SocketClient.connect(
-  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(process.env.OPENWA_PROXY_CONSUMER_TOKEN)}`,
+  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(token)}`,
 );
 console.log(await client.getHostNumber());
 ```

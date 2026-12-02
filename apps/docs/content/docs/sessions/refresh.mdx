@@ -39,7 +39,7 @@ The SDK client and SocketClient expose the same controls:
 const result = await client.refresh();
 
 // Apply a key through the same operation.
-const activation = await client.refresh({ licenseKey: process.env.WA_LICENSE_KEY });
+const activation = await client.refresh({ licenseKey: Bun.env.WA_LICENSE_KEY });
 
 // Start a refresh without waiting, then poll.
 const { operationId } = await client.requestRefresh();

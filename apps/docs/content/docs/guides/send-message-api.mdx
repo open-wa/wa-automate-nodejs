@@ -1,14 +1,14 @@
 ---
 title: Send a WhatsApp message
-seoTitle: "WhatsApp API send message: Node.js and HTTP examples | open-wa"
-description: Send a WhatsApp text message from Node.js with the SDK, or from any language through the Easy API, and read the message ID that confirms it.
+seoTitle: "WhatsApp API send message examples for JavaScript and HTTP | open-wa"
+description: Send a WhatsApp text message in JavaScript with the SDK, or through the Easy API, and read the message ID returned by the send.
 ---
 
 # Send a WhatsApp message
 
 You need a WhatsApp account linked to open-wa on your own server, and a recipient that already has a chat with that account. Starting a chat with a new number needs a [license](/docs/licensing/pricing); replying to an existing chat doesn't. Both examples below send the same text with [`sendText`](/docs/reference/client/messages#sendtext), and a message ID in the response means WhatsApp accepted it.
 
-## Send from Node.js
+## Send from Bun
 
 ```ts title="send.mts"
 import { create } from '@open-wa/wa-automate';
@@ -20,8 +20,8 @@ await client.stop();
 ```
 
 ```bash
-npm install @open-wa/wa-automate
-npx tsx send.mts
+bun add @open-wa/wa-automate
+bun send.mts
 ```
 
 Scan the QR code with WhatsApp on your phone the first time; open-wa keeps the login for later runs. The script prints `Submitted message true_447123456789@c.us_3EB0C7...` and the text appears in the chat. [Send your first message with the Node.js SDK](/docs/getting-started/custom-code) walks through the setup in more detail.

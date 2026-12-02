@@ -34,44 +34,37 @@ bun add @open-wa/wa-automate @open-wa/driver-puppeteer
 import { createClient } from '@open-wa/wa-automate';
 import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
 
-async function main() {
-  const client = await createClient({
-    sessionId: 'core-example',
-    driver: new PuppeteerDriver(),
-    headless: true,
-    qrTimeoutMs: 0,
-  });
-
-  client.events.on('core.starting', () => {
-    client.logger.info('Core runtime is starting');
-  });
-
-  client.events.on('client.ready', ({ sessionId }) => {
-    client.logger.info('WhatsApp session is ready', { sessionId });
-  });
-
-  client.events.on('message.received', ({ message }) => {
-    client.logger.info('Received message', { message });
-  });
-
-  const stop = async (reason: string) => {
-    await client.stop(reason);
-    process.exit(0);
-  };
-
-  process.once('SIGINT', () => void stop('SIGINT'));
-  process.once('SIGTERM', () => void stop('SIGTERM'));
-
-  await client.start();
-
-  console.log('state:', client.getState());
-  console.log('readiness:', client.getReadiness());
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
+const client = await createClient({
+  sessionId: 'core-example',
+  driver: new PuppeteerDriver(),
+  headless: true,
+  qrTimeoutMs: 0,
 });
+
+client.events.on('core.starting', () => {
+  client.logger.info('Core runtime is starting');
+});
+
+client.events.on('client.ready', ({ sessionId }) => {
+  client.logger.info('WhatsApp session is ready', { sessionId });
+});
+
+client.events.on('message.received', ({ message }) => {
+  client.logger.info('Received message', { message });
+});
+
+const stop = async (reason: string) => {
+  await client.stop(reason);
+  process.exit(0);
+};
+
+process.once('SIGINT', () => void stop('SIGINT'));
+process.once('SIGTERM', () => void stop('SIGTERM'));
+
+await client.start();
+
+console.log('state:', client.getState());
+console.log('readiness:', client.getReadiness());
 ```
 
 The first run needs authentication. After the session reaches `READY`, `getReadiness()` reports `ready: true` and `exposureSafe: true`.

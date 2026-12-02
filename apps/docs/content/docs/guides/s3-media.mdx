@@ -27,10 +27,10 @@ import { S3Uploader } from '@open-wa/integration-s3';
 
 const uploader = new S3Uploader({
   provider: 'aws',
-  bucket: process.env.MEDIA_BUCKET,
-  region: process.env.MEDIA_REGION || 'eu-west-2',
-  accessKeyId: process.env.MEDIA_ACCESS_KEY_ID,
-  secretAccessKey: process.env.MEDIA_SECRET_ACCESS_KEY,
+  bucket: Bun.env.MEDIA_BUCKET,
+  region: Bun.env.MEDIA_REGION || 'eu-west-2',
+  accessKeyId: Bun.env.MEDIA_ACCESS_KEY_ID,
+  secretAccessKey: Bun.env.MEDIA_SECRET_ACCESS_KEY,
   public: false,
   directory: 'DATE_CHAT',
   ignoreHostAccount: true,

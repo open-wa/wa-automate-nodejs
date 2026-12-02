@@ -40,14 +40,14 @@ npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
 
 Copy the **Test URL** from **Receive WhatsApp event**. Use it as `OPENWA_WEBHOOK_URL` in the startup command. The plugin reads the URL and sends `message.received` events with the shared header.
 
-```js title="wa.config.cjs"
+```js title="wa.config.mjs"
 const { OPENWA_WEBHOOK_URL, WEBHOOK_SECRET, WA_API_KEY } = process.env;
 
 if (!OPENWA_WEBHOOK_URL || !WEBHOOK_SECRET || !WA_API_KEY) {
   throw new Error('Set OPENWA_WEBHOOK_URL, WEBHOOK_SECRET and WA_API_KEY');
 }
 
-module.exports = {
+export default {
   sessionId: 'n8n-demo',
   host: '127.0.0.1',
   port: 8080,
@@ -67,7 +67,7 @@ module.exports = {
 export OPENWA_WEBHOOK_URL='http://127.0.0.1:5678/webhook-test/openwa-test-chat'
 export WEBHOOK_SECRET='replace-with-a-long-random-webhook-secret'
 export WA_API_KEY='replace-with-a-different-long-random-api-key'
-npx wa-automate --config ./wa.config.cjs
+npx wa-automate --config ./wa.config.mjs
 ```
 
 Scan the QR code from WhatsApp's **Linked devices** screen. Run `curl -fsS http://127.0.0.1:8080/health` and wait for both `connected: true` and `session.ready: true`. The session uses port `8080` in this workflow. If either service runs in Docker, use addresses reachable from the calling service. Inside a container, `127.0.0.1` points to that container. Update both `OPENWA_WEBHOOK_URL` and the URL in **Send WhatsApp reply** to use reachable addresses. Keep both services on a private network and preserve the webhook plugin config when you set up the Easy API container. [Easy API Docker setup](/docs/getting-started/docker)

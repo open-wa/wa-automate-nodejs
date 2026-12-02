@@ -28,7 +28,7 @@ or a config file.
 ## Example with Puppeteer
 
 ```bash
-npm install @open-wa/wa-automate @open-wa/driver-puppeteer
+bun add @open-wa/wa-automate @open-wa/driver-puppeteer
 ```
 
 ```ts title="index.ts"
@@ -42,17 +42,17 @@ const runtime = await createClient({
   // Set executablePath instead to use a browser you installed yourself.
   browser: { kind: 'chrome', download: 'auto' },
   headless: true,
-  licenseKey: process.env.WA_LICENSE_KEY,
+  licenseKey: Bun.env.WA_LICENSE_KEY,
 });
 
-runtime.events.on('launch.auth.qr.generated', event => {
+runtime.events.on('launch.auth.qr.generated', (event) => {
   // `qr` is the raw QR string; render it with any QR library.
   console.log(event.details?.ascii ?? event.details?.qr);
 });
 
 const client = new Client({ client: runtime, transport: runtime.getTransport() });
 
-client.onMessage(async message => {
+client.onMessage(async (message) => {
   if (!message.fromMe && message.body === '!ping') {
     await client.sendText(message.from, 'pong');
   }

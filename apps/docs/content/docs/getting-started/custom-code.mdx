@@ -27,11 +27,11 @@ lists the language, browser and plugin choices.
 
 ## Send a message from a script
 
-To add the SDK to an existing project instead, install the package and send
-one message with [`sendText`](/docs/reference/client/messages#sendtext):
+In a Bun project, install the SDK and send one message with
+[`sendText`](/docs/reference/client/messages#sendtext):
 
 ```bash
-npm install @open-wa/wa-automate
+bun add @open-wa/wa-automate
 ```
 
 ```js title="send.mjs"
@@ -46,7 +46,7 @@ await client.stop();
 ```
 
 ```bash
-node send.mjs
+bun send.mjs
 ```
 
 Replace `447123456789` with the recipient's full international number, without

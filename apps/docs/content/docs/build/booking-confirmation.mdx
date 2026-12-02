@@ -10,7 +10,7 @@ This recipe sends a customer a native booking card for their appointment, follow
 
 ## Before you start
 
-- A Node.js project with `@open-wa/wa-automate` installed (`npm install @open-wa/wa-automate`) and Node.js 22.21.1 or newer.
+- A Bun project with `@open-wa/wa-automate` installed (`bun add @open-wa/wa-automate`).
 - A license key for the sending number, in `WA_LICENSE_KEY`.
 - A booking record with an ID, a start and end time, a place, and the customer's phone number.
 
@@ -21,7 +21,7 @@ The booking card shows the date, time and place in WhatsApp's own details view, 
 ```ts title="bookings.mts"
 import { create } from '@open-wa/wa-automate';
 
-const client = await create({ sessionId: 'bookings', licenseKey: process.env.WA_LICENSE_KEY });
+const client = await create({ sessionId: 'bookings', licenseKey: Bun.env.WA_LICENSE_KEY });
 
 type Booking = {
   id: string; phone: string; service: string;
