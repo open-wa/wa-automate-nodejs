@@ -213,6 +213,34 @@ function remarkBracketLinks() {
     };
 }
 
+const TRANSLATION_FILE = /\.(id|pt-br|es)\.mdx$/;
+
+/**
+ * In a translation (`page.<lang>.mdx`), point internal docs links at the same
+ * language: `/docs/x` becomes `/<lang>/docs/x`. Pages without a translation
+ * still answer there, showing the English text, so no link breaks.
+ */
+function remarkLocalizeDocsLinks() {
+    const localize = (url: unknown, lang: string) =>
+        typeof url === 'string' && /^\/docs(?:[/#?]|$)/.test(url) ? `/${lang}${url}` : url;
+
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        const lang = filePath.match(TRANSLATION_FILE)?.[1];
+        if (!lang) return;
+
+        visit(tree, (node: any) => {
+            if (node.type === 'link' || node.type === 'definition') {
+                node.url = localize(node.url, lang);
+            } else if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
+                for (const attr of node.attributes ?? []) {
+                    if (attr.type === 'mdxJsxAttribute' && attr.name === 'href') attr.value = localize(attr.value, lang);
+                }
+            }
+        });
+    };
+}
+
 const generator = createGenerator({
     // fumadocs-typescript 5.4 uses the native TypeScript 7 compiler and
     // resolves imported files from this project explicitly. Keep both paths
@@ -233,6 +261,9 @@ export const docs = defineDocs({
             sidebarTitle: z.string().optional(),
             // Number the H2 sections ("01", "02"). Off unless a page is a sequence.
             numberedSections: z.boolean().optional(),
+            // On a translation (`page.<lang>.mdx`): `git hash-object` of the English
+            // file it was translated from, so `pnpm i18n:stale` can find outdated ones.
+            sourceHash: z.string().optional(),
         }),
         postprocess: {
             includeProcessedMarkdown: true,
@@ -245,6 +276,7 @@ export default defineConfig({
         remarkPlugins: (defaults) => [
             ...defaults,
             remarkBracketLinks,
+            remarkLocalizeDocsLinks,
             [remarkAutoTypeTable, { 
                 name: 'AutoTypeTable',
                 generator,

@@ -29,7 +29,7 @@ const pageTreeLoader = createServerFn({
   const { source } = await import('@/lib/source');
 
   return {
-    pageTree: await source.serializePageTree(source.pageTree),
+    pageTree: await source.serializePageTree(source.getPageTree()),
   };
 });
 

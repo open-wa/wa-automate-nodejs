@@ -441,6 +441,7 @@
 .docs-page-header-actions button, .docs-page-header-actions a { min-height: 30px; height: 30px; border: 0; box-shadow: none; background: transparent; padding: 4px 8px; font-size: 14px; }
 .docs-page-heading h1 { margin: 0 0 10px; font-size: 32px; line-height: 1.15; letter-spacing: -.035em; }
 .docs-page-heading p { margin: 0; font-size: 15px; line-height: 24px; max-width: 740px; }
+.docs-untranslated-note { margin: -8px 0 24px; padding: 10px 14px; border: 1px solid var(--color-fd-border); border-radius: 10px; font-size: 14px; color: var(--muted-foreground); background: var(--color-fd-muted); }
 .wally-workbench { position: relative; isolation: isolate; overflow: hidden; min-height: 162px; border: 1px solid #466de3; border-radius: 18px; padding: 24px; background: linear-gradient(120deg, #1839b9 0%, #214be6 65%, #73a8f9 100%); color: white; }
 .wally-workbench-copy { position: relative; z-index: 1; width: 65%; }
 .workbench-eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .1em; color: #c9e9ff; margin: 0 0 16px; }
