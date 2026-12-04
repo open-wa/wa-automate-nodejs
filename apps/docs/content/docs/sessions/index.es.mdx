@@ -1,0 +1,30 @@
+---
+title: Sesiones e inicio de sesión
+description: Vincula una cuenta de WhatsApp a open-wa, conserva el inicio de sesión, detecta desconexiones y ejecuta varias cuentas.
+sourceHash: f0a970ba1c6f4dbd0911c3b61817cdac796205bf
+---
+
+# Sesiones e inicio de sesión
+
+Una sesión representa una cuenta vinculada de WhatsApp y se identifica por su `sessionId`. Para vincularla, escanea un QR code o introduce un código en el teléfono. open-wa guarda el inicio de sesión para volver a conectarse en los siguientes arranques. Estas páginas cubren todo el ciclo de vida de una sesión:
+
+| Tarea | Página |
+| --- | --- |
+| Vincular una cuenta con un QR code, conservar el inicio de sesión tras reiniciar y comprobar si está lista | [Inicia sesión y mantenla activa](/docs/sessions/authentication) |
+| Vincular sin cámara introduciendo un código en el teléfono | [Vincula la cuenta con un código](/docs/sessions/link-code) |
+| Observar el arranque, el QR code y los cambios de estado desde el código | [Eventos de sesión](/docs/sessions/session-events) |
+| Detectar que el teléfono desvinculó la sesión y avisar a alguien | [Detecta cierres de sesión](/docs/sessions/detect-logouts) |
+| Recargar una sesión en ejecución o aplicar una licencia sin reiniciar | [Recarga una sesión](/docs/sessions/refresh) |
+| Ejecutar varias cuentas en paralelo | [Varias sesiones](/docs/sessions/multiple-sessions) |
+
+## ¿Está lista mi sesión? [#is-my-session-ready]
+
+La Easy API responde solicitudes HTTP antes de que WhatsApp termine de conectarse. Comprueba que la sesión esté lista antes de enviar mensajes:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Envía mensajes solo cuando la respuesta incluya `"connected": true` y `"session": { "ready": true, ... }`. Hasta entonces, las llamadas a métodos devuelven `503`. En el SDK, la promesa de `create()` se resuelve cuando la sesión está lista. Desde ese momento puedes enviar mensajes.
+
+Mantén en privado el inicio de sesión guardado. Cualquiera que lo copie puede usar la cuenta. [Pasa a producción](/docs/operations/go-to-production) explica dónde guardarlo y cómo hacer una copia de seguridad.

@@ -1,0 +1,83 @@
+---
+title: "IDs de chat"
+seoTitle: "WhatsApp IDs explained: chat, contact and group IDs | open-wa"
+description: "Identifica a la persona o al grupo correcto. Convierte números de teléfono en IDs de chat y reutiliza los IDs que recibas en los mensajes."
+sourceHash: ef00cc636ba1b11d23bdf38f0b1c68a72eb5192f
+---
+
+# IDs de chat
+
+Los métodos de open-wa identifican cada conversación por su ID de chat. Si recibes un ID en un mensaje o una consulta, reutilízalo tal como llegó. Construye un ID a partir de un número de teléfono solo cuando le escribas directamente a una persona.
+
+## Formatos de ID [#id-formats]
+
+| Formato | Significado | Ejemplo |
+|---|---|---|
+| `<digits>@c.us` | Una persona identificada por su número de teléfono | `447700900000@c.us` |
+| `<digits>(-<digits>)?@g.us` | Un grupo | `447123456789-1445627445@g.us` |
+| `<digits>@lid` | Una persona cuyo número de teléfono está oculto | `12345678901234@lid` |
+
+Un LID es un identificador opaco. Pásalo tal como lo recibiste, ya que no se puede derivar del número de teléfono ni usar para averiguar ese número.
+
+## Convierte un número de teléfono en un ID de chat [#turn-a-phone-number-into-a-chat-id]
+
+Incluye el código de país. Quita el signo `+`, los espacios, los guiones y los paréntesis. Agrega `@c.us` al final.
+
+```ts
+function phoneToChatId(phone: string): string {
+  return `${phone.replace(/\D/g, '')}@c.us`;
+}
+
+phoneToChatId('+44 7700 900000'); // '447700900000@c.us'
+```
+
+Los métodos también aceptan dígitos sin sufijo e infieren el tipo a partir de la longitud. Para evitar errores, agrega el sufijo siempre que lo conozcas.
+
+## IDs de grupo [#group-ids]
+
+WhatsApp asigna los IDs de grupo. Conserva el valor completo de `message.from`, `message.chatId` o del método de grupos que hayas llamado. Usa ese valor directamente. El nombre del grupo y sus integrantes no sirven para reconstruirlo.
+
+```ts
+client.onMessage((message) => {
+  if (message.isGroupMsg) console.log('Group ID:', message.chatId);
+});
+```
+
+Para unirte a un grupo mediante un enlace de invitación, pásalo a [`joinGroupViaLink`](/docs/reference/client/groups#joingroupvialink). El método requiere una licencia y devuelve el ID del grupo cuando logra unirte.
+
+```ts
+const result = await client.joinGroupViaLink('https://chat.whatsapp.com/REDACTED_INVITE_TOKEN');
+if (typeof result === 'string') console.log('Joined group:', result);
+else console.error('The invite could not be used:', result);
+```
+
+## IDs en mensajes entrantes [#ids-on-incoming-messages]
+
+Los campos `from` y `chatId` del mensaje identifican la conversación.
+
+```json
+{ "from": "447700900000@c.us", "chatId": "447700900000@c.us", "isGroupMsg": false }
+```
+
+```json
+{ "from": "447123456789-1445627445@g.us", "chatId": "447123456789-1445627445@g.us", "isGroupMsg": true }
+```
+
+Cuando `from` termine en `@lid`, responde a ese valor exacto. Consérvalo como una sola pieza. Si necesitas el número de teléfono, solicítaselo a la persona con [`requestPhoneNumber`](/docs/guides/phone-number-sharing).
+
+## Errores comunes [#common-mistakes]
+
+| Error | Incorrecto | Correcto |
+|---|---|---|
+| Omitir el código de país | `7700900000@c.us` | `447700900000@c.us` |
+| Usar el sufijo equivocado para una persona | `447700900000@g.us` | `447700900000@c.us` |
+| Usar el nombre visible en lugar del ID | `John Doe@c.us` | `447700900000@c.us` |
+| Keeping the `+` | `+447700900000@c.us` | `447700900000@c.us` |
+| Usar un enlace de invitación como ID de grupo | `ABCdef...@g.us` | Join with `joinGroupViaLink` |
+| Adivinar un ID | Un LID o un ID de grupo inventado | Reutiliza el ID que recibiste |
+
+## Guías y referencias relacionadas [#related]
+
+- [Tipos de mensajes y eventos](/docs/guides/messages)
+- [Grupos](/docs/guides/groups)
+- [Referencia de métodos de mensajes](/docs/reference/client/messages)

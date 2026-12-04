@@ -1,0 +1,226 @@
+---
+title: Nombres y payloads de eventos
+description: Escucha por nombre los eventos del cliente y consulta ejemplos de payloads y el orden en que se emiten.
+sourceHash: 313936b1415f09eda70cc83059bf918ae2033460
+---
+
+[Explora los contratos generados de eventos en tránsito](/docs/reference/event-contracts) o [descarga AsyncAPI 3.1](/asyncapi.json) para SSE, webhooks y MCP Events.
+
+# Nombres y payloads de eventos
+
+Cada cliente de open-wa tiene su propio flujo de eventos `HyperEmitter`. La función auxiliar compartida `ev` reenvía los eventos nativos de esos clientes y admite las suscripciones con comodines de la v4 mediante la implementación híbrida de HyperEmitter respaldada por Effect. Effect administra cada conexión de reenvío y la elimina cuando se cierra la sesión.
+
+La implementación híbrida con Effect y las API opcionales de PubSub están disponibles desde open-wa 5.6.0. Consulta [Eventos de sesión](/docs/sessions/session-events) para ver los alias y sus payloads, y la [referencia de HyperEmitter](/docs/reference/hyperemitter) para conocer los métodos del emisor. En [Consume eventos con Effect](/docs/guides/effect-event-streams) encontrarás un ejemplo completo con callbacks y colas.
+
+## Ejemplos de listeners [#listener-examples]
+
+Importa el emisor compartido cuando necesites eventos del ciclo de vida de todo el proceso:
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+```
+
+Escucha por nombre los eventos habituales del entorno de ejecución y de la actividad de WhatsApp:
+
+```ts
+ev.on('client.ready', ({ sessionId }) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+ev.on('message.received', async ({ message, ctx }) => {
+  console.log('Message received', ctx.correlationId, message);
+});
+
+ev.on('session.connection.disconnected', ({ details }) => {
+  console.warn('Session disconnected', details?.reason);
+});
+
+ev.on('error', ({ scope, error, fatal }) => {
+  console.error(`open-wa error in ${scope}`, { fatal, error });
+});
+```
+
+Para el comportamiento habitual de un bot, usa métodos auxiliares del cliente, como `client.onMessage`, cuando el cliente esté listo. Usa `ev` si necesitas eventos de arranque, autenticación, desconexión, webhook, persistencia o eventos internos del entorno de ejecución.
+
+## Ejemplo con comodines [#wildcard-example]
+
+El emisor compartido admite listeners con comodines. Úsalos para depurar o para enviar datos a destinos de auditoría que oculten los campos sensibles. Algunos emisores de compatibilidad y de sesión también pasan datos de sesión en los segmentos con comodines:
+
+```ts
+ev.on('**', (payload, sessionId, namespace) => {
+  auditEvent({
+    namespace,
+    sessionId,
+    receivedAt: Date.now(),
+  });
+});
+```
+
+Limita el alcance de los listeners con comodines en producción. Los QR codes, los códigos de vinculación, los artefactos de sesión y los eventos de persistencia pueden contener datos sensibles.
+
+## Nombres completos de los eventos [#full-event-names]
+
+La tabla enumera los nombres de los eventos que puedes escuchar, agrupados por espacio de nombres. Los tipos de payload provienen de `OpenWAEventMap`, que exporta `@open-wa/core`. Durante el arranque también se emiten eventos internos de pasos que no aparecen aquí. Como pueden cambiar entre versiones, evita depender de ellos.
+
+| Espacio de nombres | Eventos |
+| --- | --- |
+| `launch.create` | `launch.create.start`, `launch.create.retry`, `launch.create.ready` |
+| `launch.config.setup` | `launch.config.setup.before`, `launch.config.setup.after` |
+| `launch.logging.setup` | `launch.logging.setup.before`, `launch.logging.setup.after` |
+| `launch.update.check` | `launch.update.check.before`, `launch.update.check.after` |
+| `launch.browser.init` | `launch.browser.init.before`, `launch.browser.init.after` |
+| `launch.page.init` | `launch.page.init.before`, `launch.page.init.after` |
+| `launch.navigation.gotoWaWeb` | `launch.navigation.gotoWaWeb.before`, `launch.navigation.gotoWaWeb.after` |
+| `launch.auth` | `launch.auth.check.before`, `launch.auth.check.after`, `launch.auth.nuke.detected`, `launch.auth.timeout`, `launch.auth.phoneOutOfReach`, `launch.auth.qr.requested`, `launch.auth.qr.generated`, `launch.auth.qr.scanned`, `launch.auth.qr.expired`, `launch.auth.linkCode.requested`, `launch.auth.linkCode.generated`, `launch.auth.pairing`, `launch.auth.syncing` |
+| `launch.session` | `launch.session.validityCheck.before`, `launch.session.validityCheck.after`, `launch.session.invalid.retry` |
+| `launch.license.check` | `launch.license.check.before`, `launch.license.check.after` |
+| `launch.client.finalize` | `launch.client.finalize.before`, `launch.client.finalize.after` |
+| `session.state` | `session.state.changed` |
+| `session.connection` | `session.connection.disconnected`, `session.connection.reconnecting`, `session.connection.reconnected` |
+| `session.frame` | `session.frame.navigated` |
+| `session.stale` | `session.stale.detected` |
+| `session` | `session.logout`, `session.data` |
+| `message` | `message.received`, `message.any`, `message.deleted` |
+| `event` | `event.changed`, `event.response` |
+| `ack` | `ack.changed` |
+| `group` | `group.addedToGroup`, `group.removedFromGroup`, `group.participants.changed.global`, `group.approval.request`, `group.changed` |
+| `chat` | `chat.deleted`, `chat.opened`, `chat.state` |
+| `device` | `device.battery`, `device.plugged` |
+| `call` | `call.incoming`, `call.state` |
+| `auth` | `auth.logout` |
+| `ui` | `ui.button`, `ui.poll.vote` |
+| `broadcast` | `broadcast.received` |
+| `label` | `label.changed` |
+| `story` | `story.received` |
+| `commerce` | `commerce.order`, `commerce.product.new` |
+| `reaction` | `reaction.added` |
+| `media.preprocess` | `media.preprocess.before`, `media.preprocess.after` |
+| `webhook` | `webhook.registered`, `webhook.unregistered`, `webhook.trigger.before`, `webhook.trigger.after`, `webhook.queue.enqueued`, `webhook.queue.dequeued`, `webhook.deliver.before`, `webhook.deliver.after` |
+| `persistence.session.save` | `persistence.session.save.before`, `persistence.session.save.after` |
+| `persistence.compress.zstd` | `persistence.compress.zstd.before`, `persistence.compress.zstd.after` |
+| `persistence.archive.zip` | `persistence.archive.zip.before`, `persistence.archive.zip.after` |
+| `persistence.upload.s3` | `persistence.upload.s3.before`, `persistence.upload.s3.after` |
+| `license.check` | `license.check.before`, `license.check.after` |
+| `cli` | `cli.launched` |
+| `server.start` | `server.start.before`, `server.start.after` |
+| `server.port` | `server.port.live` |
+| `core` | `core.starting`, `core.started`, `core.stopping`, `core.stopped` |
+| `client` | `client.ready` |
+
+## Ejemplos de payloads [#payload-samples]
+
+`OpenWAEventMap` define la estructura de los payloads. Estos ejemplos muestran la estructura que normalmente verás en los registros o en los listeners.
+
+### `client.ready` [#clientready]
+
+```json
+{
+  "sessionId": "sales"
+}
+```
+
+### `message.received` [#messagereceived]
+
+```json
+{
+  "ctx": {
+    "correlationId": "evt_01HX9Q8K7V3P",
+    "ts": 1715683200000
+  },
+  "message": {
+    "id": "true_447700900123@c.us_3EB0F",
+    "from": "447700900123@c.us",
+    "body": "Hi"
+  }
+}
+```
+
+### `launch.auth.qr.generated` [#launchauthqrgenerated]
+
+```json
+{
+  "correlationId": "launch_01HX9Q8K7V3P",
+  "attempt": 1,
+  "ts": 1715683200000,
+  "step": "launch.auth.qr.generated",
+  "details": {
+    "qr": "2@abc...",
+    "ascii": "████ QR ████",
+    "attemptInThisCycle": 1
+  }
+}
+```
+
+### `session.connection.disconnected` [#sessionconnectiondisconnected]
+
+```json
+{
+  "correlationId": "session_01HX9Q8K7V3P",
+  "ts": 1715683300000,
+  "step": "session.connection.disconnected",
+  "details": {
+    "reason": "browser_closed",
+    "wasLoggedIn": true
+  }
+}
+```
+
+### `webhook.trigger.after` [#webhooktriggerafter]
+
+```json
+{
+  "ctx": {
+    "correlationId": "webhook_01HX9Q8K7V3P",
+    "ts": 1715683400000
+  },
+  "webhookId": "primary-crm",
+  "event": "message.received",
+  "enqueued": true
+}
+```
+
+## Orden de los eventos del ciclo de vida [#lifecycle-ordering]
+
+El primer inicio de sesión suele seguir este orden:
+
+1. `core.starting`
+2. `launch.create.start`
+3. `launch.config.setup.before`
+4. `launch.config.setup.after`
+5. `launch.browser.init.before`
+6. `launch.browser.init.after`
+7. `launch.page.init.before`
+8. `launch.page.init.after`
+9. `launch.navigation.gotoWaWeb.before`
+10. `launch.navigation.gotoWaWeb.after`
+11. `launch.auth.check.before`
+12. `launch.auth.qr.generated`, cuando un inicio de sesión nuevo necesita un QR
+13. `launch.auth.qr.scanned`, después de escanear el QR
+14. `launch.auth.check.after`, cuando se conoce el estado de autenticación
+15. `launch.session.validityCheck.before`
+16. `launch.session.validityCheck.after`
+17. `launch.client.finalize.before`
+18. `launch.client.finalize.after`
+19. `session.state.changed`, por lo general a `READY`
+20. `client.ready`
+21. `core.started`
+
+Los arranques que reutilizan una sesión pueden omitir los eventos de QR. Si falla el arranque, se pueden emitir eventos de reintento, tiempo de espera agotado, sesión inválida o error antes de llegar a `client.ready`.
+
+## Relación con la guía de eventos de sesión [#mapping-to-session-events-guide]
+
+Esta referencia enumera los nombres tipados de eventos y los payloads del mapa de eventos de Core. Para saber cómo capturar el QR, manejar los datos de sesión, seguir el ciclo de vida y usar comodines, consulta **[Eventos de sesión](/docs/sessions/session-events)**.
+
+## Payloads comunes [#common-payloads]
+
+### StepEvent [#stepevent]
+
+La mayoría de los eventos internos de arranque y del ciclo de vida usan el envoltorio `StepEvent`.
+
+<AutoTypeTable path="../../../../../packages/core/src/events/eventMap.ts" name="StepEvent" />
+
+### EventContext [#eventcontext]
+
+Metadatos estándar que incluye casi cualquier evento.
+
+<AutoTypeTable path="../../../../../packages/core/src/events/eventMap.ts" name="EventContext" />

@@ -1,0 +1,212 @@
+---
+title: createClient e tipos de plugins
+description: Inicie o runtime com createClient e consulte os tipos usados para criar plugins.
+sourceHash: 7a6edef8bbb923b50cf72fe87b22876d8b9dd9b2
+---
+
+# createClient e tipos de plugins
+
+O cliente do núcleo é a interface principal para interagir com o WhatsApp. Use as tabelas a seguir para consultar os métodos, as propriedades e as opções de configuração disponíveis.
+
+## Relação entre create, createClient, Easy API e OpenWAClient [#create-vs-createclient-vs-easy-api-vs-openwaclient-relationship]
+
+O open-wa oferece vários pontos de entrada porque cada um controla uma camada diferente do runtime.
+
+| Ponto de entrada | O que oferece | Quando usar |
+| --- | --- | --- |
+| Easy API | API HTTP e painel hospedados, iniciados pela CLI ou pelo servidor da API. | Você quer colocar uma API para WhatsApp em funcionamento rapidamente ou usar documentação gerada, webhooks ou ferramentas MCP. |
+| `createClient` | Função de fábrica de baixo nível exportada por `@open-wa/core` e reexportada por `@open-wa/wa-automate`. | Você quer controlar o driver do navegador, o ciclo de inicialização, os eventos, os plugins e o encerramento dentro da sua aplicação Bun. |
+| `create` | Função de fábrica pública que inicia o WhatsApp e retorna uma promessa que se resolve com um `Client` pronto para trocar mensagens. | Você quer chamar métodos de mensagens depois de `await create()`, com a configuração do navegador e o login por QR code feitos pela função. |
+| `OpenWAClient` | Objeto retornado por `createClient`. | Você criou um runtime do núcleo e precisa iniciá-lo, encerrá-lo, verificar se está pronto, acessar eventos ou se conectar ao transporte. |
+
+A Easy API é o serviço pronto para rodar. [`create`](/docs/reference/create) cria um cliente pronto para trocar mensagens, `createClient` constrói o runtime do núcleo e `OpenWAClient` dá acesso a esse runtime em execução. A interface de alto nível do cliente e os clientes de socket usam essas peças para disponibilizar os métodos de mensagens. O cliente do núcleo controla o ciclo de vida, o fluxo de eventos, a hospedagem de plugins, o estado de prontidão da sessão e o acesso ao transporte do navegador.
+
+Para integrar o open-wa diretamente a uma aplicação, comece com [`create()`](/docs/reference/create). Use a Easy API para oferecer um serviço HTTP. Use `createClient` quando precisar controlar o runtime, por exemplo, para escolher um driver, registrar plugins de forma personalizada, verificar diretamente se a sessão está pronta ou controlar o encerramento.
+
+## Exemplo executável [#runnable-example]
+
+Este exemplo inicializa o runtime do núcleo com o driver Puppeteer. O código escuta eventos de ciclo de vida e de mensagens e exibe um snapshot do estado de prontidão. O processo encerra de forma controlada ao receber os sinais de encerramento.
+
+```bash
+bun add @open-wa/wa-automate @open-wa/driver-puppeteer
+```
+
+```ts
+import { createClient } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const client = await createClient({
+  sessionId: 'core-example',
+  driver: new PuppeteerDriver(),
+  headless: true,
+  qrTimeoutMs: 0,
+});
+
+client.events.on('core.starting', () => {
+  client.logger.info('Core runtime is starting');
+});
+
+client.events.on('client.ready', ({ sessionId }) => {
+  client.logger.info('WhatsApp session is ready', { sessionId });
+});
+
+client.events.on('message.received', ({ message }) => {
+  client.logger.info('Received message', { message });
+});
+
+const stop = async (reason: string) => {
+  await client.stop(reason);
+  process.exit(0);
+};
+
+process.once('SIGINT', () => void stop('SIGINT'));
+process.once('SIGTERM', () => void stop('SIGTERM'));
+
+await client.start();
+
+console.log('state:', client.getState());
+console.log('readiness:', client.getReadiness());
+```
+
+Na primeira execução, você precisa se autenticar. Quando a sessão chega a `READY`, `getReadiness()` informa `ready: true` e `exposureSafe: true`.
+
+## Ciclo de vida [#lifecycle]
+
+Você controla explicitamente o ciclo de vida do núcleo. A função `createClient(options)` cria o objeto do runtime. Para se conectar ao WhatsApp, chame `client.start()`.
+
+| Método ou estado | Significado |
+| --- | --- |
+| `createClient(options)` | Cria o barramento de eventos, o gerenciador de sessão, o transporte, o host de plugins e o proxy do cliente para plugins. |
+| `client.start()` | Inicializa o driver e abre o WhatsApp Web. Conclui a autenticação, a validação, a finalização e os eventos de prontidão. |
+| `client.stop(reason?)` | Muda a sessão para `STOPPED`, libera os recursos dos plugins, fecha o transporte e emite os eventos de encerramento. |
+| `client.getState()` | Retorna o estado atual do núcleo. |
+| `client.getReadiness()` | Retorna o snapshot de prontidão usado para decidir se já é seguro expor a sessão. |
+| `client.registerFinalizationHook(hook)` | Registra um trabalho que precisa rodar na fase de finalização equivalente ao carregamento, antes de marcar a sessão como pronta. |
+| `client.getTransport()` | Retorna o transporte subjacente para acessar o runtime em um nível mais baixo. |
+| `client.screenshot()` | Captura a tela da página quando o driver ativo oferece suporte. |
+| `client.evaluateScript(script)` | Executa JavaScript no contexto da página do WhatsApp Web e retorna o resultado. |
+
+O núcleo usa um conjunto pequeno de estados de sessão.
+
+| Estado | Significado |
+| --- | --- |
+| `DISCONNECTED` | Estado inicial ou de falha, antes que o runtime possa ser usado. |
+| `STARTING` | A inicialização começou e o estado de prontidão do runtime está sendo redefinido. |
+| `AUTHENTICATING` | O WhatsApp Web está carregado e a autenticação está em andamento. |
+| `READY` | As verificações de inicialização e de licença e a finalização foram concluídas. |
+| `STOPPED` | O runtime foi encerrado por `client.stop()`. |
+
+Para determinar se a sessão está pronta, o runtime usa critérios mais rigorosos que o estado da sessão. A autenticação pode terminar enquanto as verificações de inicialização, licença e transporte ou a finalização ainda estão em andamento. Verifique primeiro `getReadiness().ready`. Depois, consulte `pending`, `blockers` e `requirements` para descobrir por que a sessão ainda não está pronta.
+
+## CreateClientOptions [#createclientoptions]
+
+Opções passadas à função `createClient` para inicializar o runtime.
+
+<AutoTypeTable path="../../../../../packages/core/src/createClient.ts" name="CreateClientOptions" />
+
+## OpenWAClient [#openwaclient]
+
+Interface principal do cliente retornada por `createClient`.
+
+<AutoTypeTable path="../../../../../packages/core/src/createClient.ts" name="OpenWAClient" />
+
+## Referência de tipos de plugins [#plugin-type-references]
+
+O núcleo reexporta os tipos do SDK de plugins para manter a compatibilidade. Plugins novos devem importá-los de `@open-wa/plugin-sdk`. O núcleo também os disponibiliza em `@open-wa/core/plugins` para consumidores internos e integrações antigas.
+
+### Plugin [#plugin]
+
+Tipo da função de nível superior do plugin. Use `createPlugin()` do SDK de plugins para criar essa estrutura com inferência de tipos.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="Plugin" />
+
+### PluginMeta [#pluginmeta]
+
+Identidade do plugin e metadados de exibição. O núcleo usa `name` também como chave de configuração e prefixo das rotas do plugin.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginMeta" />
+
+### PluginInput [#plugininput]
+
+Objeto de entrada passado ao plugin durante a inicialização. Inclui a interface de eventos filtrados, o logger com escopo, a configuração interpretada, o ID da sessão e o proxy do cliente do plugin.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginInput" />
+
+### Hooks [#hooks]
+
+Hooks retornados pelo plugin. Eles permitem assinar eventos de ciclo de vida e de mensagens, declarar rotas da API, páginas do painel e ferramentas e liberar recursos.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="Hooks" />
+
+### PluginClient [#pluginclient]
+
+Proxy do cliente disponibilizado aos plugins. Os métodos mais usados têm tipos definidos, e você pode chamar outros métodos do WhatsApp dinamicamente com `ask()`.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginClient" />
+
+### PluginEventEmitter [#plugineventemitter]
+
+Emissor de eventos com filtro de segurança disponibilizado aos plugins. Os plugins podem assinar eventos públicos. A interface impede a emissão de eventos e a assinatura de eventos internos ou sensíveis.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginEventEmitter" />
+
+### PluginLogger [#pluginlogger]
+
+Logger com escopo disponibilizado aos plugins.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginLogger" />
+
+### DashboardPage [#dashboardpage]
+
+Declarações de páginas do painel fornecidas pelos plugins.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="DashboardPage" />
+
+### ToolDefinition [#tooldefinition]
+
+Definições de ferramentas que os plugins disponibilizam para automação e IA.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="ToolDefinition" />
+
+### ToolContext [#toolcontext]
+
+Contexto do runtime passado nas execuções de ferramentas dos plugins.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="ToolContext" />
+
+### PluginManifest [#pluginmanifest]
+
+Estrutura do manifesto usada pelas telas do painel que listam os plugins instalados.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginManifest" />
+
+### PluginManifestEntry [#pluginmanifestentry]
+
+Entrada de um plugin no manifesto do painel.
+
+<AutoTypeTable path="../../../../../packages/plugin-sdk/src/types.ts" name="PluginManifestEntry" />
+
+## Exportações do SDK de plugins [#plugin-sdk-exports]
+
+Importe os recursos para escrever plugins de `@open-wa/plugin-sdk`. O núcleo usa os mesmos contratos para registrar os plugins e criar o runtime com acesso filtrado.
+
+| Exportação | Categoria | Relação com o núcleo |
+| --- | --- | --- |
+| `createPlugin` | Função de fábrica | Cria um objeto `Plugin` tipado que o núcleo pode registrar por `plugins` ou `pluginRefs`. |
+| `CreatePluginOptions` | Tipo | Descreve o objeto aceito por `createPlugin`, incluindo `meta`, o campo opcional `configSchema` e `init`. |
+| `defineConfig` | Função auxiliar | Cria um esquema de configuração Zod. O núcleo o usa para validar `pluginConfig` antes de inicializar o plugin. |
+| `z` | Reexportação | Permite definir esquemas de configuração sem importar Zod separadamente. |
+| `Plugin` | Tipo | Contrato do plugin como função que o núcleo aceita. |
+| `PluginMeta` | Tipo | Metadados usados pelo núcleo para consultar configurações, nomear rotas, registrar logs e montar os manifestos do painel. |
+| `PluginInput` | Tipo | Objeto de entrada com escopo que o núcleo passa ao plugin no momento do registro. |
+| `Hooks` | Tipo | Hooks de eventos, rotas, páginas, ferramentas e liberação de recursos que o núcleo conecta ao runtime. |
+| `PluginClient` | Tipo | Proxy seguro do cliente que o núcleo fornece aos plugins para chamar métodos do WhatsApp. |
+| `PluginEventEmitter` | Tipo | Interface que o núcleo fornece aos plugins para assinar apenas eventos públicos. |
+| `PluginLogger` | Tipo | Logger com escopo que o núcleo fornece a cada plugin. |
+| `DashboardPage` | Tipo | Declarações do painel que o host de plugins do núcleo coleta. |
+| `ToolDefinition` | Tipo | Contrato das ferramentas de plugins usado pelos recursos de automação e IA. |
+| `ToolContext` | Tipo | Contexto que o núcleo passa ao executar as ferramentas de plugins. |
+| `PluginManifest` | Tipo | Estrutura do manifesto do runtime que lista os recursos dos plugins instalados. |
+| `PluginManifestEntry` | Tipo | Registro de um plugin no manifesto. |
+
+O núcleo também exporta `PluginHost`, `createEventGateway`, `getPublicEvents`, `loadPlugins`, `validatePluginConfig` e `LoadedPlugin` pelo módulo de plugins. Esses recursos fazem parte da infraestrutura do host. Em geral, os pacotes de plugins só precisam deles se implementarem uma integração com o runtime.

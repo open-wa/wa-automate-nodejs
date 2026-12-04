@@ -1,0 +1,8 @@
+{
+  "title": "Atualização de versão",
+  "icon": "CircleArrowUp",
+  "pages": [
+    "migrating-to-v5",
+    "[Notas de versão no GitHub](https://github.com/open-wa/wa-automate-nodejs/releases)"
+  ]
+}

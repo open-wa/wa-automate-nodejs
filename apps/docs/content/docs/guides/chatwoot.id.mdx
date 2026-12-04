@@ -1,0 +1,150 @@
+---
+title: Integrasi Chatwoot
+seoTitle: "Chatwoot WhatsApp integration with the open-wa API"
+description: Arahkan percakapan WhatsApp ke inbox Chatwoot agar agen bisa membalas dari Chatwoot.
+sourceHash: 41aef531f570f2e6f0f8c41611291704af499262
+---
+
+# Integrasi Chatwoot
+
+Gunakan integrasi ini agar agen dukungan bisa menangani percakapan WhatsApp dari inbox Chatwoot. Pesan WhatsApp yang masuk membuat atau membuka kembali percakapan di Chatwoot. Balasan dari Chatwoot dikirim melalui sesi open-wa yang terhubung.
+
+Chatwoot adalah plugin Easy API, jadi Easy API harus berjalan untuk menerima callback Chatwoot. Kemampuan SDK saja tidak mencukupi. Rilis Chatwoot self-hosted berbeda-beda. Periksa izin token untuk rilis yang Anda jalankan.
+
+## Siapkan Chatwoot [#set-up-chatwoot]
+
+Mulai dari Chatwoot sebelum menjalankan open-wa. Integrasi ini bisa membuat inbox API untuk Anda. Siapkan detail Chatwoot yang dibutuhkan integrasi.
+
+1. Buka akun Chatwoot tempat percakapan WhatsApp akan muncul.
+2. Buat token akses pengguna dari pengaturan profil Chatwoot. Token harus memiliki izin untuk membuat kontak, percakapan, pesan, dan inbox pada akun tujuan.
+3. Tentukan apakah inbox akan dibuat oleh open-wa atau administrator.
+4. Jika Anda membuatnya sendiri, buat inbox API. Gunakan URL webhook publik open-wa sebagai URL webhook inbox.
+5. Siapkan ID akun dan ID inbox. Anda bisa menyalinnya dari URL Chatwoot setelah membuka akun atau inbox.
+
+Cara termudah adalah memberikan URL akun seperti `https://app.chatwoot.com/api/v1/accounts/123`. Plugin akan membuat atau menemukan inbox API yang sesuai. Jika Anda sudah punya inbox, berikan URL inbox seperti `https://app.chatwoot.com/api/v1/accounts/123/inboxes/456`.
+
+## Pengaturan inbox dan webhook [#inbox-and-webhook-settings]
+
+Gunakan inbox jenis **API** di Chatwoot. URL webhook harus mengarah ke route plugin open-wa:
+
+```text
+https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key
+```
+
+Gunakan nilai berikut di inbox Chatwoot:
+
+| Kolom | Nilai |
+| --- | --- |
+| Jenis channel | API |
+| Nama inbox | `open-wa-<your-whatsapp-number>` atau nama yang mudah dikenali |
+| Nomor telepon | Nomor WhatsApp yang terhubung ke open-wa |
+| URL webhook | `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key` |
+
+Jika `forceUpdateCwWebhook` bernilai `true`, open-wa memperbarui URL webhook inbox saat mulai berjalan. Gunakan saat host API publik berubah atau jika konfigurasi harus menjadi acuan untuk nilai tersebut.
+
+## Konfigurasi open-wa [#configure-open-wa]
+
+Muat Chatwoot sebagai plugin dan letakkan pengaturan Chatwoot di `pluginConfig.chatwoot`:
+
+Instal plugin di proyek Easy API terlebih dahulu:
+
+```bash
+npm install @open-wa/integration-chatwoot
+export CHATWOOT_CALLBACK_KEY='replace-with-a-long-random-value'
+export CHATWOOT_API_ACCESS_TOKEN='replace-with-a-Chatwoot-user-token'
+```
+
+```js
+const callbackKey = process.env.CHATWOOT_CALLBACK_KEY?.trim();
+const chatwootToken = process.env.CHATWOOT_API_ACCESS_TOKEN;
+if (!callbackKey || !chatwootToken) throw new Error('Set the Chatwoot and callback secrets');
+
+export default {
+  sessionId: 'sales',
+  port: 8080,
+  host: '0.0.0.0',
+  apiKey: callbackKey,
+  plugins: ['@open-wa/integration-chatwoot'],
+  pluginConfig: {
+    chatwoot: {
+      chatwootUrl: 'https://app.chatwoot.com/api/v1/accounts/123',
+      chatwootApiAccessToken: chatwootToken,
+      apiHost: 'https://wa.example.com',
+      apiKey: callbackKey,
+      forceUpdateCwWebhook: true,
+    },
+  },
+};
+```
+
+`CHATWOOT_CALLBACK_KEY` adalah variabel konfigurasi ini. Nilainya digunakan sebagai kunci Easy API sekaligus `apiKey` plugin. Plugin menambahkannya sebagai `api_key` ke URL webhook Chatwoot. Route Chatwoot tidak memeriksanya, jadi atur reverse proxy atau gateway untuk memeriksa nilai query sebelum meneruskan callback.
+
+Simpan sebagai `wa.config.mjs`, lalu jalankan sesi yang sesuai:
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs
+```
+
+Jika Anda ingin menghubungkan plugin ke inbox Chatwoot yang sudah ada, sertakan ID inbox di `chatwootUrl`:
+
+```ts
+chatwootUrl: 'https://app.chatwoot.com/api/v1/accounts/123/inboxes/456'
+```
+
+`apiHost` harus berisi origin publik yang bisa diakses Chatwoot. Plugin sudah menambahkan path `/plugins/chatwoot/webhook` untuk Anda.
+
+## Pemetaan media [#media-mapping]
+
+Pesan WhatsApp menjadi pesan percakapan Chatwoot. Plugin meneruskan pesan teks sebagai pesan biasa di Chatwoot. Jika open-wa bisa mendekripsi file media, plugin mengirimnya sebagai lampiran.
+
+Dari WhatsApp ke Chatwoot:
+
+- Jika data media tersedia, plugin mendekripsi pesan `image`, `audio`, `ptt`, `video`, dan `document` lalu mengunggahnya sebagai lampiran Chatwoot.
+- Jika pesan WhatsApp sudah memiliki `cloudUrl`, Chatwoot menerima pesan teks yang memuat URL file dan teks pesan.
+- Pesan lokasi menjadi pesan teks dengan label lokasi dan tautan Google Maps.
+- Balasan tombol menggunakan ID tombol yang dipilih sebagai teks pesan.
+
+Dari Chatwoot ke WhatsApp:
+
+- Plugin mengirim balasan teks biasa dari Chatwoot dengan `sendText`.
+- Plugin mengirim balasan yang berisi URL dengan dukungan pratinjau tautan.
+- Plugin mengirim balasan yang diawali token lokasi seperti `@51.5072,-0.1276 Meeting point` sebagai lokasi WhatsApp.
+- Plugin mengirim lampiran Chatwoot ke WhatsApp sebagai gambar dan memakai isi pesan Chatwoot sebagai keterangan pada gambar pertama.
+
+Plugin menandai ID pesan WhatsApp keluar agar diabaikan. Dengan begitu, pesan yang sama tidak kembali ke Chatwoot sebagai pesan masuk baru.
+
+## Sinkronisasi kontak [#contact-sync]
+
+Saat pesan WhatsApp tiba, plugin mencari kontak Chatwoot dengan nomor telepon WhatsApp tersebut. Jika kontak belum ada dan pesan menyertakan metadata kontak, plugin membuat kontak baru.
+
+Kontak baru menggunakan:
+
+- ID WhatsApp sebagai pengenal Chatwoot
+- Nama tampilan terbaik yang tersedia dari metadata kontak WhatsApp
+- Nomor telepon dengan format `+<number>`
+- URL thumbnail profil WhatsApp sebagai `avatar_url` jika tersedia
+- Atribut kustom bernama `wa:number`
+
+Selama proses berjalan, plugin menyimpan daftar kontak dan percakapan di memori. Untuk setiap kontak, plugin menggunakan kembali percakapan terbuka di inbox yang dikonfigurasi jika memungkinkan, membuka kembali percakapan lama jika perlu, atau membuat percakapan baru.
+
+## Verifikasi integrasi [#verify-the-integration]
+
+Jalankan pemeriksaan berikut setelah konfigurasi. Setiap langkah menjelaskan hasil yang menunjukkan keberhasilan atau kegagalan.
+
+1. **Periksa token dan akun Chatwoot.** Jalankan `curl -i -H "api_access_token: $CHATWOOT_API_ACCESS_TOKEN" "$CHATWOOT_ORIGIN/api/v1/profile"`. Hasil yang diharapkan adalah `200` dan `account_id` dalam JSON. Jika Anda menerima `401`, buat token akses pengguna baru atau perbaiki `chatwootUrl`. open-wa belum bisa membuat atau menemukan inbox sampai request ini berhasil.
+2. **Pastikan open-wa telah menginisialisasi integrasi.** Jalankan open-wa dan cari `Chatwoot integration initialized`. Jika log memuat `CW REQ ERROR` atau `CW REQUEST` dengan status di luar 2xx, cocokkan `chatwootUrl`, header token, dan ID akun atau inbox yang dibaca dari URL. Plugin mengirim header `api_access_token` pada request ke Chatwoot.
+3. **Periksa inbox dan nilai callback.** Buka inbox API di Chatwoot dan periksa URL webhook channel. Jika `apiHost` dan `apiKey` sudah diatur, URL seharusnya `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key`. Jika `forceUpdateCwWebhook: true`, open-wa memperbarui nilai saat mulai berjalan. Jika opsi itu tidak aktif, inbox yang sudah ada tetap menggunakan URL saat ini.
+4. **Lindungi callback.** Route Chatwoot tidak memeriksa `api_key`. Tempatkan reverse proxy atau gateway di depan `/plugins/chatwoot/webhook` untuk memeriksa nilai tersebut sebelum meneruskan request. Response `200` dari Chatwoot saja belum membuktikan route terlindungi.
+5. **Verifikasi alur dari WhatsApp ke Chatwoot.** Kirim pesan langsung lewat WhatsApp ke nomor yang terhubung, lalu periksa Chatwoot. Anda akan melihat kontak, percakapan yang terbuka atau dibuka kembali, dan pesan masuk. Plugin mengabaikan pesan grup dan siaran. Jika pesan tidak muncul, periksa `message.from`, status koneksi sesi, dan izin token untuk kontak serta percakapan.
+6. **Verifikasi alur dari Chatwoot ke WhatsApp.** Kirim balasan teks biasa dari percakapan itu. Chatwoot harus mengirim request POST dengan event `event: "message_created"`, pesan yang bukan catatan privat, dan nomor telepon pengirim. Response plugin seharusnya memuat ID pesan WhatsApp, dan penerima seharusnya mendapat teksnya. Plugin sengaja mengabaikan catatan privat, pantulan pesan masuk, event tanpa nomor telepon, dan jenis event lain.
+7. **Verifikasi media dan format khusus jika diperlukan.** Kirim satu lampiran, satu URL, dan satu balasan berformat lokasi. Plugin seharusnya memakai `sendImage` untuk lampiran, pratinjau tautan untuk URL, dan `sendLocation` untuk balasan yang diawali token seperti `@51.5072,-0.1276 Meeting point`. Jika pesan media masuk hanya memiliki `cloudUrl`, Chatwoot akan menerima tautan file.
+
+## Pemecahan masalah [#troubleshooting]
+
+- **Inbox tidak muncul**: Pastikan `chatwootUrl` memuat ID akun yang benar dan token Chatwoot memiliki izin mengelola inbox.
+- **URL webhook salah**: Atur `apiHost` ke origin publik open-wa dan gunakan `forceUpdateCwWebhook: true` untuk satu kali mulai.
+- **Balasan Chatwoot tidak sampai ke WhatsApp**: Pastikan Chatwoot bisa mengirim POST ke `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key`. Setelah itu, cari `Webhook processing error` di log open-wa. Plugin memerlukan `message_created`, pesan yang bukan catatan privat, nomor telepon pengirim, dan sesi yang terhubung. Jika reverse proxy memeriksa kunci di query, pastikan nilainya sesuai dengan konfigurasi proxy. Router Chatwoot tidak memvalidasi nilai query tersebut.
+- **Pesan WhatsApp tidak muncul di Chatwoot**: Pastikan sesi WhatsApp terhubung, pesan berasal dari chat langsung, dan token Chatwoot memiliki izin untuk membuat kontak serta percakapan.
+- **Media tidak muncul sebagai lampiran**: Pastikan open-wa bisa mendekripsi media. Jika pesan hanya memiliki `cloudUrl`, Chatwoot menerima tautan file.
+- **Pesan muncul dua kali**: Periksa apakah lebih dari satu proses open-wa terhubung ke akun WhatsApp yang sama, atau beberapa inbox Chatwoot menunjuk ke webhook yang sama.
+- **Balasan lokasi terkirim sebagai teks**: Gunakan format lokasi yang benar di awal balasan Chatwoot, misalnya `@51.5072,-0.1276 Meeting point`.

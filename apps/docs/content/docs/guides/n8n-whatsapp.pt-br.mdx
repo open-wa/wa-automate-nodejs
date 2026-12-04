@@ -1,0 +1,118 @@
+---
+title: "Conectar ao n8n"
+seoTitle: "WhatsApp webhook and auto-reply in n8n with OpenWA"
+description: "Importe um workflow do n8n, receba um webhook do WhatsApp pela Easy API local do OpenWA e responda uma vez em um chat de teste existente."
+sourceHash: 222ea1e7b7aa63d8b0c34fd9a13434aaaf77eeff
+---
+
+# Conectar o WhatsApp ao n8n
+
+Envie `ping n8n` de uma segunda conta do WhatsApp em um chat direto que já existe. O nó Webhook do n8n mostra a mensagem recebida. Um nó HTTP Request envia `pong from n8n` ao mesmo chat pela Easy API local.
+
+<a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">Baixar o workflow do n8n em JSON</a>
+
+O OpenWA é uma integração não oficial com o WhatsApp Web que usa uma sessão vinculada na sua máquina. A Cloud API oficial da Meta faz parte da WhatsApp Business Platform e usa credenciais, endpoints e um formato de webhook próprios. [WhatsApp Business Platform da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+## 1. Importe o workflow e configure as credenciais [#1-import-the-workflow-and-set-its-credentials]
+
+Execute o n8n auto-hospedado e a Easy API na mesma máquina para usar os endereços de loopback abaixo. Use duas contas de teste do WhatsApp com um chat direto já existente. Você também precisa de um banco PostgreSQL persistente, acessível a partir do n8n e com a função nativa `sha256(bytea)`. O workflow usa nós nativos e fica inativo após a importação. No menu do workflow no n8n, escolha **Import from File** e selecione o JSON baixado. [Instruções de importação do n8n](https://docs.n8n.io/build/manage-workflows/export-and-import/)
+
+| Nó | Credencial a criar e selecionar |
+| --- | --- |
+| **Receive WhatsApp event** | **Header Auth** com o nome `X-Webhook-Secret` e o valor que você vai definir em `WEBHOOK_SECRET`. |
+| **Claim message ID** | Uma credencial **Postgres** para o banco de dados local. |
+| **Send WhatsApp reply** | **Header Auth** com o nome `X-API-Key` e o valor que você vai definir em `WA_API_KEY`. |
+
+Gere um valor aleatório diferente para cada credencial de cabeçalho. O workflow importado vem sem credenciais nem dados de eventos fixados. Crie a tabela de registro de IDs no banco antes de executar o workflow. A credencial do Postgres precisa de `INSERT` e `SELECT` nessa tabela.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
+  event_key bytea PRIMARY KEY
+);
+```
+
+## 2. Inicie e vincule a Easy API local [#2-start-and-link-the-local-easy-api]
+
+Instale a Easy API e o plugin de webhook em um novo diretório local. O exemplo usa as interfaces do OpenWA 5.10.0.
+
+```bash
+npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
+```
+
+Copie a **Test URL** de **Receive WhatsApp event**. Use a URL em `OPENWA_WEBHOOK_URL` no comando de inicialização. O plugin lê a URL e envia eventos `message.received` com o cabeçalho compartilhado.
+
+```js title="wa.config.mjs"
+const { OPENWA_WEBHOOK_URL, WEBHOOK_SECRET, WA_API_KEY } = process.env;
+
+if (!OPENWA_WEBHOOK_URL || !WEBHOOK_SECRET || !WA_API_KEY) {
+  throw new Error('Set OPENWA_WEBHOOK_URL, WEBHOOK_SECRET and WA_API_KEY');
+}
+
+export default {
+  sessionId: 'n8n-demo',
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey: WA_API_KEY,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: OPENWA_WEBHOOK_URL,
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': WEBHOOK_SECRET },
+    },
+  },
+};
+```
+
+```bash
+export OPENWA_WEBHOOK_URL='http://127.0.0.1:5678/webhook-test/openwa-test-chat'
+export WEBHOOK_SECRET='replace-with-a-long-random-webhook-secret'
+export WA_API_KEY='replace-with-a-different-long-random-api-key'
+npx wa-automate --config ./wa.config.mjs
+```
+
+Leia o QR code na tela **Aparelhos conectados** do WhatsApp. Execute `curl -fsS http://127.0.0.1:8080/health` e aguarde `connected: true` e `session.ready: true`. A sessão usa a porta `8080` neste workflow. Se um dos serviços rodar no Docker, use endereços que o serviço chamador consiga acessar. Dentro de um contêiner, `127.0.0.1` aponta para o próprio contêiner. Atualize `OPENWA_WEBHOOK_URL` e a URL em **Send WhatsApp reply** com endereços acessíveis. Mantenha ambos os serviços em uma rede privada e preserve a configuração do plugin de webhook ao configurar o contêiner da Easy API. [Configuração da Easy API no Docker](/docs/getting-started/docker)
+
+## 3. Receba uma mensagem e confira a resposta [#3-receive-a-message-and-watch-for-the-reply]
+
+1. No n8n, selecione **Listen for Test Event** em **Receive WhatsApp event**. Na segunda conta, envie `hello` no chat direto de teste já existente com a conta vinculada. Abra a saída do nó Webhook para ver o evento recebido. O n8n coloca o JSON recebido em `body`. Leia o texto em `body.payload.message.body` e copie `body.payload.message.from` localmente. [Documentação do nó Webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/)
+2. Em **Allow test chat only**, substitua `REPLACE_WITH_TEST_CHAT_ID` na expressão da condição pelo ID exato do remetente. Mantenha o sufixo `@c.us` ou `@lid`. A condição exige esse remetente, a sessão `n8n-demo` e uma mensagem direta de texto recebida com o conteúdo exato `ping n8n`. Ela ignora mensagens da conta vinculada, mensagens de grupos e eventos sem os campos obrigatórios.
+3. Selecione **Listen for Test Event** de novo e envie `ping n8n` da segunda conta. **Send WhatsApp reply** envia `{"to":"<incoming message.from>","content":"pong from n8n"}` via POST para `http://127.0.0.1:8080/api/messages/sendText`. A saída deve mostrar `success: true` e um ID de mensagem em `data`. Abra o chat de teste na segunda conta e procure `pong from n8n` para confirmar a chegada. [Resposta de envio da Easy API](/docs/guides/send-message-api#send-over-http)
+
+Uma execução bem-sucedida do nó HTTP Request retorna uma saída com este formato. O ID de exemplo em `data` muda a cada envio.
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_EXAMPLE"
+}
+```
+
+Este exemplo mostra uma versão reduzida do evento do WhatsApp no campo `body` do nó Webhook. O envelope do OpenWA também inclui um timestamp e o ID do webhook. [Payload completo de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
+
+```json
+{
+  "sessionId": "n8n-demo",
+  "event": "message.received",
+  "payload": {
+    "message": {
+      "id": "false_447700900123@c.us_EXAMPLE",
+      "from": "447700900123@c.us",
+      "fromMe": false,
+      "isGroupMsg": false,
+      "type": "chat",
+      "body": "ping n8n"
+    }
+  }
+}
+```
+
+Para rodar o workflow localmente sem reativar o listener a cada evento, publique ou ative o workflow na sua instância do n8n. Troque `OPENWA_WEBHOOK_URL` pela **Production URL** do nó e reinicie a Easy API. A URL de produção pode ficar na rede privada. Use a URL de teste para inspecionar os dados da mensagem no editor. Por padrão, o workflow roda sem salvar os payloads de execução.
+
+## O que acontece quando um evento é reenviado [#what-happens-when-an-event-is-retried]
+
+O nó Webhook responde imediatamente, então o `2xx` confirma que o n8n recebeu o evento. Para confirmar a resposta à mensagem, confira a saída do nó HTTP Request e o chat de teste. O OpenWA pode reenviar o evento se não receber a confirmação. O workflow usa o ID da sessão e o ID da mensagem recebida como parâmetros da consulta, gera um hash a partir dos dois valores e registra o hash no Postgres em uma operação atômica. A chave primária e `ON CONFLICT DO NOTHING` permitem que apenas uma entrega registre o evento, mesmo se várias tentativas chegarem ao mesmo tempo. Somente a execução que conseguiu gravar o registro chega ao nó de envio. [Parâmetros de consulta do Postgres no n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` do PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
+
+Para ver a deduplicação em ação, copie o objeto `body` da execução bem-sucedida de `ping n8n`. Reative o listener de teste e envie o mesmo objeto via POST à URL de teste com `Content-Type: application/json` e seu cabeçalho `X-Webhook-Secret`. Mantenha o mesmo ID de mensagem. **Claim message ID** deve retornar `claimed: false`. O nó de envio deve ficar inativo e o chat deve continuar com uma única resposta. Enviar outro `ping n8n` pelo WhatsApp gera um novo ID de mensagem e aciona outra resposta.
+
+Enquanto a linha de registro existir, o workflow faz no máximo uma tentativa automática de envio por evento. O nó de envio tem **Retry On Fail** desativado. Se o n8n parar após confirmar o webhook ou se o envio falhar depois de registrar o ID, o chat pode ficar sem resposta. Se o envio exceder o tempo limite, a mensagem ainda pode ter chegado ao WhatsApp. Confira o chat antes de responder manualmente e mantenha a linha de registro para ignorar reenvios tardios. [Configurações dos nós do n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Resultados de envio do OpenWA](/docs/guides/send-message-api#what-the-message-id-tells-you)

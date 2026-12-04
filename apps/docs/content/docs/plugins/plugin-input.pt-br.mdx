@@ -1,0 +1,193 @@
+---
+title: PluginInput
+description: "Veja o que init() recebe no seu plugin: events, logger, config, sessionId, client e os serviços do host."
+sourceHash: 60a62fbdae7d5798953a76dbd83c06dcde970baa
+---
+
+# PluginInput
+
+O host passa um objeto `PluginInput` para a função `init()` do seu plugin. O objeto contém a interface de eventos, o logger, a configuração do plugin, o identificador da sessão, o sinal de ciclo de vida e o proxy do cliente.
+
+```ts
+interface PluginInput<TConfig = unknown> {
+  events: PluginEventEmitter;
+  logger: PluginLogger;
+  config: TConfig;
+  sessionId: string;
+  signal: AbortSignal;
+  client: PluginClient;
+  runtime: PluginRuntime;
+  services: PluginServices;
+}
+```
+
+Veja abaixo o que cada campo fornece.
+
+## `events`, emissor de eventos com filtro [#events-filtered-event-emitter]
+
+O campo `events` fornece `on()`, `once()` e `off()`. O gateway do host verifica os metadados dos eventos e ignora os marcados como internos ou sensíveis. O código do plugin continua rodando sem sandbox.
+
+### Eventos permitidos [#what-you-can-do]
+
+- Assine eventos permitidos com `on()` e `once()` e cancele assinaturas com `off()`.
+
+```ts
+events.on('message.received', (payload) => {
+  logger.info('Message received');
+});
+```
+
+### Restrições [#what-you-cannot-do]
+
+- **Emissão por esse objeto.** O objeto não possui o método `emit()`.
+- **Assinaturas de eventos marcados como internos ou sensíveis.** O gateway ignora e registra essas solicitações. Ele usa os metadados dos eventos no host para decidir, independentemente dos prefixos dos nomes. Nomes desconhecidos são repassados ao emissor subjacente.
+
+O carregador importa os plugins dinamicamente no processo do host. Os plugins mantêm as permissões desse processo no Node.js e no sistema operacional. Revise o código-fonte e as dependências antes de carregar um plugin. Consulte o [modelo de segurança dos plugins](/docs/plugins/security-model) para ver opções de isolamento no deploy.
+
+## `logger`, logger com escopo [#logger-scoped-logger]
+
+O `logger` grava logs estruturados e prefixa as entradas automaticamente com o nome do plugin.
+
+### Métodos [#methods]
+
+```ts
+logger.info('Plugin initialized', { version: '1.0.0' });
+logger.warn('API key is missing, using defaults');
+logger.error('Failed to connect', { error: 'ECONNREFUSED' });
+logger.debug('Processing message', { messageId: 'abc123' });
+```
+
+- `info(message, meta?)` registra mensagens informativas.
+- `warn(message, meta?)` registra avisos.
+- `error(message, meta?)` registra erros.
+- `debug(message, meta?)` registra informações de depuração, visíveis apenas quando o log de depuração está habilitado.
+
+### Prefixo automático [#automatic-prefix]
+
+Toda saída de log recebe automaticamente o nome do plugin como prefixo.
+
+```
+[greeting-bot] Plugin initialized { version: '1.0.0' }
+```
+
+### Persistência dos logs [#log-persistence]
+
+Os logs do plugin passam pelo sistema de logs do host. A configuração de log do host determina se eles são armazenados. Por padrão, os logs são gravados na saída padrão e na saída de erros.
+
+## `config`, configuração validada [#config-validated-configuration]
+
+O campo `config` contém a configuração do plugin em `wa.config.js` ou `wa.config.ts`. Quando você fornece um `configSchema`, o host valida e interpreta o valor antes de chamar `init()`. Sem um esquema, o host repassa o valor configurado, ou `{}` se o valor estiver ausente.
+
+### Leia a configuração [#reading-config]
+
+Acesse a configuração do plugin pela chave `pluginConfig` no arquivo de configuração global.
+
+```js
+// wa.config.js or wa.config.ts
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+```ts
+// src/my-plugin.ts
+init: async ({ config }) => {
+  // config is { apiUrl: string; apiKey: string }
+  // Already validated against your configSchema
+  console.log(config.apiUrl);
+}
+```
+
+### Inferência de tipos [#type-inference]
+
+Quando você fornece um `configSchema`, o host infere automaticamente o tipo de `config`.
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url(),
+  apiKey: z.string().min(1),
+  retries: z.number().int().positive().default(3),
+});
+
+// config is typed as { apiUrl: string; apiKey: string; retries: number }
+init: async ({ config }) => { ... }
+```
+
+## `sessionId`, sessão atual [#sessionid-current-session]
+
+String que identifica a sessão atual.
+
+```ts
+init: async ({ sessionId }) => {
+  logger.info('Plugin loaded for session', { sessionId });
+}
+```
+
+Use esse identificador para as seguintes tarefas.
+
+- Registrar logs e depurar.
+- Restringir dados a uma sessão específica.
+- Diferenciar o comportamento entre várias sessões.
+
+## `signal`, ciclo de vida do plugin [#signal-plugin-lifetime]
+
+O host aborta esse sinal quando começa a liberar os recursos do plugin. Passe o sinal a tarefas que aceitam cancelamento ou verifique `signal.aborted` antes de iniciar outra operação.
+
+```ts
+init: async ({ signal, logger }) => {
+  if (signal.aborted) {
+    logger.debug('Plugin is already stopping');
+  }
+  return {};
+}
+```
+
+## `runtime`, métodos do cliente do host [#runtime-host-client-methods]
+
+`runtime.invoke()` chama diretamente os métodos do cliente do SDK no host. Use-o para
+preparar e descriptografar mídia e para chamadas com streams, pois essas operações exigem serviços do host
+que `client` não consegue acessar.
+
+```ts
+const audio = await runtime.invoke<string>('decryptMedia', [message]);
+const call = await runtime.invoke<Call | null>('getActiveCall');
+```
+
+O host conecta o cliente quando a sessão fica pronta. Inicie o trabalho em tempo de execução
+em `client.ready` ou em um evento posterior. Em `init()`, é cedo demais. As chamadas retornam objetos locais
+hidratados e podem aceitar Web streams. Evite serializar esses valores em JSON. Essa
+ponte tem o mesmo nível de confiança no processo que o plugin instalado.
+
+## `client`, proxy dos métodos do cliente [#client-whatsapp-method-proxy]
+
+`client` encaminha chamadas aos métodos do cliente da sessão conectada. O método `ask()` encaminha qualquer nome de método e seus argumentos sem consultar uma lista de permissões. O proxy não restringe imports do Node.js nem isola o plugin.
+
+```ts
+init: async ({ client }) => {
+  await client.sendText('1234567890@c.us', 'Hello!');
+  const number = await client.getHostNumber();
+}
+```
+
+Consulte a **[Referência de PluginClient](/docs/plugins/plugin-client)** para ver a lista completa dos métodos disponíveis.
+
+## `services`, serviços compartilhados do host [#services-shared-host-services]
+
+Plugins que trabalham juntos podem usar `services.getOrCreate(name, factory)` para obter uma
+instância por host de sessão. A função de fábrica recebe um sinal de ciclo de vida do host e
+retorna `{ value, dispose }`. Solicitações simultâneas compartilham a mesma promessa. Uma
+criação com falha é removida para que uma solicitação posterior possa tentar novamente. Ao encerrar, o host aborta
+o sinal desses serviços, libera os recursos dos plugins e depois libera os recursos dos serviços
+compartilhados. Evite vincular um serviço compartilhado ao sinal do primeiro plugin que o solicita.
+O Jev e o Voxtral usam esse recurso para compartilhar o estado das conversas e o registro de envios.
+
+## Veja também [#related]
+
+- **[Referência de hooks](/docs/plugins/hooks-reference)** para saber o que o plugin pode retornar.
+- **[Referência de PluginClient](/docs/plugins/plugin-client)** para consultar os métodos disponíveis no cliente.
+- **[Modelo de segurança dos plugins](/docs/plugins/security-model)** para entender as permissões e restrições dos plugins.

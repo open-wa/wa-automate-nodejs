@@ -1,0 +1,131 @@
+---
+title: "Servidor MCP"
+sidebarTitle: "Servidor MCP"
+seoTitle: "WhatsApp MCP server for Claude, ChatGPT and Codex, self-hosted | open-wa"
+description: "Ejecuta un servidor MCP de WhatsApp autoalojado con open-wa. Vincula una cuenta de prueba, conecta Claude Code u otro cliente MCP y usa una herramienta de solo lectura para comprobar la conexión."
+sourceHash: 57506afdad0a0547fc115f92560628a15e399c75
+---
+
+# Servidor MCP
+
+Conecta una herramienta local o un cliente de IA a WhatsApp mediante el endpoint del Model Context Protocol (MCP) de la Easy API. Con esta guía puedes consultar la versión de WhatsApp Web sin abrir un chat ni enviar un mensaje. Necesitas Node.js 22.21.1 o posterior, npm, curl y una cuenta de WhatsApp dedicada a pruebas que puedas vincular desde tu teléfono.
+
+<Callout type="warning" title="La clave de la Easy API también permite hacer cambios">
+La misma clave autentica las solicitudes de la Easy API y de MCP. Un cliente con la clave puede usar las herramientas disponibles para la sesión vinculada. Por ejemplo, puede leer chats, enviar mensajes y hacer cambios en grupos, según las funciones habilitadas y la licencia de la sesión. La clave da acceso a todas las herramientas habilitadas y puede autorizar cambios. La anotación de solo lectura es una indicación para el cliente. Para seguir esta guía, deja el servidor en la interfaz local de loopback, mantén la clave en privado y vincula únicamente tu cuenta de prueba.
+</Callout>
+
+## Inicia el servidor MCP de forma local [#start-the-mcp-server-locally]
+
+Crea `wa.config.mjs` en un directorio nuevo. Habilita MCP en el archivo de configuración.
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+if (!apiKey) throw new Error('Set WA_API_KEY before starting open-wa');
+
+export default {
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey,
+  mcp: {
+    enabled: true,
+    path: '/mcp',
+    exposeToolsMeta: true,
+    events: { enabled: false },
+  },
+};
+```
+
+Genera una clave para esta sesión local con `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. En ambas terminales, define `WA_API_KEY` con el valor que generaste. En una terminal, inicia open-wa desde el directorio que contiene `wa.config.mjs`.
+
+```bash
+export WA_API_KEY='replace-with-your-generated-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs --session-id mcp-test
+```
+
+En el teléfono de prueba, abre **WhatsApp → Dispositivos vinculados → Vincular un dispositivo** y escanea el QR code. Mantén open-wa en ejecución. Consulta `/health` desde otra terminal. Espera a que `connected`, `session.ready` y `capabilities.mcpAvailable` sean `true`.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/health
+```
+
+## Llama a una herramienta de solo lectura [#call-one-read-only-tool]
+
+Usa un cliente local compatible con [MCP `2026-07-28` sobre Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+
+1. Agrega `http://127.0.0.1:8080/mcp` como servidor Streamable HTTP. Configura el cliente para enviar el valor de `WA_API_KEY` en el encabezado `X-API-Key` de cada solicitud.
+2. Enumera las herramientas del servidor con `tools/list` y selecciona `session.getWAVersion`.
+3. Llama a la herramienta con argumentos vacíos. Si tu cliente acepta los parámetros de la herramienta directamente, usa este ejemplo.
+
+   ```json
+   {
+     "name": "session.getWAVersion",
+     "arguments": {}
+   }
+   ```
+
+La herramienta devuelve la versión de WhatsApp Web como texto en `result.content[0].text`. La versión varía según la sesión. Si la clave de API falta o es incorrecta, recibes un HTTP `401`. También puedes ver las herramientas disponibles en el panel de Neo en `/dashboard/mcp` y en `/meta/mcp-tools.json`.
+
+## Conecta Claude Code [#connect-claude-code]
+
+Claude Code se conecta mediante Streamable HTTP con la clave en un encabezado. Ejecuta el siguiente comando en una terminal donde hayas definido `WA_API_KEY`.
+
+```bash
+claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
+```
+
+`claude mcp list` muestra `open-wa` como conectado. Para ChatGPT y Codex, inicia sesión con OAuth en una dirección HTTPS pública. Consulta [Ejecuta open-wa para ChatGPT en un solo equipo](/docs/guides/chatgpt-always-on).
+
+## Configuración [#configuration]
+
+| Campo | Valor predeterminado | Función |
+| --- | --- | --- |
+| `mcp.enabled` | `false` | Serve the MCP endpoint. Needs `apiKey`. |
+| `mcp.path` | `"/mcp"` | Ruta de la URL del endpoint. |
+| `mcp.exposeToolsMeta` | `true` | Serve `/meta/mcp-tools.json` for the dashboard and debugging. |
+| `mcp.events` | Habilitado | Suscripciones a eventos mediante consultas periódicas, flujos o webhooks. Consulta [Recibe eventos en ChatGPT](/docs/guides/mcp-events). |
+
+Para configurar MCP desde el entorno, pasa el objeto completo como JSON en `WA_MCP`. Las variables `WA_MCP_ENABLED` y `WA_MCP_PATH` no están disponibles por separado.
+
+```bash
+WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
+```
+
+## Solución de problemas [#troubleshooting]
+
+<FAQ
+  items={[
+    {
+      question: 'La Easy API no arranca con MCP habilitado',
+      answer: 'MCP requiere una clave de la Easy API. Define apiKey en wa.config.*, establece WA_API_KEY o pasa --api-key.',
+    },
+    {
+      question: 'El endpoint MCP devuelve 401',
+      answer: 'Configura tu cliente MCP para enviar la clave de la Easy API en el encabezado X-API-Key.',
+    },
+    {
+      question: 'No aparece ninguna herramienta',
+      answer: 'Revisa capabilities.mcpEnabled y capabilities.mcpAvailable en /health. Después revisa /meta/mcp-tools.json. Si todo parece correcto, comprueba que tu cliente sea compatible con MCP 2026-07-28 y vuelve a llamar a tools/list.',
+    },
+    {
+      question: 'Las llamadas a herramientas indican que la sesión aún no está lista',
+      answer: 'Termina de vincular la cuenta de prueba de WhatsApp y espera a que /health indique session.ready. Luego vuelve a llamar a session.getWAVersion.',
+    },
+  ]}
+/>
+
+## Sin MCP [#without-mcp]
+
+Un agente también puede usar la API HTTP directamente.
+
+- Consulta la documentación interactiva en `http://localhost:8080/api-docs/` en tu equipo.
+- Consulta el esquema OpenAPI en `/meta/swagger.json`.
+- Usa la colección de Postman en `/meta/postman.json`.
+
+Este sitio publica `/llms.txt`, `/llms-full.txt` y Markdown por página en `/llms.mdx/docs/…` para agentes que leen documentación. También publica `/.well-known/agent-skills.index.json` y `/.well-known/api-catalog`. Estos recursos describen open-wa. Para actuar en WhatsApp, el agente debe conectarse a tu Easy API.
+
+## Guías relacionadas [#related]
+
+- [Inicio rápido](/docs/getting-started/quickstart) para crear un proyecto y vincular una cuenta de prueba.
+- [Patrones para agentes de IA](/docs/guides/ai-agent-patterns)
+- [Easy API](/docs/getting-started/easy-api)
+- [Seguridad y despliegue](/docs/operations/security-and-deployment)

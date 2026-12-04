@@ -1,0 +1,121 @@
+---
+title: "Easy API"
+description: "Execute o open-wa como servidor HTTP, vincule o WhatsApp e envie mensagens ou receba eventos de qualquer linguagem."
+sourceHash: 29ab1e33649ddfade7e912a7af47a0a73f69485c
+---
+
+# Easy API
+
+A Easy API executa a sessão do WhatsApp em um processo Node.js e permite que qualquer programa a controle por HTTP. Use-a se seu aplicativo for escrito em outra linguagem, rodar em outra máquina ou se você quiser usar o painel Neo. Você precisa do **Node.js 22.21.1 ou posterior**.
+
+## Inicie o servidor [#start-the-server]
+
+Gere um projeto e defina uma chave da API antes de iniciar pela primeira vez.
+
+```bash
+npm init @open-wa@latest my-api -- --mode easy-api
+cd my-api
+cp .env.example .env
+```
+
+Em `.env`, defina um valor aleatório e longo para `WA_API_KEY`, com pelo menos oito caracteres. Depois, inicie o servidor.
+
+```bash
+npm start
+```
+
+Escaneie o QR code em **WhatsApp → Aparelhos conectados → Conectar um aparelho**. O servidor escuta em `127.0.0.1:8080` e exibe os endereços do painel e do explorador da API.
+
+- Painel Neo em [http://127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/) (na sua máquina)
+- Explorador da API em [http://127.0.0.1:8080/api-docs/](http://127.0.0.1:8080/api-docs/) (na sua máquina)
+
+Se você não gerou um projeto, `npx @open-wa/wa-automate --session-id my-api --api-key "<key>"` inicia o mesmo servidor. Consulte [Configuração](/docs/guides/configuration-and-cli) para ver todas as opções de linha de comando, o arquivo de configuração e as variáveis de ambiente `WA_*`.
+
+## Aguarde até a sessão ficar pronta [#wait-for-readiness]
+
+O servidor HTTP já responde antes de o WhatsApp concluir a vinculação. Consulte `/health` até que `connected` e `session.ready` sejam `true`.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+```json
+{
+  "status": "ok",
+  "connected": true,
+  "session": { "state": "READY", "status": "ready", "ready": true, "pending": [], "blockers": [] }
+}
+```
+
+Até lá, as chamadas de métodos retornam `503` com `{ "error": "API not available until the session is truly ready", "status": 503 }`. A rota `/health` dispensa a chave da API.
+
+## Envie uma mensagem [#send-a-message]
+
+Cada método tem uma rota `POST` em `/api/<namespace>/<method>` que recebe os parâmetros do método em um objeto JSON. Envie a chave no cabeçalho `X-API-Key`. Os exemplos leem a chave da variável `WA_API_KEY` do shell, então execute primeiro `export WA_API_KEY='<your key>'`. Use o ID de chat de uma conversa que a conta vinculada já tem. Iniciar um chat com um número novo exige uma [licença](/docs/licensing/pricing).
+
+```bash tab="cURL" tab-group="openwa-http-language" title="HTTP request"
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "content": "Hello from Easy API"}'
+```
+
+```js tab="JavaScript" title="Node.js fetch"
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'X-API-Key': process.env.WA_API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ to: '447700900123@c.us', content: 'Hello from Easy API' }),
+});
+if (!response.ok) throw new Error(await response.text());
+const { data: messageId } = await response.json();
+console.log(messageId);
+```
+
+```python tab="Python" title="Python · requests"
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": "447700900123@c.us", "content": "Hello from Easy API"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+Uma chamada bem-sucedida retorna `{ "success": true, "data": ... }`. Para `sendText`, `data` contém o ID da nova mensagem.
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4" }
+```
+
+O ID indica que o WhatsApp aceitou a mensagem. A confirmação de entrega é uma etapa separada. Em caso de falha, a API retorna um erro HTTP com `{ "error": "..." }`. Se o erro indicar que o resultado é indefinido, confira o chat antes de reenviar, pois a mensagem já pode estar lá.
+
+## Receba mensagens [#receive-messages]
+
+Abra o fluxo de eventos antes de precisar dele. É um fluxo Server-Sent Events filtrado por `topics`.
+
+```bash
+curl --no-buffer 'http://127.0.0.1:8080/api/events?topics=message.received,ack.changed' \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+Cada linha `data:` é um envelope JSON com `id`, `event`, `payload`, `ts` e `sessionId`. As mensagens recebidas ficam em `payload.message`. O fluxo não reenvia eventos que ocorreram enquanto você estava desconectado.
+
+Se um servidor precisar receber mensagens sem manter uma conexão aberta, use um webhook. [Receba mensagens](/docs/guides/receive-messages) compara o fluxo, os webhooks e `onMessage`. [Receba webhooks](/docs/guides/receive-webhooks) mostra como configurar um webhook. Um programa Node.js em outra máquina pode usar o [SocketClient](/docs/guides/socket-client) para chamar métodos e escutar eventos como se executasse o SDK.
+
+## Mídia e outros métodos [#media-and-other-methods]
+
+A Easy API lê os caminhos de arquivo na máquina em que ela roda. Se o arquivo estiver em outro local, envie uma URL pública ou uma URL de dados. O [explorador da API](http://127.0.0.1:8080/api-docs/) (na sua máquina) e a [referência da API](/docs/reference/client) listam os campos de cada método. Comece por [Mídia](/docs/guides/media), [Mensagens interativas](/docs/guides/interactive-messages) e [Eventos de calendário](/docs/guides/whatsapp-events).
+
+## Mantenha o servidor privado [#keep-it-private]
+
+A rota `/health` é pública e pode incluir o QR code de vinculação. Mantenha o servidor em `127.0.0.1` ou em uma rede privada, sem expor `/health` por um proxy público. Envie `X-API-Key` em todas as outras requisições e use HTTPS para qualquer tráfego que saia da máquina. O [Docker](/docs/getting-started/docker) executa o mesmo servidor em um contêiner. Com o [proxy de sessão da Cloudflare](/docs/guides/cf-proxy), você pode acessá-lo sem abrir uma porta.
+
+Antes que os clientes passem a depender da API, siga o guia [Passe para produção](/docs/operations/go-to-production).
+

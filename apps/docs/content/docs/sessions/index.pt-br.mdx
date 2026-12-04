@@ -1,0 +1,31 @@
+---
+title: "Sessões e login"
+description: "Vincule uma conta do WhatsApp ao open-wa, mantenha o login, detecte desconexões e execute várias contas."
+sourceHash: f0a970ba1c6f4dbd0911c3b61817cdac796205bf
+---
+
+# Sessões e login
+
+Cada sessão corresponde a uma conta do WhatsApp vinculada e recebe o nome definido em `sessionId`. Você vincula a conta uma vez, escaneando um QR code ou digitando um código no celular. O open-wa salva o login para se reconectar nas próximas inicializações sem pedir outro código. Estas páginas cobrem todo o ciclo de vida da sessão.
+
+| Tarefa | Página |
+| --- | --- |
+| Vincular uma conta com um QR code, preservar o login entre reinicializações e conferir se a sessão está pronta | [Faça login e preserve a sessão](/docs/sessions/authentication) |
+| Vincular sem câmera, digitando um código no celular | [Vincule com um código](/docs/sessions/link-code) |
+| Acompanhar a inicialização, o QR code e as mudanças de estado pelo código | [Eventos da sessão](/docs/sessions/session-events) |
+| Detectar quando o celular desvincula a sessão e avisar alguém | [Detecte encerramentos de sessão](/docs/sessions/detect-logouts) |
+| Recarregar uma sessão em execução ou aplicar uma licença sem reiniciar | [Recarregue uma sessão](/docs/sessions/refresh) |
+| Executar várias contas em paralelo | [Várias sessões](/docs/sessions/multiple-sessions) |
+
+## Minha sessão está pronta? [#is-my-session-ready]
+
+A Easy API responde a requisições HTTP antes de o WhatsApp concluir a conexão. Confira se a sessão está pronta antes de enviar mensagens.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Só envie quando a resposta contiver `"connected": true` e `"session": { "ready": true, ... }`. Até lá, as chamadas de métodos retornam `503`. No SDK, a promessa de `create()` só é resolvida quando a sessão fica pronta. Você pode enviar assim que a função retornar o cliente.
+
+Mantenha o login salvo em sigilo, pois qualquer pessoa que o copie pode usar a conta. Veja onde armazená-lo e como fazer backup em [Passe para produção](/docs/operations/go-to-production).
+

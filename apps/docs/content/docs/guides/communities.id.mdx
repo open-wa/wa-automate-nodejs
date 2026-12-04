@@ -1,0 +1,80 @@
+---
+title: Kelola komunitas dengan OpenWA
+seoTitle: "WhatsApp Community Management Guide | OpenWA"
+description: Tampilkan daftar komunitas WhatsApp, lihat anggota dan admin, kelola grup tertaut, dan kirim stiker bersuara dengan SDK Node.js OpenWA.
+sourceHash: 13641f2f085b0a3a7459b4790659b1a79e309d1d
+---
+
+# Kelola komunitas dengan OpenWA
+
+Dengan OpenWA 5.15.0 dan lisensi Insiders, Anda dapat melihat daftar komunitas WhatsApp yang bisa diakses akun tertaut beserta detail, grup tertaut, anggota, dan adminnya. Gunakan API Grup untuk mengubah satu grup tertaut dan `sendSticker` untuk mengirim stiker bersuara ke grup Pengumuman komunitas.
+
+## Lihat daftar komunitas dan detailnya [#list-communities-and-read-their-details]
+
+Hubungkan akun WhatsApp lewat SDK Node.js dan atur `licenseKey` ke kunci Insiders akun tersebut. Contoh ini menggunakan `client` yang dikembalikan oleh `create()`. [Panduan mulai cepat OpenWA](/docs/getting-started/quickstart) · [Konfigurasi lisensi](/docs/guides/configuration-and-cli) · [Lisensi Insiders](/docs/licensing/pricing)
+
+```ts
+const communityIds = await client.getAllCommunities();
+
+for (const communityId of communityIds) {
+  const community = await client.getCommunityInfo(communityId);
+  console.log(community.subject, community.id);
+  console.table(community.subGroups.map((group) => ({
+    title: group.subject,
+    id: group.id,
+  })));
+}
+```
+
+Berikan ID komunitas ke `getCommunityParticipantIds` atau `getCommunityAdminIds` untuk mendapatkan ID yang dikelompokkan menurut komunitas dan subgrupnya. Untuk mendapatkan data kontak, gunakan `getCommunityParticipants` atau `getCommunityAdmins`. Operasi yang sama tersedia melalui Easy API dan SocketClient. [Referensi API Komunitas](/docs/reference/client/communities)
+
+API baca tidak mendukung pembuatan komunitas, penautan grup, atau perubahan keanggotaan di tingkat komunitas.
+
+## ID WhatsApp mana yang harus Anda gunakan? [#which-whatsapp-id-should-you-use]
+
+Komunitas WhatsApp menghimpun grup yang saling berkaitan. Komunitas, grup Pengumumannya, dan setiap grup tertaut punya ID masing-masing. Semuanya bisa berakhiran `@g.us`, jadi periksa ID itu milik chat yang mana sebelum menggunakannya. [Tentang komunitas WhatsApp](https://faq.whatsapp.com/495856382464992) · [ID chat OpenWA](/docs/guides/chatid-primer)
+
+| Tujuan | Fungsi | Metode OpenWA |
+| --- | --- | --- |
+| Komunitas | Mengelola daftar grup, keanggotaan komunitas, dan peran admin | Gunakan ID komunitas dengan metode baca komunitas. |
+| Pengumuman komunitas | Memungkinkan admin komunitas mengirim kabar terbaru ke semua anggota | Gunakan ID grup Pengumuman dengan `sendSticker`. |
+| Grup diskusi tertaut | Memiliki percakapan, peserta, dan pengaturan sendiri | Gunakan ID grup diskusi dengan metode grup OpenWA. |
+| Saluran WhatsApp | Menerbitkan kabar terbaru untuk pengikut di tab Pembaruan | Perlakukan `@newsletter` sebagai ID saluran. OpenWA 5.14.2 menolak stiker bersuara saat diuji di saluran. |
+
+## Temukan ID grup Pengumuman atau grup tertaut [#find-the-id-for-announcements-or-a-linked-group]
+
+Gunakan `getAllChats` untuk menemukan ID grup dari chat Pengumuman atau diskusi yang sudah Anda kenal.
+
+```ts
+const chats = await client.getAllChats();
+console.table(
+  chats.filter((chat) => chat.isGroup).map((chat) => ({
+    title: chat.formattedTitle ?? chat.name,
+    id: chat.id,
+  })),
+);
+```
+
+Jika beberapa chat punya judul yang sama, gunakan `onAnyMessage` untuk mengambil `message.chatId` dari pesan yang bisa Anda kenali di chat tujuan. Simpan ID lengkap yang dikembalikan OpenWA. [Ambil semua chat](/docs/reference/client/chats#getallchats) · [Pantau pesan WhatsApp](/docs/guides/messages#receive-messages)
+
+## Bagaimana cara mengelola grup WhatsApp yang tertaut? [#how-do-you-manage-a-linked-whatsapp-group]
+
+Gunakan API Grup OpenWA dengan ID grup diskusi yang sudah ada. Misalnya, `getGroupMembersId` menampilkan daftar peserta grup tersebut. Untuk menambah atau mengeluarkan peserta, memberikan peran admin, atau mencabutnya, akun yang terhubung harus menjadi admin grup itu. Tindakan ini berlaku untuk keanggotaan dan peran dalam grup tersebut. [Referensi API Grup](/docs/reference/client/groups)
+
+```ts
+const groupId = '120363000000000000@g.us'; // Replace with the discussion group's ID.
+const memberIds = await client.getGroupMembersId(groupId);
+```
+
+## Bisakah Anda mengirim stiker bersuara ke Pengumuman komunitas? [#can-you-send-a-sound-sticker-to-community-announcements]
+
+Bisa. Admin komunitas yang fitur stiker bersuaranya aktif di akun WhatsApp dapat memanggil `sendSticker` dengan ID grup Pengumuman, gambar stiker, dan file audio singkat. Mulai dari komunitas yang Anda kendalikan karena pengumuman dikirim ke seluruh komunitas. [Pengumuman komunitas WhatsApp untuk admin](https://faq.whatsapp.com/742237357891080) · [Format stiker bersuara dan contoh HTTP](/docs/guides/media#send-a-sound-sticker)
+
+```ts
+const announcementGroupId = '120363000000000001@g.us'; // Replace with your Announcements ID.
+const messageId = await client.sendSticker(announcementGroupId, './announcement.webp', {
+  audio: './chime.ogg',
+});
+```
+
+Dalam pengujian versi 5.14.2 di komunitas yang hanya berisi pemiliknya, WhatsApp mengonfirmasi penerimaan stiker dengan klip Ogg Opus mono dua detik. Sesi pengirim menandai suaranya sebagai bisa diputar. Pemutaran di perangkat anggota lain belum terverifikasi.

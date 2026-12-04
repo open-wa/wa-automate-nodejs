@@ -1,0 +1,85 @@
+---
+title: "createClient dan driver"
+description: "Mulai runtime open-wa sendiri saat Anda perlu memilih driver browser atau mengatur setiap langkah saat memulai."
+sourceHash: 23a7e5550867ef3bb0ebf936fc3c013dc2f4b37e
+---
+
+# createClient dan driver
+
+Sebagian besar program cukup menggunakan [`create()`](/docs/getting-started/custom-code). Fungsi ini memilih browser, mengunduhnya jika perlu, menampilkan QR code, lalu menghasilkan client yang siap dipakai. Gunakan fungsi tingkat rendah `createClient()` hanya saat Anda memerlukan kendali yang tidak disediakan oleh `create()`, misalnya untuk meneruskan instans driver sendiri atau menangani QR code dan event startup secara langsung.
+
+## Perbedaan saat menggunakan createClient [#what-changes-with-createclient]
+
+`createClient()` mengembalikan runtime yang belum berjalan. Untuk mendapatkan client yang bisa berkirim pesan:
+
+1. Teruskan `driver`. Opsi ini wajib.
+2. Dengarkan sendiri event QR code atau kode tautan karena keduanya tidak ditampilkan secara otomatis.
+3. Bungkus runtime dalam `Client`, lalu panggil `start()`.
+
+Beberapa nama opsi berbeda dari `create()`. Batas waktu ditetapkan dalam milidetik (`qrTimeoutMs`, `authTimeoutMs`). Untuk argumen browser, gunakan `browserArgs` sebagai pengganti `chromiumArgs`. Sama seperti `create()`, fungsi ini tidak membaca variabel lingkungan `WA_*` atau file konfigurasi.
+
+## Contoh dengan Puppeteer [#example-with-puppeteer]
+
+```bash
+bun add @open-wa/wa-automate @open-wa/driver-puppeteer
+```
+
+```ts title="index.ts"
+import { Client, createClient } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const runtime = await createClient({
+  sessionId: 'support',
+  driver: new PuppeteerDriver(),
+  // Download Chrome for Testing the first time, then reuse the cached copy.
+  // Set executablePath instead to use a browser you installed yourself.
+  browser: { kind: 'chrome', download: 'auto' },
+  headless: true,
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+
+runtime.events.on('launch.auth.qr.generated', (event) => {
+  // `qr` is the raw QR string; render it with any QR library.
+  console.log(event.details?.ascii ?? event.details?.qr);
+});
+
+const client = new Client({ client: runtime, transport: runtime.getTransport() });
+
+client.onMessage(async (message) => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+await client.start();
+if (runtime.getState() !== 'READY') throw new Error('WhatsApp did not become ready');
+
+process.once('SIGINT', () => void client.stop('SIGINT'));
+```
+
+`client.start()` menjalankan proses startup dan selesai setelah prosesnya tuntas. Sebelum mengirim pesan, pastikan `runtime.getState()` menghasilkan `READY` seperti pada contoh di atas. `client.stop()` menutup browser dan menyimpan data login yang ada, sama seperti saat Anda menggunakan `create()`.
+
+## Pilih driver [#choose-a-driver]
+
+| Driver | Paket | Catatan |
+| --- | --- | --- |
+| Puppeteer | `@open-wa/driver-puppeteer` | Mendukung Chrome atau Chromium. Driver ini dipakai secara default oleh `create()` dan Easy API serta memiliki dukungan paling lengkap. Saat dijalankan, driver menyiapkan Chrome atau Chromium sesuai opsi `browser`. |
+| Lightpanda | `@open-wa/driver-lightpanda` | Eksperimental. Hemat memori. Belum mendukung video, tangkapan layar, rendering, atau Live Portal. |
+| Playwright | `@open-wa/driver-playwright` | `new PlaywrightDriver('chromium')` untuk proyek yang sudah mengelola browser dengan Playwright. |
+
+Anda juga bisa meneruskan driver ke opsi `driver` pada `create()`. Fungsi `create()` tetap menangani langkah lainnya:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const client = await create({ sessionId: 'support', driver: new PuppeteerDriver() });
+```
+
+Untuk memakai Lightpanda tanpa menulis kode driver, tetapkan opsi `useLightpanda: true` di `create()` atau jalankan Easy API dengan `--use-lightpanda`. open-wa akan mengunduh binari Lightpanda jika belum tersedia.
+
+## Bacaan terkait [#related]
+
+- [Referensi `create()`](/docs/reference/create) memuat semua opsi.
+- [Sesi dan login](/docs/sessions) membahas QR code, kode tautan, dan event sesi.
+- [Pilih paket](/docs/concepts/packages) membahas paket lainnya.

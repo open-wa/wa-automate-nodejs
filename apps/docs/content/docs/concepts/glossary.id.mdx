@@ -1,0 +1,87 @@
+---
+title: "Glosarium"
+description: "Cari istilah yang digunakan dalam dokumentasi open-wa, mulai dari ID chat hingga sesi."
+sourceHash: fe13f5e768a858d010c88e5df70976ba02c5bff3
+---
+
+# Glosarium
+
+## ChatId [#chatid]
+
+`ChatId` adalah pengenal yang diterima oleh metode chat atau perpesanan. Skema saat ini menerima JID numerik kontak langsung seperti `447700900000@c.us`, JID numerik grup seperti `447123456789-1445627445@g.us`, atau JID LID numerik seperti `12345678901234@lid`. Event masuk dapat menyediakan nilai ini di kolom seperti `from` dan `chatId`. Gunakan nilai dari event tersebut apa adanya.
+
+## ContactId [#contactid]
+
+`ContactId` adalah ID chat untuk kontak langsung. Skema mewajibkan bentuk numerik `@c.us`, misalnya `447700900000@c.us`. Nama tampilan, URL undangan, dan LID hasil tebakan tidak memenuhi format ini.
+
+## Driver [#driver]
+
+Driver adalah pustaka otomasi browser yang dipakai open-wa untuk menjalankan WhatsApp. Puppeteer adalah driver default. Driver Lightpanda dan Playwright juga tersedia. Lihat [createClient dan driver](/docs/concepts/create-client-and-drivers).
+
+## Easy API [#easy-api]
+
+Server HTTP yang menjalankan sesi serta menyediakan metode sesi, stream event, dan dasbor Neo. Jalankan dengan `npx @open-wa/wa-automate`. Lihat [Easy API](/docs/getting-started/easy-api).
+
+## Namespace event [#event-namespace]
+
+Namespace event adalah konvensi penamaan event runtime, misalnya `message.received`, `client.ready`, dan `core.stopping`.
+
+## GroupChatId [#groupchatid]
+
+`GroupChatId` adalah pengenal yang ditetapkan WhatsApp untuk grup dan berakhiran `@g.us`. Pertahankan nilai lengkap yang dikembalikan oleh event atau metode grup. URL undangan berfungsi sebagai token undangan. Gunakan metode grup untuk mendapatkan ID grup dari URL itu.
+
+## Headless dan headful [#headless--headful]
+
+`headless` berarti browser berjalan tanpa antarmuka yang terlihat. `headful` berarti jendela browser terlihat sehingga Anda dapat mengamati atau men-debug-nya secara langsung.
+
+## Akun host [#host-account]
+
+Akun WhatsApp yang digunakan untuk autentikasi dan menjadi pemilik sesi.
+
+## Lisensi [#license]
+
+Kunci lisensi yang terikat pada satu nomor WhatsApp membuka fitur berlisensi untuk nomor itu, seperti memulai chat dengan nomor baru, memposting Status, dan mengirim pesan interaktif. Entri referensi setiap metode menunjukkan apakah metode itu memerlukan lisensi. Lihat [harga](/docs/licensing/pricing).
+
+## LID [#lid]
+
+LID adalah pengenal WhatsApp yang tidak dimaksudkan untuk diurai dan berakhiran `@lid`. Skema API saat ini menerima nilai numerik sebelum akhiran tersebut. Gunakan ID dari runtime apa adanya. Hindari membuatnya dari nomor telepon atau mengasumsikan semua LID yang masuk memiliki bentuk yang sama. [Pengantar ID chat](/docs/guides/chatid-primer) menjelaskan format input yang diterima API saat ini.
+
+## MCP [#mcp]
+
+MCP adalah singkatan dari Model Context Protocol. Standar ini menghubungkan asisten AI ke alat eksternal. Jika Anda mengaktifkan MCP untuk sebuah instans Easy API dan mengonfigurasinya dengan kunci API, open-wa menyediakan metode Easy API sebagai alat MCP.
+
+## Proxy [#proxy]
+
+Proxy adalah layanan perantara yang meneruskan trafik antara aplikasi Anda dan WhatsApp. Di open-wa, proxy dapat berupa Cloudflare Session Proxy, proxy SOCKS, atau proxy HTTP.
+
+## Autentikasi ulang [#re-auth]
+
+Autentikasi ulang mengaktifkan kembali sesi dari file login yang tersimpan tanpa perlu memindai QR code baru.
+
+## Pindai ulang [#re-scan]
+
+Pemindaian ulang adalah tindakan pengguna memindai QR code baru ketika sesi tidak bisa lagi dipulihkan secara otomatis.
+
+## SDK [#sdk]
+
+Menjalankan open-wa langsung di proses Node.js Anda sendiri dengan `create()`, tanpa melalui HTTP. Lihat [SDK](/docs/getting-started/custom-code).
+
+## Sesi [#session]
+
+Sesi adalah instans otomasi yang diberi nama. Gunakan `sessionId` sebagai pengenal tetap untuk membedakan satu runtime dari runtime lainnya.
+
+## Data sesi [#session-data]
+
+File terenkripsi `<sessionId>.data.json` yang menyimpan data login akun tertaut. File ini memungkinkan sesi dimulai ulang tanpa memindai QR code, jadi jaga kerahasiaannya.
+
+## SocketClient [#socketclient]
+
+Client Node.js yang terhubung ke Easy API yang sedang berjalan. SocketClient menyediakan metode dan listener seperti SDK tanpa mengharuskan Anda menjalankan browser sendiri. Lihat [SocketClient](/docs/guides/socket-client).
+
+## Tunnel [#tunnel]
+
+Tunnel seperti Cloudflare Tunnel membuat layanan lokal dapat dijangkau melalui URL relay publik tanpa memerlukan port masuk yang terbuka di mesin atau jaringan Anda. URL relay tetap dapat diakses dari internet, jadi terapkan autentikasi dan kontrol akses layanan.
+
+## Webhook [#webhook]
+
+Webhook adalah request HTTP `POST` yang dikirim open-wa ke server Anda saat terjadi suatu event, misalnya saat ada pesan baru. Lihat [Terima webhook](/docs/guides/receive-webhooks).

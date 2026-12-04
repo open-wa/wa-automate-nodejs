@@ -1,0 +1,172 @@
+---
+title: SocketClient
+description: Panggil metode bertipe dan terima pesan dari Bun atau Node.js lewat Easy API yang berjalan di tempat lain.
+sourceHash: aed871e50ba60a3c0fc13a4cbe41ccb01972676d
+---
+
+# SocketClient
+
+Gunakan `@open-wa/socket-client` jika aplikasi Bun atau Node.js Anda memerlukan metode dan listener SDK, sementara sesi WhatsApp berjalan di Easy API di tempat lain. Perintah dikirim sebagai request HTTP dan event tiba melalui Server-Sent Events (SSE). Contoh di bawah memakai Bun.
+
+## Pasang dan sambungkan [#install-and-connect]
+
+Pasang klien di aplikasi yang akan memakai Easy API.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+Jalankan atau cari sesi Easy API, lalu sambungkan menggunakan URL dasarnya. Berikan kunci API jika server mewajibkannya.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+```
+
+Simpan kunci di konfigurasi sisi server. Klien mengirimnya sebagai `X-API-Key` pada request perintah dan sebagai `api_key` pada URL SSE, karena API standar `EventSource` tidak bisa mengatur header kustom.
+
+## Jalankan aplikasi penerima [#run-a-consumer]
+
+Simpan contoh berikut sebagai `consumer.ts`. Skrip mencatat pesan masuk tanpa mengirim pesan WhatsApp.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  Bun.env.EASY_API_URL ?? 'http://localhost:8080',
+  Bun.env.WA_API_KEY,
+);
+
+console.log('Easy API connected');
+client.socket.on('connect', () => console.log('Easy API reconnected'));
+
+const chats = await client.getAllChats();
+console.log(`${chats.length} chats`);
+
+await client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+```
+
+Jalankan dengan alamat instance Easy API Anda.
+
+```bash
+EASY_API_URL='http://localhost:8080' bun consumer.ts
+```
+
+`EASY_API_URL` adalah variabel khusus contoh ini. Jika Easy API memakai kunci API, atur juga `WA_API_KEY` dengan nilai yang sama. Untuk contoh yang memanggil `sendText`, ganti tujuan dengan chat yang Anda kelola. Jalankan hanya jika Anda bermaksud mengirim pesan itu.
+
+## Panggil metode [#call-methods]
+
+Klien menyediakan semua metode Easy API. Nama dan urutan argumennya sama dengan `Client` di SDK. Anda bisa memanggil `client.sendText(chatId, text)` dengan cara yang sama di keduanya. TypeScript memeriksa argumen, dan editor menampilkan parameter serta deskripsi setiap metode.
+
+Teruskan argumen sesuai urutan atau berikan satu objek berisi parameter bernama.
+
+```ts
+const chatId = '447700900123@c.us';
+
+const messageId = await client.sendText(chatId, 'Hello from SocketClient');
+await client.sendText({ to: chatId, content: 'Hello from SocketClient' });
+
+await client.sendImage(chatId, 'https://example.com/receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+const chats = await client.getAllChats();
+```
+
+`ask()` memanggil metode berdasarkan nama. Fungsi ini memakai parameter bernama yang sama. Gunakan jika kode Anda memilih nama metode saat runtime.
+
+```ts
+const sameMessageId = await client.ask('sendText', { to: chatId, content: 'Hello from SocketClient' });
+```
+
+Ganti ID chat dengan chat yang Anda kelola sebelum menjalankan contoh pengiriman. [Referensi API](/docs/reference/client) mencantumkan setiap metode beserta parameternya.
+
+## Pasang listener event [#listen-for-events]
+
+Setiap listener pada `Client` di SDK tersedia sebagai metode pada klien socket. Callback menerima nilai yang sama dengan listener SDK bernama sama. Sebagai contoh, `onMessage` menerima objek pesan.
+
+```ts
+import { SocketClient, type Message } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+
+await client.onMessage((message) => console.log(message.from, message.body));
+await client.onStateChanged((state) => console.log('Session state:', state));
+```
+
+Setiap metode listener mengembalikan ID. Teruskan ID itu ke `stopListener()` untuk melepas callback.
+
+```ts
+const listenerId = await client.onMessage(async (message: Message) => {
+  if (message.body === 'ping') await client.sendText(message.from, 'pong');
+});
+
+client.stopListener('onMessage', listenerId);
+```
+
+| Metode listener | Data yang diterima callback |
+| --- | --- |
+| `onMessage`, `onAnyMessage` | Pesan |
+| `onAck` | Pesan dengan nilai `ack` terbaru |
+| `onStateChanged` | Status sesi baru, misalnya `READY` |
+| `onLogout` | `{ reason, timestamp }` |
+| `onGlobalParticipantsChanged` | Perubahan anggota. `onParticipantsChanged(groupId, callback)` membatasi listener ke satu grup |
+| `onPollVote` | Suara pada polling |
+| `onEvent`, `onEventResponse` | Acara WhatsApp atau jawaban atas undangannya |
+| `onInteractiveResponse`, `onFormResponse` | Respons interaktif |
+| `onIncomingCall`, `onCallState` | Panggilan beserta kontrolnya |
+
+### Pasang listener berdasarkan nama [#listen-by-name]
+
+`listen()` mendaftarkan listener lewat nama berupa string atau anggota `SimpleListener` seperti `SimpleListener.Message`. Callback menerima event dalam bentuk yang dikirim Easy API. Sebagai contoh, `listen('onMessage', ...)` menerima `{ ctx, message }`. `ctx` memuat ID korelasi dan timestamp event. Tipe parameter callback ditentukan dari nama listener.
+
+```ts
+await client.listen('onMessage', async ({ ctx, message }) => {
+  console.log(ctx.ts, message.from, message.body);
+});
+```
+
+Gunakan metode listener jika Anda perlu nilai yang sama dengan `Client` di SDK. Gunakan `listen()` untuk menerima event lengkap.
+
+Hook event `client.socket` melaporkan status koneksi SSE. Keberhasilan tiap perintah dilaporkan secara terpisah.
+
+## Sambungkan ulang dan hentikan klien [#reconnect-and-shutdown]
+
+`SocketClient.connect()` selesai setelah koneksi SSE pertama terbuka. Jalankan kode awal setelah `await`, atau gunakan `client.onConnected(callback)` dalam fungsi pembantu yang menerima klien yang sudah ada. Callback langsung dijalankan jika stream sudah terbuka. Listener `client.socket.on('connect', callback)` yang dipasang setelah `await` terpanggil pada penyambungan ulang berikutnya.
+
+Sumber event di balik klien mencoba menyambungkan kembali stream yang terputus dan mendaftarkan ulang listener setelah tersambung. Pemanggilan perintah lewat HTTP bisa gagal secara terpisah, jadi tangani error di tempat pemanggilan.
+
+Untuk memulai penyambungan ulang sendiri, panggil `reconnect()`. Untuk menghentikan aplikasi penerima, gunakan `close()` atau `disconnect()`.
+
+```ts
+try {
+  await client.reconnect();
+} catch (error) {
+  console.error('Could not reconnect:', error);
+}
+
+client.close();
+```
+
+Jika koneksi stream pertama gagal, `connect()` menolak promise dengan `Unable to establish SSE connection`. Saat stream event berhenti, sesi WhatsApp masih bisa berjalan. Periksa status Easy API sebelum memulai ulang runtime-nya.
+
+## Proxy sesi Cloudflare [#cloudflare-session-proxy]
+
+Untuk akses jarak jauh tanpa membuka port masuk ke Easy API, gunakan [proxy sesi Cloudflare](/docs/guides/cf-proxy). `SocketClient.connect()` menerima format URL `cf-proxy://`.
+
+## Pindah dari v4 [#move-from-v4]
+
+v4 memakai socket.io, sedangkan v5 memakai HTTP dan SSE. Klien socket v4 tidak bisa terhubung ke Easy API v5. Pasang `@open-wa/socket-client` v5 dengan versi yang sama dengan Easy API tujuan.
+
+`SocketClient.connect(url, apiKey)`, `client.onMessage(callback)`, dan pemanggilan langsung seperti `client.sendText(chatId, text)` tetap menggunakan bentuk yang sama seperti di v4. Metode listener juga tetap mengirim nilai yang sama. `client.listen('onMessage', callback)` menerima argumen yang sama, tetapi di v5 callback menerima objek `{ ctx, message }`. Baca `message` dari objek itu atau gunakan `client.onMessage(callback)`. TypeScript mendeteksi perubahan tipe ini dan pemanggilan metode yang tidak tersedia di v5.
+
+## Keamanan [#security]
+
+Aplikasi penerima bisa memanggil metode Easy API dan menerima event sesi. Aksesnya tidak mencakup browser. Perlakukan kunci API sebagai secret server dan batasi akses jaringan ke API.
+
+## Panduan terkait [#related]
+
+- [Memulai dengan Easy API](/docs/getting-started/easy-api)
+- [Konfigurasi dan CLI](/docs/guides/configuration-and-cli)
+- [Terima pesan](/docs/guides/receive-messages)
+- [Terima webhook](/docs/guides/receive-webhooks)

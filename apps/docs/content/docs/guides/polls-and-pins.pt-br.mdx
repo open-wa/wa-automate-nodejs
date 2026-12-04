@@ -1,0 +1,65 @@
+---
+title: "Enquetes e mensagens fixadas"
+description: "Crie uma enquete no chat, conte os votos e fixe mensagens importantes para todos na conversa."
+sourceHash: d0f38af34b5d1169971e882c15b70e7197e16e72
+---
+
+# Enquetes e mensagens fixadas
+
+Enquetes e mensagens fixadas dispensam licença. Os exemplos usam um `client` obtido de `create()`.
+
+## Crie uma enquete [#create-a-poll]
+
+```ts
+const pollId = await client.sendPoll(chatId, 'Which day?', ['Friday', 'Saturday', 'Sunday'], {
+  selectableCount: 1,
+  endTime: Date.now() + 60 * 60 * 1000,
+  hideVoterNames: true,
+  quotedMsgId: messageId,
+});
+```
+
+O padrão de `selectableCount` é 1. Com `0`, as pessoas podem selecionar todas as opções. As opções precisam ser únicas e não podem estar vazias. Valem os limites do WhatsApp para a quantidade de opções e o comprimento dos textos. Use um valor futuro em `endTime`, em **milissegundos Unix**. Os [eventos de calendário](/docs/guides/whatsapp-events) usam segundos.
+
+O horário de encerramento e a ocultação de nomes dos votantes só funcionam se o WhatsApp permitir esses recursos para a conta e o chat. Se o recurso estiver indisponível, `sendPoll` lança um erro. `hideVoterNames` controla o que o WhatsApp exibe, mas não torna o voto anônimo. O open-wa omite os votos individuais dos resultados dessas enquetes.
+
+## Consulte os resultados e vote [#read-results-and-vote]
+
+```ts
+if (typeof pollId === 'string') {
+  const results = await client.getPollResults(pollId);
+  console.log(results.options); // [{ id, name, count }, ...]
+  await client.voteOnPoll(pollId, [results.options[0].id]);
+  await client.voteOnPoll(pollId, []); // Remove this account's vote.
+}
+```
+
+Para votar, use os IDs das opções retornados nos resultados. `voteOnPoll` rejeita opções duplicadas ou desconhecidas, seleções acima do limite e enquetes encerradas. O retorno `true` indica que o voto foi enviado para processamento. A entrega ainda pode estar pendente.
+
+Os resultados refletem os votos que a sessão sincronizou (`scope: 'synced'`). Um voto que ainda não chegou pode estar ausente. Os métodos de enquete funcionam em chats diretos e grupos. Eles não dão suporte a enquetes em canais.
+
+## Escute os votos [#listen-for-votes]
+
+```ts
+const listener = client.onPollVote(async (vote) => {
+  console.log(vote.pollId, vote.selectedOptionIds);
+  const results = await client.getPollResults(vote.pollId);
+  console.log(results.voterCount, results.options);
+});
+
+// When you no longer need it:
+listener.off();
+```
+
+O listener também informa os votos da própria conta e pode repetir votos enquanto carrega o histórico do chat. Use `id` e `timestamp` para deduplicar e consulte `getPollResults` para ver os totais atuais. Em enquetes com nomes ocultos, os votos vêm sem `id` ou `senderId`. Um voto removido tem um array `selectedOptionIds` vazio.
+
+## Fixe uma mensagem [#pin-a-message]
+
+```ts
+await client.pinMessage(messageId); // Seven days by default.
+await client.pinMessage(messageId, 'OneDay');
+await client.pinMessage(messageId, 'ThirtyDays');
+await client.unpinMessage(messageId);
+```
+
+A mensagem fixada aparece no topo da conversa para todos. A conta precisa de permissão para fixar mensagens no chat. `pinChat(chatId)` e `unpinChat(chatId)` só mudam a posição do chat na lista de chats desta conta.

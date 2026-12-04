@@ -1,0 +1,20 @@
+---
+title: "O que criar com open-wa"
+seoTitle: "WhatsApp API recipes: OTP codes, bookings, support and Python bots | open-wa"
+description: "Veja exemplos completos de open-wa para tarefas comuns no WhatsApp, com o resultado de cada exemplo e o que você precisa para começar."
+sourceHash: 4ce5a63d7a6f4a8b99a725f47ab27cc9cd4a612a
+---
+
+# O que criar com open-wa
+
+Cada exemplo resolve uma tarefa do início ao fim, com código que você pode copiar para seu aplicativo. Escolha o resultado que você quer alcançar e prepare o pré-requisito indicado antes de começar.
+
+- **[Envie um código OTP](/docs/build/send-otp).** Seu backend envia um código de seis dígitos ao WhatsApp do usuário e o valida. O código expira, tem limite de tentativas e pode ser reenviado a pedido do usuário. *Você precisa* de uma licença no número de envio, pois a maioria dos destinatários ainda não conversou com você.
+- **[Confirmações de agendamento e lembretes](/docs/build/booking-confirmation).** Os clientes recebem um cartão de agendamento com os botões Confirmar e Reagendar. Seu sistema é atualizado quando eles tocam em um dos botões e envia um lembrete antes do compromisso. *Você precisa* de uma licença no número de envio para usar o cartão e os botões interativos.
+- **[Execute um bot de atendimento](/docs/build/support-bot).** Um bot em Node.js responde a perguntas comuns por meio de um menu, atende fora do horário de expediente e transfere o chat para uma pessoa quando solicitado. *Você precisa* de uma conta do WhatsApp para vincular. Como os clientes iniciam a conversa, você pode usar o bot sem licença.
+- **[Crie um bot para WhatsApp em Python](/docs/build/whatsapp-bot-python).** Um aplicativo Flask recebe cada mensagem por webhook e responde por HTTP. Ao receber `!help`, ele retorna a lista de comandos. *Você precisa* do Python 3.10 ou posterior. O próprio open-wa roda em Node.js, em paralelo.
+
+## Antes de usar qualquer exemplo [#before-any-recipe]
+
+Todos os exemplos usam uma sessão vinculada. Se você ainda não vinculou uma sessão, o [guia de início rápido](/docs/getting-started/quickstart) mostra todo o processo, de `npm init @open-wa@latest` até ter uma sessão pronta. O guia para [enviar uma mensagem pelo WhatsApp](/docs/guides/send-message-api) mostra a chamada que serve de base para a maioria dos exemplos.
+

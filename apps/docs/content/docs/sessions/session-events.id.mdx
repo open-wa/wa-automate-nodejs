@@ -1,0 +1,153 @@
+---
+title: "Event sesi"
+description: "Pantau proses startup sesi, tanggapi event siklus hidupnya, dan gunakan satu event bus di beberapa file."
+sourceHash: 72db4e76378ff39855e5d1f76ec5b81c079c98f9
+---
+
+# Event sesi
+
+Gunakan `ev` jika beberapa file memerlukan helper event yang sama atau jika Anda perlu memantau autentikasi sebelum `create()` selesai. Setiap import menggunakan emitter yang sama dalam proses saat ini. Gunakan `client.events` untuk menerima event bawaan dari satu client.
+
+## Pantau event startup [#observe-startup-events]
+
+Daftarkan listener sebelum memulai sesi:
+
+```ts
+import { create, ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+const client = await create({ sessionId: 'support' });
+```
+
+`client.ready` dipancarkan ketika sesi sudah bisa mengirim pesan. Di Easy API, tunggu hingga `/health` melaporkan `connected: true` dan `session.ready: true` sebelum mengirim. Lihat [pastikan sesi siap](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+Event bawaan meneruskan payload utamanya sebagai argumen pertama. Argumen kedua menunjukkan sesi dan argumen ketiga memuat nama event:
+
+```ts
+ev.on('session.connection.disconnected', (event, sessionId) => {
+  console.warn(`Session ${sessionId} disconnected`, event.details?.reason);
+});
+```
+
+## Bagikan event aplikasi antarfile [#share-application-events-between-files]
+
+Daftarkan listener di `jobs.ts`:
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+Di `index.ts`, muat modul tersebut sebelum memancarkan event:
+
+```ts
+import './jobs';
+import { ev } from '@open-wa/wa-automate';
+
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+Jalankan `bun index.ts`. Perintah ini menampilkan `Finished: daily-summary`. `emit()` langsung memanggil listener dalam proses yang sama. Metode ini tidak menyimpan atau memutar ulang event untuk modul yang baru berlangganan kemudian. Gunakan `await ev.emitAsync(...)` jika aplikasi perlu menunggu listener asinkron.
+
+## Gunakan langganan wildcard v4 [#use-v4-wildcard-subscriptions]
+
+`*` cocok dengan satu segmen nama event. `**` cocok dengan nol segmen atau lebih. Pola di awal dan akhir sama-sama didukung, termasuk `qr.**` dan `**.support`.
+
+Alias listener pesan dan status yang didukung memakai format `<listener>.<sessionId>.<instanceId>` dan membawa objek pembungkus yang sama:
+
+```ts
+ev.on('onAck.**', ({ sessionId, data: message }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('onMessage.support.**', ({ data: message }) => {
+  console.log('Incoming message:', message.id);
+});
+```
+
+Objek pembungkus berisi `{ ts, sessionId, id, event, data }`. Kolom `id` mengidentifikasi event, sedangkan `data.id` mengidentifikasi pesan. Alias tersedia untuk `onMessage`, `onAnyMessage`, `onAck`, `onPollVote`, `onEvent`, `onEventResponse`, `onStateChanged`, `onLogout`, `onInteractiveResponse`, dan `onFormResponse`. Alias hanya berlaku untuk listener yang tersedia di v5. Lihat daftar yang belum didukung di [panduan migrasi](/docs/upgrading/migrating-to-v5#known-gaps).
+
+Nilai default `eventMode` adalah `true`. Tetapkan ke `false` di `create()` untuk menonaktifkan alias listener otomatis. Event siklus hidup bawaan dan event aplikasi Anda tetap tersedia. Langganan menyeluruh `**` menerima event bawaan dan aliasnya. Pilih satu skema penamaan agar setiap pesan hanya diproses sekali.
+
+## Autentikasi dan data sesi [#authentication-and-session-data]
+
+Alias siklus hidup menggunakan format `<namespace>.<sessionId>` dan memanggil listener dengan `(data, sessionId, namespace)`:
+
+| Pola | Argumen pertama |
+| --- | --- |
+| `qr.**` | String penautan untuk menghasilkan tampilan QR code. |
+| `linkCode.**` | Kode tautan yang dihasilkan. |
+| `sessionData.**` | Objek sesi ringkas yang terenkripsi setelah penyimpanan persisten menerima perubahan. |
+| `sessionDataBase64.**` | JSON sesi ringkas yang sama, dengan encoding base64. |
+
+Objek sesi berisi nilai `auth` dan `data` yang terenkripsi. Objek ini tidak membuat ulang kolom token v4. Event ini juga tidak menyertakan kunci enkripsi khusus. Simpan data penautan dan data sesi di aplikasi privat. Hindari meneruskannya ke log bersama, layanan analitik, atau endpoint publik.
+
+Pada event bawaan, pembuatan QR code memancarkan `launch.auth.qr.generated` dengan nilai di `event.details.qr`. Pembuatan kode tautan memancarkan `launch.auth.linkCode.generated` dengan nilai di `event.details.linkCode`. Lihat [Tautkan dengan kode](/docs/sessions/link-code) dan [referensi event](/docs/reference/events) untuk kedua alur tersebut.
+
+## Hapus langganan [#remove-a-subscription]
+
+Simpan referensi callback agar Anda bisa menghapus listener itu saja:
+
+```ts
+const onFinished = ({ jobId }: { jobId: string }) => {
+  console.log('Finished:', jobId);
+};
+
+ev.on('app.job.finished', onFinished);
+ev.off('app.job.finished', onFinished);
+```
+
+`once()` menghapus langganannya setelah event pertama yang cocok. Saat client dihentikan, koneksi penerusan event dari sesi itu dilepas. Sesi lain dan listener yang didaftarkan dari file lain tetap berjalan.
+
+### Gunakan scope Effect [#use-an-effect-scope]
+
+Jika aplikasi memakai Effect, `onGlobalEvent()` mengelola langganan untuk scope saat ini dan menghapusnya secara otomatis setelah scope ditutup:
+
+```ts
+import { Effect } from 'effect';
+import { ev, onGlobalEvent } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  yield* onGlobalEvent('app.job.finished', ({ jobId }) => {
+    console.log('Finished:', jobId);
+  });
+
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+})));
+
+// The scoped listener has now been removed.
+```
+
+Helper ini menggunakan emitter sinkron yang sama, tanpa membuat antrean atau fiber per pesan. Penerusan event sesi dihentikan setelah proses berhenti atau gagal dimulai. Lihat [scope Effect](https://effect.website/docs/resource-management/scope/) untuk model masa hidup resource.
+
+### Tunggu listener Effect [#await-effect-listeners]
+
+Listener dapat mengembalikan Promise atau Effect. `emit()` tetap memanggil listener biasa secara sinkron. Pekerjaan Effect dan Promise berada di scope emitter. `emitAsync()` menunggu pekerjaan listener dan mengembalikan hasil sesuai urutan listener. Gunakan `yield* ev.emitEffect(name, ...args)` di dalam Effect untuk menunggu tanpa memulai runtime root lain. `ev.onScoped()` dan `ev.onAnyScoped()` juga menghentikan pekerjaan listener yang sedang berjalan saat scope-nya ditutup.
+
+### Amati event melalui PubSub [#observe-through-pubsub]
+
+`ev.pubsub()` menyediakan PubSub bawaan Effect untuk pengamat yang menerima event lewat antrean. `ev.subscribe()` menyediakan langganan yang terikat scope. `ev.stream()` menyediakan Stream untuk menyaring, mengelompokkan, atau memproses event secara berurutan. Callback biasa tetap berjalan secara sinkron.
+
+```ts
+import { Effect, PubSub } from 'effect';
+import { ev } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+  const { event, args } = yield* PubSub.take(subscription);
+  console.log(event, args[0]);
+})));
+```
+
+Paket dalam antrean memuat `{ event, args }`, yang mempertahankan semua argumen callback termasuk metadata sesi. Hub default dibuat saat pertama kali digunakan. Hub ini tidak memutar ulang event dan menyimpan event yang tertunda untuk konsumen yang masih berlangganan tanpa batas memori. Jika Anda lebih memerlukan event terbaru daripada menyimpan seluruh antrean, tentukan kebijakan dengan kapasitas terbatas saat pertama kali mengaksesnya, misalnya `ev.pubsub({ strategy: 'sliding', capacity: 256 })`. Strategi dropping dan sliding dapat membuang event. `pubsubStatus` melaporkan publikasi emitter yang ditolak.
+
+Metode emitter menjangkau callback dan pengamat yang menggunakan antrean. Publikasi langsung melalui `PubSub.publish(ev.pubsub(), packet)` hanya menjangkau pengamat yang menggunakan antrean. `emitAsync()` menunggu hasil callback. Konsumen antrean mengatur sendiri penyelesaian dan kebijakan percobaan ulang mereka. Langganan berakhir bersama scope Effect-nya. Menghentikan satu client memutus penerusan event dari client itu tanpa menutup langganan global sesi lain.
+
+Untuk contoh lengkap yang bisa dijalankan sendiri dan cara membersihkan konsumen, baca [Konsumsi event dengan Effect](/docs/guides/effect-event-streams). Daftar metode, opsi buffer, dan penghitung tersedia di [referensi HyperEmitter](/docs/reference/hyperemitter).

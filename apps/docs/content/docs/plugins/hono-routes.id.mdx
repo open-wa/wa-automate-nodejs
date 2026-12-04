@@ -1,0 +1,163 @@
+---
+title: Rute HTTP dalam plugin
+description: Tambahkan endpoint HTTP Anda sendiri ke Easy API dari plugin dengan Hono.
+sourceHash: 6bc0fef5c906c3cfe4c2461f53d7606675791414
+---
+
+# Rute HTTP dalam plugin
+
+Plugin dapat memasang rute Hono di samping Easy API untuk webhook, pemeriksaan kesehatan, atau endpoint admin. Fungsi asinkron `init()` plugin mengembalikan rute sebagai hook, lalu host memasang subaplikasi Hono tersebut di `/plugins/<meta.name>/`.
+
+## Tambahkan rute ke plugin awal [#add-a-route-to-the-starter-plugin]
+
+Untuk memasang hook event, rute, dan deklarasi dasbor dalam satu file `plugins/greeting-bot.mjs`, mulai dari [Buat plugin pertama Anda](/docs/plugins/getting-started). Contoh berikut memperlihatkan bagian yang mengembalikan hook `routes`.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin } from '@open-wa/plugin-sdk';
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  init: async () => ({
+    routes: () => {
+      const app = new Hono();
+      app.get('/health', (c) => c.json({ status: 'ok' }));
+      return app;
+    },
+  }),
+});
+```
+
+Contoh ini melayani `GET /plugins/greeting-bot/health`, sama seperti plugin awal. Deklarasikan `routes` dalam objek yang dikembalikan `init()`. Letakkan metadata plugin dan `configSchema` di opsi tingkat atas `createPlugin()`.
+
+## Pola rute [#route-patterns]
+
+Letakkan setiap rute di dalam aplikasi Hono yang dikembalikan oleh `init()`.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => c.json({
+      plugin: 'greeting-bot',
+      version: '1.0.0',
+      enabled: true,
+    }));
+
+    app.post('/trigger', async (c) => {
+      const body = await c.req.json();
+      return c.json({ received: true, data: body });
+    });
+
+    app.get('/contact/:phone', (c) => {
+      const phone = c.req.param('phone');
+      return c.json({ phone, found: true });
+    });
+
+    return app;
+  },
+}),
+```
+
+Contoh ini menghasilkan endpoint `/plugins/greeting-bot/status`, `/plugins/greeting-bot/trigger`, dan `/plugins/greeting-bot/contact/:phone`.
+
+## Autentikasi rute [#route-authentication]
+
+Host memasang rute plugin di bawah `/plugins/<meta.name>` dan middleware kunci Easy API di bawah `/api`. Perlindungan dari kunci Easy API berlaku pada rute API. Tambahkan pemeriksaan akses secara eksplisit untuk rute plugin atau batasi rute tersebut ke jaringan tepercaya.
+
+Untuk memeriksa secret bersama, gunakan konfigurasi plugin yang sudah divalidasi dari `init()` di dalam closure.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin, defineConfig } from '@open-wa/plugin-sdk';
+
+const configSchema = defineConfig((z) => z.object({
+  webhookSecret: z.string().min(1),
+}));
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  configSchema,
+  init: async ({ config }) => ({
+    routes: () => {
+      const app = new Hono();
+
+      app.post('/webhook', async (c) => {
+        const suppliedSecret = c.req.header('X-Plugin-Secret');
+        if (!suppliedSecret || suppliedSecret !== config.webhookSecret) {
+          return c.json({ error: 'Unauthorized' }, 401);
+        }
+
+        const event = await c.req.json();
+        // Process the verified webhook event.
+        return c.json({ received: true, event });
+      });
+
+      return app;
+    },
+  }),
+});
+```
+
+Tambahkan `webhookSecret` ke `configSchema` yang ada, lalu simpan konfigurasi lengkap ini sebagai `wa.config.mjs` di folder yang sama dengan direktori `plugins`.
+
+```js
+export default {
+  sessionId: 'my-session',
+  plugins: [
+    new URL('./plugins/greeting-bot.mjs', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'greeting-bot': {
+      greeting: 'Hello! Welcome to our service.',
+      triggerWord: 'hello',
+      webhookSecret: process.env.GREETING_BOT_WEBHOOK_SECRET,
+    },
+  },
+};
+```
+
+Simpan secret di variabel lingkungan agar nilainya tidak masuk ke commit. Contoh ini memeriksa secret bearer untuk rute privat. Jika pengirim webhook menetapkan protokol signature khusus penyedia, seperti HMAC atau signature dengan timestamp, terapkan protokol tersebut pada body request mentah.
+
+## Penggunaan umum [#common-uses]
+
+### Pemeriksaan kesehatan [#health-checks]
+
+Kembalikan response JSON sederhana dari `GET /health` agar pemantau eksternal dapat memastikan plugin sudah terdaftar.
+
+### Penerima webhook [#webhook-receivers]
+
+Urai dan validasi body request, lalu kembalikan response setelah plugin menerima event. Gunakan kunci idempotensi jika pengirim dapat mencoba ulang pengiriman.
+
+### Callback OAuth [#oauth-callbacks]
+
+Callback OAuth juga merupakan rute API, jadi pasang melalui hook `routes` yang dikembalikan. Sebelum menukar kode, validasi dan konsumsi `state` sekali pakai yang dibuat oleh rute awal otorisasi. Aplikasi menyediakan fungsi bantuan `consumeOAuthState` dan `exchangeOAuthCode` yang digunakan dalam contoh berikut.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/oauth/callback', async (c) => {
+      const code = c.req.query('code');
+      const state = c.req.query('state');
+      if (!code) return c.json({ error: 'Missing authorization code' }, 400);
+      if (!state || !await consumeOAuthState(state)) {
+        return c.json({ error: 'Invalid OAuth state' }, 400);
+      }
+
+      await exchangeOAuthCode(code);
+      return c.json({ connected: true });
+    });
+    return app;
+  },
+}),
+```
+
+Simpan state untuk setiap percobaan otorisasi, kaitkan dengan pengguna yang memulainya, dan kedaluwarsakan setelah digunakan. Tangani penukaran token khusus penyedia dan galat di dalam fungsi bantuan Anda.
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat dan memuat `greeting-bot.mjs`
+- **[Halaman dasbor](/docs/plugins/dashboard-pages)** — Menambahkan metadata dasbor ke plugin
+- **[Pola penggunaan API eksternal](/docs/plugins/external-api-patterns)** — Memanggil layanan eksternal

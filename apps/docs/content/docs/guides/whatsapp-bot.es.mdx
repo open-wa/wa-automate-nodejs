@@ -1,0 +1,153 @@
+---
+title: Crear un bot con open-wa
+seoTitle: "WhatsApp bot and automation with Node.js, self-hosted | open-wa"
+description: Crea un bot de WhatsApp en Node.js que responda a comandos, consulte tus datos y envíe eventos a tu backend.
+sourceHash: 5cddddf11486677b037999694cc2f89651731e02
+---
+
+# Crear un bot con open-wa
+
+Esta guía explica cómo crear un bot de WhatsApp que se ejecute en tu propio servidor. El bot lee mensajes entrantes, responde a comandos y envía eventos a otros sistemas. Todos los ejemplos usan la biblioteca de open-wa para Node.js.
+
+open-wa vincula una cuenta normal de WhatsApp mediante WhatsApp Web. Puedes usarlo sin una cuenta comercial de Meta, sin aprobación de plantillas y sin un proveedor en la nube. Tú administras el servidor y la cuenta.
+
+## Cómo funciona un bot [#how-a-bot-works]
+
+Un bot de WhatsApp tiene tres partes:
+
+1. **Una sesión conectada.** open-wa mantiene abierta una sesión de WhatsApp Web para tu cuenta.
+2. **Manejadores de eventos.** Tu código se suscribe a eventos como `onMessage` y decide qué hacer.
+3. **Acciones.** Tu código llama a métodos del cliente como `sendText` y `reply` o hace llamadas a otros sistemas.
+
+El proceso del bot debe permanecer en ejecución para recibir mensajes. Ejecútalo como servicio, en Docker o con un administrador de procesos.
+
+## Crear el proyecto [#create-the-project]
+
+Genera un proyecto del SDK con la biblioteca y un script de inicio:
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+```
+
+Si ya tienes un proyecto de Node.js, instala la biblioteca:
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+Consulta las [opciones del generador](/docs/getting-started/quickstart/generator-options) para conocer los archivos que crea.
+
+## Responder a comandos [#reply-to-commands]
+
+Sustituye `index.js` o `index.ts` por este ejemplo. El bot responde a tres comandos y omite los demás mensajes.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bot' });
+
+const commands: Record<string, string> = {
+  '!help': 'Commands: !help, !hours, !price',
+  '!hours': 'We are open Monday to Friday, 09:00 to 17:00.',
+  '!price': 'See our current prices at https://example.com/prices',
+};
+
+client.onMessage(async (message) => {
+  const reply = commands[message.body?.trim().toLowerCase() ?? ''];
+  if (!reply) return;
+
+  try {
+    await client.reply(message.from, reply, message.id);
+  } catch (error) {
+    console.error('Reply failed. Check the chat before you send again:', error);
+  }
+});
+```
+
+Inicia el bot. La primera vez, escanea el QR code con WhatsApp en tu teléfono. Luego envía `!help` a la cuenta vinculada desde otro teléfono.
+
+## Omitir los grupos y tus propios mensajes [#ignore-groups-and-your-own-messages]
+
+`onMessage` recibe mensajes entrantes. Usa `onAnyMessage` si también necesitas los que envía tu cuenta. Para omitir los chats de grupo, comprueba `isGroupMsg`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  // Handle direct messages here.
+});
+```
+
+Para trabajar con mensajes de grupo, consulta la [guía de grupos](/docs/guides/groups) y la [guía para filtrar grupos](/docs/guides/group-filtering).
+
+## Automatizar respuestas con tus propios datos [#automate-replies-with-your-own-data]
+
+Un manejador del bot puede llamar a cualquier sistema al que pueda acceder tu servidor. Este ejemplo consulta el estado de un pedido y envía el resultado.
+
+```ts
+client.onMessage(async (message) => {
+  const match = message.body?.match(/^order\s+(\d+)$/i);
+  if (!match) return;
+
+  const response = await fetch(`https://shop.example/api/orders/${match[1]}`);
+  if (!response.ok) {
+    await client.reply(message.from, 'I cannot find that order.', message.id);
+    return;
+  }
+
+  const order = (await response.json()) as { status: string };
+  await client.reply(message.from, `Order ${match[1]}: ${order.status}`, message.id);
+});
+```
+
+Mantén cada manejador breve. Si una tarea tarda, pon el mensaje en una cola y responde cuando termine.
+
+## Enviar eventos a otro backend [#send-events-to-another-backend]
+
+Puedes ejecutar la lógica del bot fuera del proceso de la sesión. La integración de webhooks envía cada evento de WhatsApp a un endpoint HTTP. Tu backend llama a la Easy API para responder. Así puedes escribir la lógica del bot en cualquier lenguaje.
+
+```text
+WhatsApp -> open-wa Easy API -> webhook -> your backend -> POST /api/messages/sendText
+```
+
+Consulta estas guías para configurar este flujo:
+
+- [Recibir webhooks](/docs/guides/receive-webhooks) explica la configuración, el payload y cómo crear un receptor con autenticación.
+- [Crear un bot de WhatsApp en Python](/docs/build/whatsapp-bot-python) muestra un receptor completo en Python.
+
+## Agregar botones, listas y encuestas [#add-buttons-lists-and-polls]
+
+Los mensajes interactivos agilizan el uso del bot. Consulta [mensajes interactivos](/docs/guides/interactive-messages) y [encuestas y mensajes fijados](/docs/guides/polls-and-pins) para ver los tipos de mensaje admitidos.
+
+## Conectar un agente de IA [#connect-an-ai-agent]
+
+Para que un modelo de IA pueda leer y enviar mensajes de WhatsApp, usa el servidor MCP integrado en la Easy API. Consulta la [guía de MCP](/docs/guides/mcp) y los [patrones para agentes de IA](/docs/guides/ai-agent-patterns).
+
+Para agregar un asistente de voz conversacional con un plugin de la Easy API, consulta
+[asistente de voz con Voxtral](/docs/guides/voxtral) para intercambiar notas de voz y atender llamadas.
+
+## Detener el bot de forma segura [#stop-the-bot-safely]
+
+Detén el cliente cuando el proceso reciba una señal de detención. Esto cierra el navegador y conserva la sesión guardada.
+
+```ts
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+```
+
+<Callout type="warning">
+WhatsApp puede restringir una cuenta que envía mensajes no solicitados. Para reducir el riesgo, responde solo a quienes escriban al bot y respeta los [límites de frecuencia](/docs/operations/rate-limits).
+</Callout>
+
+## Temas relacionados [#related]
+
+- [Enviar un mensaje de WhatsApp con la API](/docs/guides/send-message-api)
+- [Tipos de mensaje y eventos](/docs/guides/messages)
+- [Recibir mensajes](/docs/guides/receive-messages)
+- [Ejecutar un bot de soporte](/docs/build/support-bot)
+- [Buenas prácticas](/docs/operations/best-practices)

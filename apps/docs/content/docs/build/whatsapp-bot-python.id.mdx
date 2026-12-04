@@ -1,0 +1,185 @@
+---
+title: "Bot dengan Python"
+seoTitle: "WhatsApp bot in Python with a self-hosted API | open-wa"
+description: "Balas pesan WhatsApp dari aplikasi Python yang menerima webhook dan membalas melalui Easy API."
+sourceHash: 1bca95b92bdca74c89fab055674d377f7b40028b
+---
+
+# Buat bot dengan Python
+
+Contoh ini membuat bot WhatsApp dengan Python dan Flask. open-wa menjalankan sesi WhatsApp di Node.js. Aplikasi Flask menerima setiap pesan melalui [webhook](/docs/guides/receive-webhooks) dan membalas dengan [`sendText`](/docs/reference/client/messages#sendtext) melalui API HTTP. Saat Anda mengirim `!help` ke nomor yang ditautkan, bot mengirim balasan berikut di chat yang sama:
+
+```text
+Commands: !help, !hours
+```
+
+```text
+WhatsApp -> open-wa Easy API -> webhook -> Python app -> POST /api/messages/sendText
+```
+
+## Sebelum memulai [#before-you-start]
+
+- Instal Node.js 22.21.1 atau lebih baru untuk menjalankan open-wa.
+- Instal Python 3.10 atau lebih baru.
+- Siapkan ponsel dengan WhatsApp untuk menautkan akun.
+
+## 1. Buat penerima webhook di Python [#1-create-the-python-receiver]
+
+Instal Flask dan requests:
+
+```bash
+pip install flask requests
+```
+
+Buat `bot.py`. Penerima memeriksa secret bersama, membaca [payload `message.received`](/docs/reference/event-contracts/generated/webhook_message_received), lalu membalas melalui Easy API.
+
+```python
+import hmac
+import os
+
+import requests
+from flask import Flask, abort, request
+
+API_URL = os.environ.get("OPENWA_URL", "http://127.0.0.1:8080")
+API_KEY = os.environ["WA_API_KEY"]
+WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
+
+app = Flask(__name__)
+
+
+def send_text(chat_id: str, text: str) -> None:
+    response = requests.post(
+        f"{API_URL}/api/messages/sendText",
+        headers={"X-API-Key": API_KEY},
+        json={"to": chat_id, "content": text},
+        timeout=30,
+    )
+    response.raise_for_status()
+
+
+@app.post("/webhooks/open-wa")
+def webhook():
+    secret = request.headers.get("X-Webhook-Secret", "")
+    if not hmac.compare_digest(secret, WEBHOOK_SECRET):
+        abort(401)
+
+    envelope = request.get_json(silent=True)
+    if not envelope:
+        abort(400)
+
+    if envelope.get("event") == "message.received":
+        message = envelope["payload"]["message"]
+        body = (message.get("body") or "").strip().lower()
+        if body == "!help":
+            send_text(message["from"], "Commands: !help, !hours")
+        elif body == "!hours":
+            send_text(message["from"], "We are open Monday to Friday, 09:00 to 17:00.")
+
+    return "", 204
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000)
+```
+
+Jalankan penerima sebelum memulai open-wa:
+
+```bash
+export WA_API_KEY='use-a-long-random-value'
+export WEBHOOK_SECRET='use-a-different-long-random-value'
+python bot.py
+```
+
+## 2. Konfigurasikan open-wa [#2-configure-open-wa]
+
+Instal integrasi webhook di direktori baru:
+
+```bash
+npm install @open-wa/wa-automate @open-wa/integration-webhook
+```
+
+Buat `wa.config.mjs` di direktori yang sama:
+
+```js
+const webhookSecret = process.env.WEBHOOK_SECRET?.trim();
+if (!webhookSecret) throw new Error('WEBHOOK_SECRET is required');
+
+export default {
+  sessionId: 'python-bot',
+  host: '127.0.0.1',
+  port: 8080,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'http://127.0.0.1:8000/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': webhookSecret },
+    },
+  },
+};
+```
+
+## 3. Jalankan open-wa [#3-start-open-wa]
+
+Tetapkan dua nilai yang sama di terminal ini. Lalu jalankan Easy API dari direktori tersebut. Easy API menemukan `wa.config.mjs` secara otomatis dan membaca kunci API dari `WA_API_KEY`:
+
+```bash
+export WA_API_KEY='use-a-long-random-value'
+export WEBHOOK_SECRET='use-a-different-long-random-value'
+npx @open-wa/wa-automate
+```
+
+Pindai QR code melalui WhatsApp di ponsel Anda. Dari ponsel lain, kirim `!help` ke akun yang ditautkan. Bot membalas `Commands: !help, !hours` di chat yang sama. Kirim `!hours` untuk melihat jam operasional.
+
+## Berikan response dengan cepat [#respond-quickly]
+
+open-wa menunggu response webhook. Response yang lambat memakai satu slot pengiriman dan bisa memicu percobaan ulang setelah batas waktu terlampaui. Segera kembalikan `204`. Jika pemrosesan perlu waktu, masukkan pesan ke antrean dan kirim balasan dari worker.
+
+Percobaan ulang dapat mengirim event yang sama. Untuk mencegah balasan ganda, simpan `payload.message.id` dan abaikan ID yang sudah diproses.
+
+## Deploy penerima webhook [#deploy-the-receiver]
+
+Server pengembangan Flask bisa dipakai untuk mencoba bot. Di server, jalankan aplikasi yang sama pada server WSGI produksi seperti Gunicorn:
+
+```bash
+pip install gunicorn
+gunicorn --bind 127.0.0.1:8000 --workers 2 bot:app
+```
+
+Kedua proses terhubung melalui tiga pengaturan:
+
+- **URL callback** ditetapkan melalui `pluginConfig.webhook.url` di `wa.config.mjs` pada host open-wa. Jika kedua proses berjalan di mesin yang sama, gunakan `http://127.0.0.1:8000/webhooks/open-wa`. Jika aplikasi Python berjalan di tempat lain, gunakan alamat HTTPS-nya, misalnya `https://bot.example.com/webhooks/open-wa`. Mulai ulang open-wa untuk membaca konfigurasi baru.
+- **Alamat Easy API** ditetapkan melalui variabel lingkungan `OPENWA_URL` pada aplikasi Python. Biarkan kosong jika kedua proses berjalan di mesin yang sama. Jika terpisah, arahkan ke alamat Easy API di jaringan privat dan hindari alamat publik.
+- **Secret** `WA_API_KEY` dan `WEBHOOK_SECRET` harus sama di kedua proses. Atur keduanya di pengelola proses, file lingkungan kontainer, atau penyimpanan secret agar nilainya berada di luar kode.
+
+Setelah deploy, kirim kembali `!help` dan pastikan balasan tiba. Jika balasan tidak tiba, lihat penyebab yang umum di [tabel pemecahan masalah webhook](/docs/guides/receive-webhooks#troubleshooting).
+
+## Kirim pesan tanpa webhook [#send-messages-without-a-webhook]
+
+Untuk mengirim notifikasi dari skrip Python, panggil API HTTP secara langsung. Tugas ini bisa dilakukan tanpa webhook.
+
+```python
+import requests
+
+requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": "use-a-long-random-value"},
+    json={"to": "447123456789@c.us", "content": "Your order has shipped."},
+    timeout=30,
+).raise_for_status()
+```
+
+Lihat format ID chat dan aturan lisensi di panduan [kirim pesan WhatsApp dengan API](/docs/guides/send-message-api).
+
+<Callout type="warning">
+Kunci API memberikan kendali penuh atas akun WhatsApp. Cegah akses internet ke port `8080`. Jalankan Easy API di `127.0.0.1` atau di balik jaringan privat.
+</Callout>
+
+## Bacaan terkait [#related]
+
+- [Terima webhook WhatsApp dengan Node.js dan Express](/docs/guides/receive-webhooks) membahas struktur pembungkus event, percobaan ulang, dan pengiriman yang tetap berjalan setelah proses dimulai ulang.
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api)
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production)
+- [Buat bot WhatsApp dengan Node.js](/docs/guides/whatsapp-bot)
+- [Keamanan dan deploy](/docs/operations/security-and-deployment)
+- [Batas laju](/docs/operations/rate-limits)

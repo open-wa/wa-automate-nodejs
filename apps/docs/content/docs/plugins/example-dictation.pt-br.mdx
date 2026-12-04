@@ -1,0 +1,263 @@
+---
+title: "Exemplo de transcrição de mensagens de voz"
+description: Crie um plugin que detecta mensagens de voz, envia o áudio a um serviço de transcrição e responde com o texto.
+sourceHash: f49019f6441fa3c1ecf02d5a5617a840989cd51b
+---
+
+# Exemplo de transcrição de mensagens de voz
+
+Neste exemplo, você cria um plugin que escuta mensagens de voz do WhatsApp. Ele envia o áudio descriptografado à API de transcrição da OpenAI e, em seguida, envia a transcrição para quem mandou a mensagem.
+
+## Detecte mensagens de voz [#detect-voice-notes]
+
+As mensagens de voz chegam com propriedades específicas.
+
+```ts
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+'message.received': async ({ message, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  logger.info('Voice note received');
+}
+```
+
+## Descriptografe a mídia [#decrypt-media]
+
+O método `client.decryptMedia` retorna a mídia descriptografada como uma URL de dados. Decodifique o conteúdo em base64 antes de enviar o áudio.
+
+```ts
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+'message.received': async ({ message, client, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  try {
+    const mediaData = await client.decryptMedia(message);
+    // mediaData is a data:audio/ogg;base64,... URL.
+    logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+  } catch (error) {
+    logger.error('Failed to decrypt media', { error: errorMessage(error) });
+  }
+}
+```
+
+## Chame a API de transcrição [#call-the-transcription-api]
+
+Envie o áudio a um serviço de transcrição de voz. Este exemplo usa o endpoint de transcrição de áudio da OpenAI.
+
+```ts
+async function transcribe(audioDataUrl: string, apiKey: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+```
+
+## Plugin completo [#complete-plugin]
+
+```ts
+// src/voice-transcriber.ts
+import { createPlugin, z } from '@open-wa/plugin-sdk';
+
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'STT API key is required'),
+  language: z.string().default('en'),
+  enabled: z.boolean().default(true),
+});
+
+async function transcribe(audioDataUrl: string, apiKey: string, language: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+  formData.append('language', language);
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status} ${response.statusText}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+
+export default createPlugin({
+  meta: { name: 'voice-transcriber' },
+  configSchema,
+  init: async ({ events, logger, config, client }) => {
+    if (!config.enabled) {
+      logger.info('Voice transcriber disabled');
+      return;
+    }
+
+    logger.info('Voice transcriber loaded');
+
+    events.on('message.received', async ({ message }) => {
+      const voiceNote = getVoiceNote(message);
+
+      if (!voiceNote) return;
+
+      try {
+        const mediaData = await client.decryptMedia(message);
+        logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+
+        const transcription = await transcribe(mediaData, config.apiKey, config.language);
+        logger.info('Transcription complete', { length: transcription.length });
+
+        await client.reply(voiceNote.from, transcription, voiceNote.id);
+      } catch (error) {
+        logger.error('Transcription failed', { error: errorMessage(error) });
+      }
+    });
+  },
+});
+```
+
+## Compile e carregue o plugin [#compile-and-load-it]
+
+Use a configuração do TypeScript de [Publicar um plugin](/docs/plugins/publishing) para compilar `src/voice-transcriber.ts` em `dist/voice-transcriber.js`. Salve a configuração a seguir como `wa.config.mjs` no mesmo diretório que contém `src` e `dist`.
+
+```js
+export default {
+  plugins: [
+    new URL('./dist/voice-transcriber.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'voice-transcriber': {
+      apiKey: process.env.STT_API_KEY,
+      language: 'en',
+      enabled: true,
+    },
+  },
+};
+```
+
+Inicie uma sessão nomeada com essa configuração.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id dictation-test
+```
+
+Envie uma mensagem de voz em OGG para a conta conectada. O plugin responde com a transcrição. Se não houver resposta, confira os logs da Easy API e confirme se `STT_API_KEY` está definida.
+
+## Possíveis falhas [#what-can-go-wrong]
+
+O exemplo registra as falhas de cada mensagem e continua processando os eventos seguintes.
+
+- **Falha na descriptografia.** O plugin registra a falha e ignora a mensagem.
+- **Falha na API.** O plugin registra a falha e ignora a mensagem.
+- **Transcrição vazia.** O plugin envia o texto vazio retornado pela API como resposta.
+
+## Veja também [#related]
+
+- **[Crie seu primeiro plugin](/docs/plugins/getting-started)** para ter um plugin em funcionamento.
+- **[Referência de PluginClient](/docs/plugins/plugin-client)** para consultar os métodos disponíveis no cliente.
+- **[Padrões para APIs externas](/docs/plugins/external-api-patterns)** para chamar serviços externos.

@@ -1,0 +1,115 @@
+---
+title: HyperEmitter e Effect
+description: Despacho de callbacks, gerenciamento de listeners pelo escopo do Effect e observação opcional via PubSub.
+sourceHash: ea1f7597dbdbe005fa3ec2e29aaf6237af5f66b6
+---
+
+# HyperEmitter e Effect
+
+A implementação híbrida com Effect e as APIs opcionais de PubSub desta página estão disponíveis desde o
+open-wa 5.6.0.
+
+`@open-wa/hyperemitter` exporta dois emissores. O utilitário compartilhado `ev` do open-wa usa a
+interface `EventEmitter`, e `client.events` usa o `HyperEmitter` tipado.
+
+| Interface | `EventEmitter` / `ev` | `HyperEmitter<TMap>` / `client.events` |
+| --- | --- | --- |
+| Argumentos do callback | `(...args)`. Eventos globais nativos passam `(payload, sessionId, namespace)`. | Um payload tipado |
+| Curingas padrão | `*` corresponde a um segmento. `**` corresponde a zero ou mais segmentos em qualquer posição. | `+` corresponde a um segmento. `#` no final corresponde a zero ou mais segmentos. |
+| Registro na fila | `{ event, args }` | `{ event, payload }`, com os tipos do evento e do payload associados |
+| Aguardar o trabalho do listener | `emitAsync()` ou `emitEffect()` | `emitEffect()` |
+
+Para ver um exemplo executável, consulte [Consuma eventos com Effect](/docs/guides/effect-event-streams).
+Para payloads do WhatsApp e aliases de sessão, consulte a [Referência de eventos](/docs/reference/events)
+e [Eventos de sessão](/docs/sessions/session-events).
+
+## Despacho de eventos e gerenciamento de listeners [#dispatch-and-listener-ownership]
+
+| Método | Comportamento |
+| --- | --- |
+| `on(event, listener, options?)` | Registra um callback imediatamente. Os callbacks comuns rodam de forma síncrona durante `emit()`. |
+| `once(event, listener, options?)` | Remove o registro antes da primeira chamada, inclusive em emissões recursivas. |
+| `off(event, listener)` | Remove um registro usando a referência original ao callback. |
+| `onScoped(event, listener, options?)` | Retorna um Effect que exige `Scope`. Executar o Effect registra o listener. Fechar o escopo remove o listener e interrompe as tarefas dele em andamento. |
+| `onAnyScoped(listener, options?)` | Gerencia da mesma forma um listener que recebe todos os eventos. O callback recebe `(event, ...args)` no `ev` ou `(event, payload)` no `HyperEmitter`. |
+| `emit(event, ...args)` / `emit(event, payload)` | Publica um registro se o hub existir e depois chama os callbacks correspondentes. O retorno indica se havia listeners com callbacks correspondentes, mesmo quando o hub da fila aceitou o evento. |
+| `emitEffect(event, ...args)` / `emitEffect(event, payload)` | Retorna um Effect de execução adiada que despacha e aguarda o trabalho dos listeners diretos. A emissão só ocorre quando o Effect roda. |
+| `close()` | Retorna um Effect que fecha o emissor, remove listeners, interrompe as tarefas sob responsabilidade do emissor e encerra seu PubSub. Eventos ainda na fila podem ficar sem processamento. |
+| `isClosed` | Indica se o emissor responsável foi fechado. Um emissor fechado rejeita novos registros. |
+
+Os listeners podem retornar uma Promise ou um Effect. `emit()` inicia esse trabalho em fibers
+gerenciadas pelo emissor ou pelo registro com escopo e retorna antes que a execução assíncrona
+termine. `emitEffect()` aguarda e expõe as falhas de listeners que não foram capturadas pelo
+canal de erros. Cancelar um Effect não desfaz um efeito externo
+que uma Promise já iniciou. A operação em si precisa aceitar cancelamento.
+
+A interface pública também mantém os métodos de callback já estabelecidos, como `addListener`,
+`prependListener`, `prependOnceListener`, `many`, `prependMany`, `onAny`,
+`prependAny`, `offAny`, `removeListener`, `removeAllListeners`, `listeners`,
+`listenersAny`, `listenerCount`, `hasListeners`, `eventNames`, `setMaxListeners`,
+`getMaxListeners`, `waitFor`, `listenTo` e `stopListeningTo`. Os nomes dos eventos podem
+ser strings, símbolos ou arrays de namespaces. Funções comuns recebem o emissor
+como `this`, com o nome atual em `this.event`.
+
+`await ev.emitAsync(event, ...args)` retorna os resultados dos callbacks diretos na ordem dos
+listeners. `emitAsync()` e `emitEffect()` retornam sem aguardar os consumidores do PubSub.
+Cada consumidor precisa definir sua própria política de confirmação, tempo limite e novas tentativas.
+
+`onGlobalEvent(event, listener)`, de `@open-wa/wa-automate`, é uma função auxiliar para o
+`ev.onScoped()` compartilhado. Encerrar um cliente fecha seu emissor local
+e desconecta o encaminhamento global desse cliente. O `ev` do processo
+e as assinaturas das outras sessões continuam ativos. Feche `ev` apenas quando sua aplicação
+controlar todo o ciclo de vida do fluxo de eventos do processo.
+
+## Métodos do PubSub [#pubsub-methods]
+
+Os dois emissores disponibilizam os métodos a seguir.
+
+| Método | Valor de retorno e comportamento |
+| --- | --- |
+| `pubsub(options?)` | Um `PubSub.PubSub<Frame>` nativo. Cria o hub de forma síncrona no primeiro acesso. As chamadas seguintes retornam o mesmo hub. |
+| `subscribe(options?)` | `Effect<PubSub.Subscription<Frame>, never, Scope>`. Ao rodar, cria o hub e a assinatura. Quando o escopo fecha, a assinatura é liberada. |
+| `stream(options?)` | `Stream<Frame>`. Cria a assinatura quando o stream é consumido e a libera quando o consumo termina. |
+| `hasPubSub` | Verdadeiro enquanto o hub existir e estiver ativo. A leitura não cria um hub. |
+| `pubsubStatus` | `{ enabled, shutdown, strategy, accepted, rejected }`. A leitura não cria um hub. |
+
+Os envelopes na fila e os arrays de argumentos e namespaces são congelados. Os objetos dos payloads mantêm
+sua identidade original, sem congelamento recursivo ou clonagem. O emissor publica o
+registro antes de chamar o callback, para que emissões recursivas mantenham a ordem original na
+fila. O registro representa uma emissão, mesmo quando seus callbacks falham.
+
+`PubSub.publish(ev.pubsub(), frame)` publica diretamente para os leitores da fila. A operação
+não chama callbacks nem atualiza os contadores do emissor. Use `emit()`,
+`emitAsync()` ou `emitEffect()` para entregar pelas duas interfaces.
+
+O responsável pelo hub o encerra em `close()`, o que interrompe os leitores em espera.
+Chamar diretamente o método nativo `PubSub.shutdown(hub)` também encerra a observação pela fila.
+Os callbacks comuns continuam sendo chamados enquanto o emissor estiver aberto. Quando vários módulos compartilharem o hub,
+deixe o encerramento sob responsabilidade de quem o gerencia.
+
+## Opções do PubSub [#pubsub-options]
+
+Escolha as opções antes de chamar `pubsub()` pela primeira vez, executar `subscribe()` ou consumir
+`stream()`. Opções incompatíveis depois da configuração geram um erro. O hub
+nunca é substituído silenciosamente.
+
+| Opção | Padrão | Significado |
+| --- | --- | --- |
+| `strategy` | `'unbounded'` | `'unbounded'`, `'dropping'` ou `'sliding'`. Todas evitam que produtores síncronos tenham de aguardar os leitores da fila. |
+| `capacity` | Nenhum | Inteiro positivo obrigatório para as estratégias de descarte ou substituição de registros. A estratégia sem limite de capacidade não aceita essa opção. |
+| `replay` | `0` | Inteiro não negativo que indica quantos registros recentes guardar para futuros assinantes, independentemente da política de capacidade para os assinantes ativos. |
+
+Filas sem limite guardam os registros pendentes para os assinantes ativos sem impor um limite de
+memória. A estratégia de descarte rejeita registros novos quando a fila está cheia. A de substituição remove os registros pendentes mais
+antigos para aceitar os mais recentes. A opção de replay mantém registros mesmo sem assinantes
+ativos. Ajuste a quantidade de acordo com o uso.
+
+`pubsubStatus.accepted` e `.rejected` contam publicações feitas pelos métodos do
+emissor. Aceitar um registro não confirma sua entrega. Remover registros antigos com a estratégia de substituição não incrementa
+`rejected`, e publicações feitas diretamente na API nativa também ficam fora da contagem. Após o encerramento, `enabled`
+ainda indica que um hub foi criado. Use `shutdown` ou `hasPubSub` para saber se ele está
+ativo.
+
+Limitar a fila sem perder eventos exige um produtor baseado em Effect que possa pausar quando não houver espaço.
+Para esse fluxo, use um PubSub ou Queue gerenciado pela integração. A emissão síncrona por
+`emit()` não oferece esse controle.

@@ -1,0 +1,163 @@
+---
+title: Rotas HTTP em plugins
+description: Use o Hono para adicionar seus próprios endpoints HTTP à Easy API a partir de um plugin.
+sourceHash: 6bc0fef5c906c3cfe4c2461f53d7606675791414
+---
+
+# Rotas HTTP em plugins
+
+Plugins podem montar rotas Hono ao lado da Easy API para webhooks, verificações de integridade ou endpoints administrativos. A função assíncrona `init()` do plugin retorna a rota como um hook. O host monta essa subaplicação Hono em `/plugins/<meta.name>/`.
+
+## Adicione uma rota ao plugin de exemplo [#add-a-route-to-the-starter-plugin]
+
+Para uma instalação completa com hook de evento, rota e declaração do painel no mesmo arquivo `plugins/greeting-bot.mjs`, comece por [Crie seu primeiro plugin](/docs/plugins/getting-started). O exemplo a seguir mostra apenas o hook `routes` retornado.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin } from '@open-wa/plugin-sdk';
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  init: async () => ({
+    routes: () => {
+      const app = new Hono();
+      app.get('/health', (c) => c.json({ status: 'ok' }));
+      return app;
+    },
+  }),
+});
+```
+
+Isso disponibiliza `GET /plugins/greeting-bot/health`, como no exemplo inicial. Declare `routes` no objeto retornado por `init()`. Mantenha os metadados do plugin e `configSchema` nas opções de primeiro nível de `createPlugin()`.
+
+## Padrões de rotas [#route-patterns]
+
+Mantenha todas as rotas na aplicação Hono retornada por `init()`.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => c.json({
+      plugin: 'greeting-bot',
+      version: '1.0.0',
+      enabled: true,
+    }));
+
+    app.post('/trigger', async (c) => {
+      const body = await c.req.json();
+      return c.json({ received: true, data: body });
+    });
+
+    app.get('/contact/:phone', (c) => {
+      const phone = c.req.param('phone');
+      return c.json({ phone, found: true });
+    });
+
+    return app;
+  },
+}),
+```
+
+Os endpoints resultantes são `/plugins/greeting-bot/status`, `/plugins/greeting-bot/trigger` e `/plugins/greeting-bot/contact/:phone`.
+
+## Autenticação das rotas [#route-authentication]
+
+O host monta as rotas de plugins em `/plugins/<meta.name>` e o middleware da chave da Easy API em `/api`. A chave configurada na Easy API não protege automaticamente as rotas dos plugins. Adicione uma verificação de acesso à rota ou mantenha-a dentro de uma rede confiável.
+
+Para verificar o acesso com um segredo compartilhado, capture na função de verificação a configuração do plugin já validada em `init()`.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin, defineConfig } from '@open-wa/plugin-sdk';
+
+const configSchema = defineConfig((z) => z.object({
+  webhookSecret: z.string().min(1),
+}));
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  configSchema,
+  init: async ({ config }) => ({
+    routes: () => {
+      const app = new Hono();
+
+      app.post('/webhook', async (c) => {
+        const suppliedSecret = c.req.header('X-Plugin-Secret');
+        if (!suppliedSecret || suppliedSecret !== config.webhookSecret) {
+          return c.json({ error: 'Unauthorized' }, 401);
+        }
+
+        const event = await c.req.json();
+        // Process the verified webhook event.
+        return c.json({ received: true, event });
+      });
+
+      return app;
+    },
+  }),
+});
+```
+
+Adicione `webhookSecret` ao `configSchema` existente. Salve a configuração completa abaixo como `wa.config.mjs` no mesmo diretório que contém `plugins`.
+
+```js
+export default {
+  sessionId: 'my-session',
+  plugins: [
+    new URL('./plugins/greeting-bot.mjs', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'greeting-bot': {
+      greeting: 'Hello! Welcome to our service.',
+      triggerWord: 'hello',
+      webhookSecret: process.env.GREETING_BOT_WEBHOOK_SECRET,
+    },
+  },
+};
+```
+
+Guarde o segredo em uma variável de ambiente e mantenha seu valor fora do controle de versão. O exemplo verifica um segredo do tipo bearer para uma rota privada. Se o serviço que envia o webhook definir um protocolo de assinatura de requisições próprio, como HMAC ou assinatura com data e hora, implemente esse protocolo usando o corpo bruto da requisição.
+
+## Usos comuns [#common-uses]
+
+### Verificações de integridade [#health-checks]
+
+Retorne uma resposta JSON pequena em `GET /health` para que um monitor externo possa confirmar que o plugin foi registrado.
+
+### Receptores de webhook [#webhook-receivers]
+
+Leia e valide o corpo da requisição, e retorne uma resposta depois que o plugin aceitar o evento. Use uma chave de idempotência quando o remetente puder tentar entregar o evento novamente.
+
+### Callbacks do OAuth [#oauth-callbacks]
+
+Um callback do OAuth é uma rota da API, então monte-o a partir do hook `routes` retornado. Antes de trocar o código, valide e consuma o `state` de uso único criado pela rota que inicia a autorização. No exemplo abaixo, `consumeOAuthState` e `exchangeOAuthCode` são funções auxiliares fornecidas pela aplicação.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/oauth/callback', async (c) => {
+      const code = c.req.query('code');
+      const state = c.req.query('state');
+      if (!code) return c.json({ error: 'Missing authorization code' }, 400);
+      if (!state || !await consumeOAuthState(state)) {
+        return c.json({ error: 'Invalid OAuth state' }, 400);
+      }
+
+      await exchangeOAuthCode(code);
+      return c.json({ connected: true });
+    });
+    return app;
+  },
+}),
+```
+
+Guarde um estado para cada tentativa de autorização, vincule-o ao usuário que iniciou a tentativa e invalide-o após o uso. Implemente a troca de token e o tratamento de erros específicos do provedor na sua função auxiliar.
+
+## Veja também [#related]
+
+- **[Crie seu primeiro plugin](/docs/plugins/getting-started)** para criar e carregar `greeting-bot.mjs`.
+- **[Páginas do painel](/docs/plugins/dashboard-pages)** para adicionar metadados ao painel.
+- **[Padrões para APIs externas](/docs/plugins/external-api-patterns)** para chamar serviços externos.

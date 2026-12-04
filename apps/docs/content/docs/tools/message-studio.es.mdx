@@ -1,0 +1,27 @@
+---
+title: Estudio de mensajes
+sidebarTitle: Estudio de mensajes
+seoTitle: "WhatsApp Interactive Message Builder | open-wa"
+description: Crea botones de respuesta, listas, formularios y tarjetas de WhatsApp desde tu navegador. Prueba la vista previa y copia el JavaScript, cURL o JSON de OpenWA.
+sourceHash: b2b0f8ae07ea0859784334643604a8948b6894d5
+---
+
+# Estudio de mensajes
+
+## Crear botones de respuesta [#how-to-build-whatsapp-reply-buttons]
+
+1. Selecciona **Reply buttons**, escribe el cuerpo del mensaje y agrega las etiquetas que tocarán tus destinatarios.
+2. Asigna a cada botón una clave de respuesta estable, como `track_order`. El bot usa esa clave para procesar la respuesta, aunque luego cambies la etiqueta.
+3. Selecciona **Try message** y toca un botón para ver la respuesta simulada. Selecciona **Copy code** para usar el mensaje en tu proyecto.
+
+Usa **Menu** para agrupar opciones por secciones, **Questions** para crear un formulario e **Image cards** para presentar productos u opciones con fotos. La [guía de mensajes interactivos](/docs/guides/interactive-messages) explica el formato del documento y las reglas para combinar acciones.
+
+## Enviar el mensaje desde tu aplicación [#how-to-send-the-message-from-your-app]
+
+Elige **JavaScript** para copiar un fragmento que llama a `client.sendInteractive()`, **HTTP** para obtener una solicitud cURL para la Easy API o **JSON** para obtener el documento del mensaje. **Download example** incluye un script de Bun y el JSON del mensaje.
+
+Para enviar el mensaje, necesitas una sesión de OpenWA vinculada y una [licencia](/docs/licensing/pricing) aplicada. Para procesar las respuestas, elige **Handle replies** y registra el listener antes de enviar. Consulta el [evento de respuesta interactiva](/docs/reference/client/events#interactiveresponse) para conocer las claves de respuesta, las selecciones de lista y las respuestas de formulario.
+
+## ¿La vista previa envía un mensaje real? [#does-the-whatsapp-preview-send-a-real-message]
+
+El editor y la vista previa se ejecutan en tu navegador sin una sesión de WhatsApp ni una clave de API. **Try message** simula los clics de forma local. El borrador queda en ese navegador. Puedes copiar o descargar el código sin hacer cambios en WhatsApp. La vista previa muestra la estructura del mensaje y sus acciones. La apariencia exacta puede variar según la versión de WhatsApp.

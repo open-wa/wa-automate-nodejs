@@ -1,0 +1,284 @@
+---
+title: Model keamanan plugin
+description: Nilai apakah plugin aman dimuat, pahami aksesnya, dan cegah secret masuk ke log atau kode sumber.
+sourceHash: e8d80dcd7b33fc0d8a333fbf950b5438cc29ccc4
+---
+
+# Model keamanan plugin
+
+Plugin dimuat sebagai modul JavaScript dalam proses Node.js open-wa dan berjalan dengan izin sistem operasi proses tersebut. SDK tidak menyediakan sandbox sistem file, jaringan, atau proses. Tinjau plugin dan dependensinya sebelum memuatnya.
+
+## Pembatasan API [#api-restrictions]
+
+### Pemancaran event dibatasi [#plugins-cant-emit-events]
+
+Objek `events` yang diteruskan ke `init()` menyediakan `on()`, `once()`, dan `off()` tanpa metode `emit()`. Batas ini berlaku untuk akses melalui objek tersebut. Kode plugin tetap dapat mengimpor modul Node.js dan memakai kemampuan lain dari proses host.
+
+```ts
+// This is NOT possible:
+events.emit('custom.event', data); // No emit method exists
+```
+
+### Event internal dan sensitif [#internal-and-sensitive-events]
+
+Gateway memeriksa metadata event yang didaftarkan host. Saat plugin mencoba mendengarkan event bertanda `internal` atau `sensitive`, gateway mengabaikan dan mencatat percobaan itu. Kebijakan ini menggunakan metadata, sehingga awalan nama saja tidak menentukan apakah event diblokir. Gateway meneruskan nama event yang tidak dikenal ke emitter yang mendasarinya. Gunakan isolasi terpisah jika Anda memerlukan sandbox atau batas otorisasi untuk kode arbitrer.
+
+### Akses SDK ke browser [#no-direct-browser-access-through-the-sdk]
+
+`PluginInput` menyediakan **proxy klien** yang memanggil metode klien sesi yang terhubung. Proxy tidak menyediakan akses langsung ke browser atau CDP. `ask(method, args)` meneruskan nama metode apa pun tanpa daftar izin. Antarmuka klien tidak menyediakan metode untuk tindakan berikut.
+
+- Menjalankan perintah CDP.
+- Memanipulasi DOM browser secara langsung.
+- Mengakses cookie atau penyimpanan browser secara langsung.
+- Menjalankan skrip di halaman WhatsApp Web.
+
+## Cakupan isolasi SDK [#what-the-sdk-does-not-isolate]
+
+`import()` dinamis dari Node menjalankan kode tingkat atas plugin dan `init()` dalam proses host. Gateway event dan proxy klien menyediakan antarmuka SDK. Impor Node.js dan izin OS plugin tetap mengikuti proses host.
+
+Tinjau kode sumber plugin, dependensi transitif, dan izin yang diminta sebelum memasang plugin. Jika kode harus diperlakukan sebagai tidak tepercaya, jalankan di layanan terpisah yang diisolasi oleh sistem operasi atau container dan gunakan API eksternal untuk berkomunikasi. Konfigurasikan isolasi itu di lingkungan deployment Anda karena open-wa tidak menyediakan sandbox plugin.
+
+## Kemampuan plugin [#what-plugins-can-do]
+
+### Dengarkan event yang diizinkan gateway [#subscribe-to-events-the-gateway-allows]
+
+```ts
+events.on('message.received', (payload) => { ... });
+events.once('client.ready', () => { ... });
+```
+
+### Panggil metode WhatsApp melalui proxy klien [#call-whatsapp-methods-through-the-client-proxy]
+
+Metode praktis dan `ask()` memanggil metode sesi yang terhubung.
+
+```ts
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.ask('getAllChats');
+```
+
+### Pasang rute HTTP [#mount-http-routes]
+
+```ts
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/health', (c) => c.json({ ok: true }));
+    return app;
+  },
+})
+```
+
+Host memasang aplikasi Hono yang dikembalikan di `/plugins/<name>/`.
+
+### Deklarasikan alat AI [#declare-ai-tools]
+
+```ts
+init: async () => ({
+  tool: {
+    myTool: {
+      description: 'Does something useful',
+      args: { input: z.string() },
+      execute: async (args, ctx) => { ... },
+    },
+  },
+})
+```
+
+Contoh ini mendeklarasikan alat di hook plugin. Endpoint MCP saat ini belum menyediakan alat yang dideklarasikan plugin. Lihat [Alat AI](/docs/plugins/ai-tools) untuk mengetahui persyaratan integrasi host.
+
+### Tambahkan halaman dasbor [#add-dashboard-pages]
+
+```ts
+init: async () => ({
+  pages: [{ path: '/', title: 'Status', icon: '📊' }],
+})
+```
+
+Dasbor membaca deklarasi ini dari manifest plugin dan menampilkan tampilan status plugin standar. Deklarasi ini tidak menyediakan komponen React kustom atau proses terpisah bagi plugin.
+
+## Validasi konfigurasi [#config-validation]
+
+### Cara kerja [#how-it-works]
+
+Jika Anda menyediakan `configSchema` dalam definisi plugin, host memvalidasi konfigurasi **sebelum** memanggil `init()`.
+
+```ts
+export default createPlugin({
+  meta: { name: 'my-plugin' },
+  configSchema: z.object({
+    apiUrl: z.string().url(),
+    apiKey: z.string().min(1),
+  }),
+  init: async ({ config }) => {
+    // config is guaranteed to match the schema
+  },
+});
+```
+
+### Jika validasi gagal [#if-validation-fails]
+
+- Pendaftaran plugin **gagal**.
+- Host mencatat galat beserta detail kegagalannya.
+- Saat klien dibuat, galat pendaftaran membatalkan penyiapan plugin dan proses startup klien. Host saat ini tidak melewati plugin yang tidak valid untuk melanjutkan ke plugin lain dalam daftar.
+
+### Tangani konfigurasi yang tidak tersedia [#handling-missing-config-gracefully]
+
+Gunakan nilai default Zod dan properti opsional.
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url().default('https://api.example.com'),
+  apiKey: z.string().optional(),
+  retries: z.number().int().positive().default(3),
+});
+```
+
+Jika `apiKey` opsional, plugin harus menerima nilai `undefined`.
+
+```ts
+init: async ({ config }) => {
+  if (!config.apiKey) {
+    logger.warn('No API key configured, some features will be disabled');
+  }
+}
+```
+
+## Pengelolaan secret [#secret-management]
+
+### Variabel lingkungan [#environment-variables]
+
+Rujuk variabel lingkungan di `wa.config.js` Anda.
+
+```js
+// wa.config.js
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+### Baca nilai dari file `.env` [#read-values-from-a-env-file]
+
+Jika aplikasi memuat nilai melalui dotenv, simpan nilai dalam file `.env` di root proyek.
+
+```
+MY_PLUGIN_API_KEY=sk-abc123...
+```
+
+File konfigurasi dapat membaca dari `process.env`. Nilai `.env` tersedia di sana jika konfigurasi aplikasi memuatnya.
+
+### Apakah nilai konfigurasi masuk ke log? [#are-config-values-logged]
+
+Host **tidak** otomatis mencatat nilai konfigurasi plugin. Jika plugin mencatat objek konfigurasi secara langsung, secret ikut muncul di log. Selalu samarkan properti sensitif.
+
+```ts
+// BAD: logs the API key
+logger.info('Config loaded', { config });
+
+// GOOD: logs only non-sensitive fields
+logger.info('Config loaded', { apiUrl: config.apiUrl, hasKey: !!config.apiKey });
+```
+
+### Pastikan kunci API tersedia [#validating-api-keys-are-present]
+
+```ts
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'API key is required'),
+});
+```
+
+Validasi ini menghasilkan pesan galat yang jelas jika kunci tidak tersedia atau kosong.
+
+### Rotasi kunci tanpa memulai ulang [#rotating-keys-without-restart]
+
+Saat ini, host memvalidasi konfigurasi sekali saat plugin diinisialisasi. Ikuti langkah berikut untuk mengganti kunci.
+
+1. Perbarui variabel lingkungan atau file konfigurasi.
+2. Mulai ulang sesi.
+3. Plugin dimuat ulang dengan kunci baru.
+
+## Pola penanganan galat [#error-handling-patterns]
+
+### Kegagalan API (batas laju, batas waktu, 401) [#api-failures-rate-limits-timeouts-401]
+
+```ts
+'message.received': async ({ message }) => {
+  try {
+    const result = await fetchExternalAPI(message);
+  } catch (error) {
+    if (error.status === 429) {
+      logger.warn('Rate limited, will retry', { retryAfter: error.retryAfter });
+      // Queue for retry
+    } else if (error.status === 401) {
+      logger.error('Invalid API key');
+      // Notify admin or disable feature
+    } else {
+      logger.error('API call failed', { error: error.message });
+      // Continue processing other messages
+    }
+  }
+}
+```
+
+### Galat jaringan [#network-errors]
+
+```ts
+try {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+} catch (error) {
+  if (error.name === 'TimeoutError') {
+    logger.warn('Request timed out');
+  } else if (error.code === 'ECONNREFUSED') {
+    logger.error('Connection refused');
+  }
+}
+```
+
+### Pesan dengan format tidak valid [#malformed-messages]
+
+Selalu validasi data pesan sebelum memprosesnya.
+
+```ts
+'message.received': async ({ message }) => {
+  const msg = message as { body?: string; from?: string };
+  if (!msg.body || !msg.from) {
+    logger.debug('Skipping malformed message');
+    return;
+  }
+  // Process the message
+}
+```
+
+### Koneksi WhatsApp terputus [#whatsapp-connection-drops]
+
+Gunakan hook siklus hidup untuk mendeteksi status koneksi.
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+},
+
+'client.ready': async ({ sessionId }) => {
+  logger.info('Reconnected', { sessionId });
+  // Resume processing
+},
+```
+
+### Lempar galat atau lanjutkan [#throw-an-error-or-continue]
+
+- **Panggil `logger.error()` dan lanjutkan** — Untuk galat yang dapat dipulihkan, seperti batas waktu jaringan atau batas laju, plugin tetap memproses pesan lainnya.
+- **Lempar galat dari handler event** — Host menangkap penolakan dan mencatat `plugin_hook_error`. Host tidak menyediakan percobaan ulang otomatis atau operasi untuk membatalkan pendaftaran.
+- **Lempar galat dari `init()`** — Pendaftaran gagal dan startup klien dibatalkan. Gunakan cara ini untuk galat inisialisasi yang tidak dapat dipulihkan.
+- **`dispose()`** — Gunakan hook ini untuk membebaskan sumber daya saat host ditutup. API saat ini tidak menyediakan operasi untuk membatalkan pendaftaran pada tingkat plugin.
+- **Masukkan ke antrean untuk dicoba ulang** — Untuk kegagalan sementara, seperti galat jaringan atau batas laju, terapkan percobaan ulang dengan backoff eksponensial.
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[PluginInput](/docs/plugins/plugin-input)** — Input yang diterima plugin Anda
+- **[Pola penggunaan API eksternal](/docs/plugins/external-api-patterns)** — Memanggil layanan eksternal dari plugin

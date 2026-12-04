@@ -1,0 +1,136 @@
+---
+title: Kirim pesan lewat API
+seoTitle: "WhatsApp API send message examples for JavaScript and HTTP | open-wa"
+description: Kirim pesan teks WhatsApp dari JavaScript dengan SDK atau lewat Easy API, lalu baca ID pesan yang dikembalikan.
+sourceHash: d3dfd26ae2d4bdeb09734f7c248f22ab2e83b12b
+---
+
+# Kirim pesan WhatsApp
+
+Anda memerlukan akun WhatsApp yang tertaut ke open-wa di server Anda sendiri dan penerima yang sudah memiliki chat dengan akun tersebut. Anda perlu [lisensi](/docs/licensing/pricing) untuk memulai chat dengan nomor baru. Anda bisa membalas chat yang sudah ada tanpa lisensi. Kedua contoh di bawah mengirim teks yang sama dengan [`sendText`](/docs/reference/client/messages#sendtext). ID pesan dalam response berarti WhatsApp telah menerima pengiriman.
+
+## Kirim dari Bun [#send-from-bun]
+
+```ts title="send.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sender' });
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Submitted message', messageId);
+await client.stop();
+```
+
+```bash
+bun add @open-wa/wa-automate
+bun send.mts
+```
+
+Saat pertama kali menjalankan skrip, pindai QR code dengan WhatsApp di ponsel. open-wa menyimpan login untuk pemakaian berikutnya. Skrip mencetak `Submitted message true_447123456789@c.us_3EB0C7...` dan teks muncul di chat. [Kirim pesan pertama dengan SDK Node.js](/docs/getting-started/custom-code) menjelaskan penyiapannya lebih terperinci.
+
+## Kirim lewat HTTP [#send-over-http]
+
+Jalankan [Easy API](/docs/getting-started/easy-api) di mesin yang menyimpan sesi. Lihat [cara menjalankan Easy API](#start-the-easy-api). Dari bahasa pemrograman apa pun, kirim `POST` ke `/api/messages/sendText` dengan kolom yang sama.
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendText \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-api-key" \
+  -d '{"to":"447123456789@c.us","content":"Hello from open-wa"}'
+```
+
+Jika berhasil, pengiriman mengembalikan HTTP 200 dengan ID pesan di `data`.
+
+```json
+{
+  "success": true,
+  "data": "true_447123456789@c.us_3EB0C7D5E4A1B2"
+}
+```
+
+## Temukan ID chat penerima [#find-the-recipient-chat-id]
+
+open-wa mengirim ke ID chat. Untuk kontak pribadi, tulis nomor internasional lengkap tanpa `+`, spasi, atau tanda hubung. Tambahkan `@c.us` di akhir.
+
+| Penerima | ID chat |
+| --- | --- |
+| Nomor Inggris +44 7123 456789 | `447123456789@c.us` |
+| Grup | ID `@g.us` dari metadata grup |
+| Pengirim pesan masuk | Nilai `message.from` secara persis |
+
+Untuk membalas pesan masuk, gunakan kembali `message.from` apa adanya karena nilainya bisa berakhiran `@lid`. [Pengantar ID chat](/docs/guides/chatid-primer) membahas semua tipe ID.
+
+## Arti ID pesan yang dikembalikan [#what-the-message-id-tells-you]
+
+`sendText` mengembalikan ID pesan setelah WhatsApp menerima pengiriman. Jika perlu mengetahui apakah pesan sudah sampai atau dibaca, pasang listener [`onAck`](/docs/reference/client/events#ack) sebelum mengirim. Lihat [konfirmasi pengiriman](/docs/guides/messages#acknowledgements). Lewat HTTP, pembaruan yang sama tiba sebagai event `ack.changed`. Lihat bentuknya di [payload webhook](/docs/reference/event-contracts/generated/webhook_ack_changed).
+
+Jika pengiriman gagal, `sendText` melempar `SendTextError` dengan `code` dan `outcome`. Jika `outcome` bernilai `not_sent`, Anda bisa mencoba lagi setelah memperbaiki penyebabnya, misalnya `LICENSE_REQUIRED` untuk nomor baru. Jika `outcome` bernilai `unknown`, pesan mungkin sudah ada di chat. Periksa chat sebelum mengirim ulang. open-wa tidak otomatis mengulang `sendText`.
+
+## Jalankan Easy API [#start-the-easy-api]
+
+Contoh HTTP memerlukan Easy API yang sedang berjalan dan sudah tertaut. Jalankan di mesin yang menyimpan sesi.
+
+```bash
+npx @open-wa/wa-automate --session-id sender --api-key "your-api-key"
+```
+
+Secara default, Easy API mendengarkan di `http://localhost:8080`. Pindai QR code di terminal. Kirim setelah `/health` melaporkan `"connected": true`.
+
+Jika pengiriman gagal, response berisi body error sebagai pengganti `success`. Misalnya, pesan pertama ke suatu nomor tanpa lisensi menghasilkan HTTP 500 dengan body berikut.
+
+```json
+{
+  "error": "Starting a chat with a new number requires an applied restricted or premium license."
+}
+```
+
+Request yang sama bisa dikirim dari bahasa pemrograman apa pun. Contoh berikut memakai Python dengan `requests`.
+
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:8080/api/messages/sendText",
+    headers={"X-API-Key": "your-api-key"},
+    json={"to": "447123456789@c.us", "content": "Hello from open-wa"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+Easy API juga menyediakan penjelajah API di `http://localhost:8080/api-docs/` pada mesin Anda. Di sana, Anda bisa melihat body request untuk setiap metode.
+
+## Balas pesan yang diterima [#reply-to-a-received-message]
+
+Untuk membalas di chat yang sama, kirim ke ID chat pengirim. Untuk mengutip pesan, teruskan ID pesannya ke `reply`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.body === 'ping') {
+    await client.reply(message.from, 'pong', message.id);
+  }
+});
+```
+
+[Contoh bot dukungan](/docs/build/support-bot) memakai teknik ini untuk membuat bot lengkap. [Panduan terima pesan](/docs/guides/receive-messages) membahas penerimaan pesan lewat HTTP dan webhook.
+
+## Pemecahan masalah [#troubleshooting]
+
+| Masalah | Penyebab | Perbaikan |
+| --- | --- | --- |
+| Request mengembalikan `401` | Header `X-API-Key` tidak cocok dengan kunci yang dikonfigurasi. | Kirim kunci yang sama dengan yang Anda berikan ke `--api-key` atau `WA_API_KEY`. |
+| Request mengembalikan `503` | Sesi belum siap. | Tunggu hingga `/health` melaporkan `session.ready: true`, lalu coba lagi. |
+| Pengiriman ke nomor baru gagal | Akun belum memiliki chat dengan nomor itu. | Terapkan lisensi atau minta penerima mengirim pesan terlebih dahulu. |
+| Error memuat `outcome: 'unknown'` | open-wa tidak bisa memastikan hasil pengiriman. | Periksa chat sebelum mengirim kembali. |
+| Nomor tujuan tidak menerima pesan | Format ID chat salah. | Hapus `+`, spasi, dan tanda hubung, lalu tambahkan `@c.us`. |
+
+<Callout type="warning">
+WhatsApp bisa membatasi akun yang mengirim banyak pesan ke kontak baru. Kirim pesan hanya kepada orang yang memang mengharapkannya, dan ikuti [batas laju](/docs/operations/rate-limits).
+</Callout>
+
+## Langkah berikutnya [#next-steps]
+
+- [Kirim OTP](/docs/build/send-otp) untuk mengirim dan memeriksa kode verifikasi dari backend.
+- [Konfirmasi dan pengingat pemesanan](/docs/build/booking-confirmation) untuk mengirim detail pemesanan, tombol, dan pengingat terjadwal.
+- [Tipe pesan dan event](/docs/guides/messages) membahas balasan, mention, album, dan pelacakan pengiriman.
+- [`sendText` di referensi pesan](/docs/reference/client/messages#sendtext) mencantumkan parameter dan rute HTTP.

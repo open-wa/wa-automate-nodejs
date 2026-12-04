@@ -1,0 +1,65 @@
+---
+title: Polling dan pesan yang disematkan
+description: Buat polling di chat, hitung suara, dan sematkan pesan penting agar terlihat oleh semua orang dalam percakapan.
+sourceHash: d0f38af34b5d1169971e882c15b70e7197e16e72
+---
+
+# Polling dan pesan yang disematkan
+
+Anda bisa membuat polling dan menyematkan pesan tanpa lisensi. Contoh berikut memakai `client` dari `create()`.
+
+## Buat polling [#create-a-poll]
+
+```ts
+const pollId = await client.sendPoll(chatId, 'Which day?', ['Friday', 'Saturday', 'Sunday'], {
+  selectableCount: 1,
+  endTime: Date.now() + 60 * 60 * 1000,
+  hideVoterNames: true,
+  quotedMsgId: messageId,
+});
+```
+
+Nilai default `selectableCount` adalah 1. Nilai `0` memungkinkan peserta memilih semua opsi. Setiap opsi harus berisi teks dan berbeda satu sama lain. Batas jumlah opsi dan panjang teks ditentukan oleh WhatsApp. Isi `endTime` dalam **milidetik Unix** dan gunakan waktu di masa mendatang. [Acara kalender](/docs/guides/whatsapp-events) memakai satuan detik.
+
+Waktu penutupan dan penyembunyian nama pemilih hanya berfungsi jika WhatsApp mengizinkannya untuk akun dan chat tersebut. Jika tidak diizinkan, `sendPoll` akan melempar error agar opsi itu tidak diabaikan diam-diam. `hideVoterNames` mengatur informasi yang ditampilkan WhatsApp. Opsi ini tidak menjamin anonimitas. Untuk polling seperti ini, open-wa tidak menyertakan suara per orang dalam hasil.
+
+## Baca hasil dan beri suara [#read-results-and-vote]
+
+```ts
+if (typeof pollId === 'string') {
+  const results = await client.getPollResults(pollId);
+  console.log(results.options); // [{ id, name, count }, ...]
+  await client.voteOnPoll(pollId, [results.options[0].id]);
+  await client.voteOnPoll(pollId, []); // Remove this account's vote.
+}
+```
+
+Gunakan ID opsi dari hasil polling untuk memberi suara. `voteOnPoll` menolak opsi duplikat atau tidak dikenal, pilihan yang melebihi batas, dan polling yang sudah ditutup. Nilai `true` berarti suara sudah diajukan. Suara tersebut masih bisa belum sampai.
+
+Hasil bersumber dari suara yang sudah disinkronkan oleh sesi ini (`scope: 'synced'`). Suara yang belum tiba mungkin belum terlihat. Polling bisa digunakan di chat pribadi dan grup. Metode ini tidak mendukung polling di saluran.
+
+## Pasang listener untuk suara [#listen-for-votes]
+
+```ts
+const listener = client.onPollVote(async (vote) => {
+  console.log(vote.pollId, vote.selectedOptionIds);
+  const results = await client.getPollResults(vote.pollId);
+  console.log(results.voterCount, results.options);
+});
+
+// When you no longer need it:
+listener.off();
+```
+
+Listener juga melaporkan suara akun ini dan bisa memutar ulang suara saat riwayat chat dimuat. Hapus duplikat berdasarkan `id` dan `timestamp`, lalu gunakan `getPollResults` untuk mendapatkan total terkini. Jika nama pemilih disembunyikan, data suara tidak memuat `id` atau `senderId`. Suara yang ditarik memiliki array `selectedOptionIds` kosong.
+
+## Sematkan pesan [#pin-a-message]
+
+```ts
+await client.pinMessage(messageId); // Seven days by default.
+await client.pinMessage(messageId, 'OneDay');
+await client.pinMessage(messageId, 'ThirtyDays');
+await client.unpinMessage(messageId);
+```
+
+Pesan yang disematkan tampil di bagian atas percakapan untuk semua orang. Akun harus memiliki izin untuk menyematkan pesan di chat tersebut. `pinChat(chatId)` dan `unpinChat(chatId)` hanya mengubah posisi chat pada daftar chat akun ini.

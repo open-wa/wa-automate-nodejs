@@ -1,0 +1,178 @@
+---
+title: Alat AI
+description: Deklarasikan alat AI dalam plugin dan ketahui host mana yang bisa memanggilnya saat ini.
+sourceHash: 2750749ea5876381a32e968fa56da2523893e04a
+---
+
+# Alat AI
+
+Plugin dapat mendeklarasikan alat melalui hook `tool` yang dikembalikan oleh `init()`. [Server MCP](/docs/guides/mcp) open-wa tidak menemukan atau memanggil alat yang dideklarasikan oleh plugin. Gunakan contoh ini saat membuat integrasi host sendiri untuk menghubungkan hook tersebut ke agen.
+
+<Callout type="warning">
+Deklarasi saja belum membuat alat tersedia bagi agen. Hubungkan alat ke host sebelum mengumumkan ketersediaannya.
+</Callout>
+
+## Deklarasikan alat [#declare-a-tool]
+
+Setiap alat memiliki nama, deskripsi, skema argumen, dan fungsi eksekusi. Integrasi host menentukan apakah dan bagaimana agen dapat menemukan dan memanggil alat tersebut.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    toolName: {
+      description: 'What this tool does',
+      args: {
+        argName: z.string().describe('Description of the argument'),
+      },
+      execute: async (args, context) => {
+        // Tool implementation
+        return 'result';
+      },
+    },
+  },
+})
+```
+
+### Kolom [#fields]
+
+- **description** — Menjelaskan fungsi alat. Agen AI memakai deskripsi ini untuk menentukan kapan alat perlu dipanggil.
+- **args** — Skema Zod yang menetapkan argumen yang diterima alat.
+- **execute** — Fungsi yang dijalankan saat alat dipanggil.
+
+## ToolContext [#toolcontext]
+
+Fungsi `execute` menerima `ToolContext` yang selalu berisi properti berikut.
+
+```ts
+execute: async (args, context) => {
+  context.logger.info('Tool called', { sessionId: context.sessionId });
+
+  if (context.abort.aborted) {
+    return 'Tool cancelled before work started.';
+  }
+
+  return `Tool ran for session ${context.sessionId}`;
+}
+```
+
+- `sessionId` — ID sesi saat ini
+- `logger` — Logger khusus untuk plugin
+- `abort` — `AbortSignal` untuk pembatalan
+
+Konteks alat **tidak** memuat `client`. Jika alat perlu memanggil metode WhatsApp, ambil `client` dari input `init()` plugin dan gunakan dalam handler `tool` yang dikembalikan.
+
+## Contoh pencarian kontak [#example-look-up-a-contact]
+
+```ts
+export default createPlugin({
+  meta: { name: 'contact-tools' },
+  init: async ({ client }) => ({
+    tool: {
+      lookupContact: {
+        description: 'Look up a contact by phone number',
+        args: {
+          phone: z.string().describe('Phone number to look up'),
+        },
+        execute: async ({ phone }, context) => {
+          if (typeof phone !== 'string') {
+            return JSON.stringify({ success: false, error: 'phone must be a string' });
+          }
+
+          const chatId = `${phone}@c.us`;
+          const contact = await client.getContact(chatId);
+          context.logger.info('Contact looked up', { phone });
+          return JSON.stringify({ success: true, contact });
+        },
+      },
+    },
+  }),
+});
+```
+
+## Contoh pengiriman pesan [#example-send-a-message]
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendMessage: {
+      description: 'Send a WhatsApp message to a contact',
+      args: {
+        phone: z.string().describe('Phone number to send to'),
+        message: z.string().describe('Message text'),
+      },
+      execute: async ({ phone, message }, context) => {
+        if (typeof phone !== 'string' || typeof message !== 'string') {
+          return JSON.stringify({ success: false, error: 'phone and message must be strings' });
+        }
+
+        const chatId = `${phone}@c.us`;
+        const messageId = await client.sendText(chatId, message);
+        context.logger.info('Message sent', { phone, messageId });
+        return JSON.stringify({ success: true, messageId });
+      },
+    },
+  },
+})
+```
+
+## Tulis kontrak alat yang mudah digunakan [#write-a-useful-tool-contract]
+
+### Nama yang deskriptif [#descriptive-names]
+
+Gunakan nama yang menjelaskan tindakan alat, seperti `lookupContact` atau `sendMessage`.
+
+### Deskripsi yang jelas [#clear-descriptions]
+
+Jelaskan kapan alat digunakan dan hasil apa yang dikembalikannya.
+
+```ts
+description: 'Look up a contact by phone number. Returns the contact name and profile info.'
+```
+
+### Deskripsi argumen [#argument-descriptions]
+
+Jelaskan setiap argumen beserta format yang diharapkan.
+
+```ts
+args: {
+  phone: z.string().describe('Phone number with country code, e.g. 1234567890'),
+}
+```
+
+### Penanganan galat [#error-handling]
+
+Kembalikan informasi galat yang membantu pemanggil dan catat kegagalannya di log.
+
+```ts
+execute: async (args, context) => {
+  try {
+    if (typeof args.chatId !== 'string' || typeof args.message !== 'string') {
+      return JSON.stringify({ success: false, error: 'chatId and message must be strings' });
+    }
+
+    const messageId = await client.sendText(args.chatId, args.message);
+    return JSON.stringify({ success: true, messageId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.logger.error('Failed to send message', { error: message });
+    return JSON.stringify({ success: false, error: message });
+  }
+}
+```
+
+### Kembalikan data terstruktur [#return-structured-data]
+
+Handler alat mengembalikan string. Untuk mengembalikan data terstruktur ke agen, serialisasikan objek JSON.
+
+```ts
+return JSON.stringify({
+  success: true,
+  data: { name: 'John', phone: '1234567890' },
+});
+```
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[Integrasi MCP](/docs/guides/mcp)** — Integrasi agen AI
+- **[Referensi hook](/docs/plugins/hooks-reference)** — Daftar hook yang tersedia

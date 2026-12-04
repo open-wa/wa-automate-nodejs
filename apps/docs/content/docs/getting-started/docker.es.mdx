@@ -1,0 +1,132 @@
+---
+title: Docker
+description: Ejecuta la Easy API en un contenedor con Chrome incluido, un puerto privado y un inicio de sesión que se conserva tras reiniciar.
+sourceHash: 3db14cb32953b850b0bbe99e1679e4f196089002
+---
+
+# Docker
+
+La imagen `openwa/wa-automate` ejecuta la [Easy API](/docs/getting-started/easy-api) con Chrome y sus bibliotecas de sistema ya instalados. Configúrala con variables de entorno `WA_*` y monta una carpeta para guardar el inicio de sesión.
+
+## Ejecuta el contenedor [#run-the-container]
+
+```bash
+mkdir -p sessions
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  -e WA_SESSION_ID=sales \
+  -e WA_SESSION_DATA_PATH=/sessions \
+  -e WA_API_KEY="replace-with-a-long-random-key" \
+  openwa/wa-automate:latest
+```
+
+Qué hace cada ajuste:
+
+- `-p 127.0.0.1:8080:8080` publica la API solo en tu equipo. La imagen ya define `WA_HOST=0.0.0.0` para que el servidor acepte conexiones desde fuera del contenedor.
+- `WA_SESSION_DATA_PATH=/sessions` guarda el archivo de inicio de sesión, `sales.data.json`, en la carpeta montada. Así se conserva si reemplazas el contenedor. Puedes confirmarlo con la [comprobación tras el reinicio](#restart-and-confirm-the-login-survived).
+- `WA_API_KEY` protege todas las rutas de métodos. Usa al menos 8 caracteres.
+- `--init` limpia los procesos secundarios del navegador cuando terminan.
+
+Escanea el QR code que aparece en el log del contenedor (`docker logs -f openwa-sales`). Luego comprueba desde el host si la sesión está lista:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Espera a que aparezcan `connected: true` y `session.ready: true` antes de enviar mensajes. `/health` puede contener el QR code de vinculación, por eso el puerto se publica solo en la interfaz de loopback.
+
+La etiqueta `latest` cambia con cada lanzamiento. En producción, fija la imagen por su digest (`openwa/wa-automate@sha256:…`) para conservar la versión tras un reinicio.
+
+## Guarda los secretos en un archivo de entorno [#keep-secrets-in-an-env-file]
+
+```dotenv title=".env"
+WA_SESSION_ID=sales
+WA_SESSION_DATA_PATH=/sessions
+WA_API_KEY=replace-with-a-long-random-key
+```
+
+```bash
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  --env-file .env \
+  openwa/wa-automate:latest
+```
+
+Mantén `.env` fuera del control de versiones y usa el almacén de secretos de tu plataforma en producción. Puedes definir cualquier [opción de configuración](/docs/guides/configuration-and-cli) de la misma forma. Escribe `WA_` seguido del nombre de la opción en mayúsculas y con guiones bajos, como `WA_LICENSE_KEY` para `licenseKey`.
+
+## Docker Compose [#docker-compose]
+
+```yaml title="compose.yaml"
+services:
+  openwa:
+    image: openwa/wa-automate:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./sessions:/sessions
+    environment:
+      WA_SESSION_ID: sales
+      WA_SESSION_DATA_PATH: /sessions
+      WA_API_KEY: ${WA_API_KEY:?Set WA_API_KEY in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
+
+```bash
+docker compose up
+```
+
+La comprobación de estado solo confirma que el servidor HTTP responde. Comprueba por separado si la cuenta de WhatsApp está vinculada.
+
+## Memoria y opciones del navegador [#memory-and-browser-flags]
+
+Reserva entre 700 MB y 1 GB de RAM por sesión. En equipos con pocos recursos, agrega `--shm-size=1gb` para dar más memoria compartida a Chrome.
+
+<Callout type="warning" title="Evita usar --single-process o --no-zygote">
+Estas opciones antiguas para entornos de poca memoria afectan el funcionamiento de Chromium y provocan errores `Navigating frame was detached`. open-wa las elimina de `chromiumArgs` salvo que configures `allowDangerousBrowserArgs: true`. Esa configuración carece de soporte.
+</Callout>
+
+Si Chrome no arranca o se cierra, consulta [Manejo de errores](/docs/operations/error-handling).
+
+## Reinicia y confirma que se conservó el inicio de sesión [#restart-and-confirm-the-login-survived]
+
+El inicio de sesión se guarda en el archivo `<sessionId>.data.json` dentro de `WA_SESSION_DATA_PATH`. En este ejemplo, es `/sessions/sales.data.json` en el contenedor y `./sessions/sales.data.json` en el host. Haz esta comprobación una vez después del primer escaneo, antes de depender del contenedor:
+
+1. **Comprueba que el archivo exista en el host.**
+
+   ```bash
+   ls sessions/
+   ```
+
+   El listado debe incluir `sales.data.json`. Si el archivo no aparece, el volumen o `WA_SESSION_DATA_PATH` está mal configurado. Al reiniciar, se pedirá un QR code nuevo.
+
+2. **Reemplaza el contenedor.** Eliminarlo es una comprobación más estricta que `docker restart`, porque nada de lo que queda dentro del contenedor anterior se conserva:
+
+   ```bash
+   docker rm -f openwa-sales
+   ```
+
+   Luego ejecuta el mismo comando `docker run` que antes, con los mismos valores de `WA_SESSION_ID` y `WA_SESSION_DATA_PATH` y el mismo volumen.
+
+3. **Confirma que la sesión esté lista sin escanear otro QR code.**
+
+   ```bash
+   curl -s http://127.0.0.1:8080/health
+   ```
+
+   Repite la comprobación hasta que la respuesta incluya `"connected": true` y `"session": { "ready": true, ... }`. Esta vez, `docker logs openwa-sales` no muestra ningún QR code.
+
+Si aparece un QR code, comprueba que `sales.data.json` esté en `./sessions` y que `WA_SESSION_ID` y `WA_SESSION_DATA_PATH` coincidan con los de la primera ejecución. Protege la copia de seguridad del archivo como una contraseña, porque cualquiera que lo copie puede usar la cuenta.
+
+## Siguientes pasos [#next-steps]
+
+- [Pasa a producción](/docs/operations/go-to-production) cubre las comprobaciones que faltan antes de que tus clientes dependan de la aplicación.
+- [Varias sesiones](/docs/sessions/multiple-sessions) explica cómo ejecutar un contenedor por cuenta de WhatsApp.
+- Si vienes de v4, consulta [Migra a v5](/docs/upgrading/migrating-to-v5).

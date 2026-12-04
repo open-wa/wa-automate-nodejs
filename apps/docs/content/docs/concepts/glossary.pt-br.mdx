@@ -1,0 +1,88 @@
+---
+title: "Glossário"
+description: "Consulte os termos usados na documentação do open-wa, dos IDs de chat às sessões."
+sourceHash: fe13f5e768a858d010c88e5df70976ba02c5bff3
+---
+
+# Glossário
+
+## ChatId [#chatid]
+
+Um `ChatId` é o identificador aceito por um método de chat ou de mensagens. O esquema atual aceita um JID numérico de contato direto, como `447700900000@c.us`, um JID numérico de grupo, como `447123456789-1445627445@g.us`, ou um JID numérico de LID, como `12345678901234@lid`. Um evento recebido pode fornecer esse valor em campos como `from` e `chatId`. Preserve o valor retornado em vez de reconstruí-lo.
+
+## ContactId [#contactid]
+
+Um `ContactId` é um ID de chat de um contato direto. O esquema exige a forma numérica com sufixo `@c.us`, como `447700900000@c.us`. Nomes de exibição, URLs de convite e LIDs presumidos não são IDs de contato.
+
+## Driver [#driver]
+
+Um driver é a biblioteca de automação de navegador que o open-wa usa para executar o WhatsApp. Puppeteer é o padrão. Também há drivers para Lightpanda e Playwright. Veja [createClient e drivers](/docs/concepts/create-client-and-drivers).
+
+## Easy API [#easy-api]
+
+É o servidor HTTP que executa uma sessão e expõe seus métodos, um fluxo de eventos e o painel Neo. Para iniciá-lo, use `npx @open-wa/wa-automate`. Veja [Easy API](/docs/getting-started/easy-api).
+
+## Namespace de eventos [#event-namespace]
+
+Um namespace de eventos é a convenção usada para nomear eventos do runtime, como `message.received`, `client.ready` e `core.stopping`.
+
+## GroupChatId [#groupchatid]
+
+Um `GroupChatId` é o identificador que o WhatsApp atribui a um grupo e termina em `@g.us`. Preserve o valor completo retornado por um evento ou método de grupo. A URL de convite funciona como um token de convite. Para obter o ID do grupo a partir dela, use um método de grupo que resolva o convite.
+
+## Headless / headful [#headless--headful]
+
+No modo `headless`, o navegador roda sem interface visível. No modo `headful`, a janela do navegador fica visível para depuração ou acompanhamento manual.
+
+## Conta principal [#host-account]
+
+É a conta do WhatsApp que autentica e possui a sessão.
+
+## Licença [#license]
+
+Uma chave de licença vinculada a um número do WhatsApp libera os recursos licenciados para esse número, como iniciar conversas com números novos, publicar Status e enviar mensagens interativas. A referência de cada método indica se ele exige licença. Veja [Preços](/docs/licensing/pricing).
+
+## LID [#lid]
+
+Um LID é um identificador opaco do WhatsApp que termina em `@lid`. O esquema atual da API aceita um valor numérico antes desse sufixo. Preserve o ID fornecido pelo runtime. Evite derivar um LID a partir de um número de telefone ou pressupor que todo LID recebido tenha a mesma representação. O [guia de IDs de chat](/docs/guides/chatid-primer) explica quais formatos a API atual aceita.
+
+## MCP [#mcp]
+
+MCP significa Model Context Protocol. É um padrão que conecta assistentes de IA a ferramentas externas. Quando você habilita o MCP em uma instância da Easy API e o configura com a chave dela, o open-wa expõe os métodos da Easy API como ferramentas MCP.
+
+## Proxy [#proxy]
+
+Um proxy é um serviço intermediário que encaminha tráfego entre seu aplicativo e o WhatsApp. No open-wa, isso pode incluir o Cloudflare Session Proxy e proxies SOCKS ou HTTP.
+
+## Reautenticação [#re-auth]
+
+A reautenticação coloca uma sessão de volta online a partir do arquivo de login salvo, sem uma nova leitura do QR code.
+
+## Nova leitura do QR code [#re-scan]
+
+Quando uma sessão não pode mais ser restaurada automaticamente, o usuário precisa escanear um novo QR code.
+
+## SDK [#sdk]
+
+É a forma de executar o open-wa no seu próprio processo Node.js com `create()`, sem passar por HTTP. Veja [SDK](/docs/getting-started/custom-code).
+
+## Sessão [#session]
+
+Uma sessão é uma instância de automação identificada por um nome. Use o identificador estável `sessionId` para distinguir um runtime de outro.
+
+## Dados da sessão [#session-data]
+
+É o arquivo criptografado `<sessionId>.data.json` que guarda o login de uma conta vinculada. Com ele, a sessão reinicia sem precisar escanear o QR code, então mantenha o arquivo em sigilo.
+
+## SocketClient [#socketclient]
+
+É o cliente Node.js que se conecta a uma Easy API em execução e oferece métodos e listeners no estilo do SDK, sem que você precise executar um navegador. Veja [SocketClient](/docs/guides/socket-client).
+
+## Túnel [#tunnel]
+
+Um túnel, como o Cloudflare Tunnel, expõe um serviço local por meio de uma URL pública de encaminhamento, sem exigir uma porta de entrada aberta na sua máquina ou rede. Como a URL continua acessível pela internet, aplique a autenticação e os controles de acesso do serviço.
+
+## Webhook [#webhook]
+
+Um webhook é um `POST` HTTP que o open-wa envia ao seu servidor quando ocorre um evento, como a chegada de uma mensagem. Veja [Receba webhooks](/docs/guides/receive-webhooks).
+

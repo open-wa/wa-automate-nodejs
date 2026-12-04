@@ -1,0 +1,94 @@
+---
+title: "Várias sessões"
+description: "Execute várias contas do WhatsApp em paralelo, cada uma com seu próprio login, porta e chave da API."
+sourceHash: f2a028dbc0e2cd370063d7f5ac4c9a51b967296a
+---
+
+# Várias sessões
+
+Dê a cada conta do WhatsApp um `sessionId` exclusivo. Cada uma salva o login em seu próprio arquivo `<sessionId>.data.json`. Para processos separados da Easy API, atribua também uma porta e uma chave da API exclusivas a cada um. O [guia de início rápido da Easy API](/docs/getting-started/easy-api) explica a instalação e a configuração da chave da API. Use o [guia do Docker](/docs/getting-started/docker) quando cada sessão precisar de um volume persistente próprio.
+
+## Um processo por sessão [#one-process-per-session]
+
+Com processos separados, falhas do navegador, reinicializações e credenciais da API ficam restritas a uma conta. Atribua uma porta a cada processo. Antes de iniciar, defina valores diferentes para `SALES_API_KEY` e `SUPPORT_API_KEY` no armazenamento de segredos ou no shell.
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales --port 8081 --api-key "$SALES_API_KEY"
+
+npx @open-wa/wa-automate \
+  --session-id support --port 8082 --api-key "$SUPPORT_API_KEY"
+```
+
+Ambos escutam em `localhost`, o host padrão.
+
+Mantenha os processos da API na interface de loopback ou em uma rede privada. Configure o proxy reverso com uma credencial de acesso ao backend para cada sessão. A rota `/health` é pública e pode incluir o QR code ou dados de diagnóstico. Mantenha-a fora dos proxies públicos. Veja [Segurança e deploy](/docs/operations/security-and-deployment).
+
+## Um processo Node.js [#one-nodejs-process]
+
+Com o SDK, chame `create()` uma vez por conta, guarde a referência de cada cliente e pare todos os clientes ao encerrar o aplicativo.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const sessions = new Map();
+
+for (const sessionId of ['sales', 'support']) {
+  const client = await create({
+    sessionId,
+    sessionDataPath: `./private/sessions/`,
+  });
+  sessions.set(sessionId, client);
+}
+
+process.once('SIGTERM', async () => {
+  await Promise.all([...sessions.values()].map(client => client.stop('SIGTERM')));
+});
+```
+
+`create()` aguarda até a sessão ficar pronta. Por isso, vincule a primeira conta antes que o segundo QR code apareça. Cada sessão executa seu próprio navegador, então o consumo de memória aumenta com o número de contas. Se o processo encerrar, todas as sessões dele param. Monitore e recupere essas sessões juntas ou use processos separados quando elas precisarem de disponibilidade independente.
+
+## Encaminhe as requisições para a sessão certa [#route-requests-to-the-intended-session]
+
+Mantenha no aplicativo a associação de cada sessão com a origem e a chave correspondentes. Autentique a requisição ao backend com a chave da sessão e rejeite nomes de sessão desconhecidos antes de encaminhar o tráfego.
+
+| Sessão | Origem local da API | Origem da chave da API |
+| --- | --- | --- |
+| `sales` | `http://localhost:8081` | `SALES_API_KEY` |
+| `support` | `http://localhost:8082` | `SUPPORT_API_KEY` |
+
+Por exemplo, uma requisição destinada a `sales` pode ser encaminhada à rota do método no processo de API dessa sessão.
+
+```ts
+const salesApiKey = Bun.env.SALES_API_KEY;
+if (!salesApiKey) {
+  throw new Error('Set SALES_API_KEY before sending requests');
+}
+
+const response = await fetch('http://localhost:8081/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    'x-api-key': salesApiKey,
+  },
+  body: JSON.stringify({
+    to: '447700900000@c.us',
+    content: 'Your update is ready.',
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`The sales session returned ${response.status}`);
+}
+```
+
+O contrato do método define o formato exato da entrada. Consulte a [referência de `sendText`](/docs/reference/client/messages#sendtext). Restrinja as permissões de envio às sessões que cada usuário pode acessar.
+
+## Recuperação e capacidade [#recovery-and-capacity]
+
+Monitore cada processo da Easy API separadamente. Depois de iniciar ou reiniciar, aguarde `/health` retornar `connected: true` e `session.ready: true`. Uma porta que responde só indica que o servidor HTTP está no ar. Associe o ID da sessão ao arquivo, à chave da API, aos logs e à política de reinicialização corretos. Assim, você pode recuperar uma conta sem afetar outra.
+
+O consumo de memória do navegador, o uso de CPU, o processamento de mídia, os sockets e os picos de reconexão determinam quantas sessões um host comporta. O número seguro depende da carga. Meça-a no host em que pretende executar as sessões antes de adicionar outras. Para supervisionar os processos, use o gerenciador de serviços ou o runtime de contêineres da sua plataforma.
+
+Veja onde o login fica salvo em [Faça login e preserve a sessão](/docs/sessions/authentication) e consulte as opções de execução em [Configuração e CLI](/docs/guides/configuration-and-cli).
+

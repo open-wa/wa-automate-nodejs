@@ -1,0 +1,57 @@
+---
+title: Boas práticas
+description: Mantenha as sessões em produção com um processo por sessão, filas de tarefas, monitoramento e backups.
+sourceHash: e6ad4f65f81e33b8158864279dc8a75789a37f64
+---
+
+# Boas práticas
+
+Execute exatamente um processo por sessão e mantenha o arquivo da sessão em armazenamento persistente. Coloque as tarefas demoradas da sua aplicação em uma fila para que elas nunca bloqueiem o processamento das mensagens. A [lista de verificação para entrar em produção](/docs/operations/go-to-production) apresenta os passos. Esta página explica por que eles são necessários.
+
+## Controle o ritmo dos envios [#pace-sending]
+
+O WhatsApp não publica limites fixos para automação e pode alterá-los sem aviso. Envie mensagens em ritmo moderado, evite envios em massa com conteúdo idêntico e aumente o intervalo entre tentativas após uma falha. Dê preferência a responder a quem entrou em contato com você. Consulte [Limites de envio](/docs/operations/rate-limits) para saber quais valores adotar e quais padrões de envio podem levar a restrições na conta.
+
+## Coloque as tarefas em uma fila [#queue-your-work]
+
+Uma fila evita que um pico de mensagens recebidas dispare tarefas sem controle. Ela limita a concorrência, espaça os envios e permite repetir tarefas que falharam. Use uma fila quando as mensagens puderem chegar mais rápido do que você consegue processá-las, quando o intervalo entre envios precisar ser rigoroso, quando as tarefas dependerem de serviços lentos, como um CRM, um banco de dados ou um LLM, ou quando for necessário repetir tarefas que falharam.
+
+Os listeners aceitam opções de fila diretamente. Para a configuração mais simples, você pode usar o próprio listener:
+
+```ts
+client.onMessage(handleMessage, {
+  concurrency: 4,   // at most four handlers at once
+  intervalCap: 1,   // start at most one handler...
+  interval: 1000,   // ...per second
+});
+```
+
+Para que uma tarefa continue disponível após uma reinicialização, coloque a mensagem em uma fila persistente, como o BullMQ ou uma fila no seu banco de dados, e processe-a em um worker separado.
+
+## Monitore a sessão [#monitor-the-session]
+
+- **Logs.** Registre a inicialização, o login, quando a sessão fica pronta, as desconexões, as reconexões e as falhas de webhook e de envio. Inclua o ID da sessão, do chat e da mensagem, além do tipo de erro, quando for seguro. Consulte [Logs e auditoria](/docs/operations/logging-and-audit).
+- **Métricas.** Acompanhe as sessões conectadas, as mensagens recebidas e enviadas, o tamanho e a latência da fila, as falhas de envio e de webhook e as reinicializações de processos.
+- **Rastreamento.** Use o mesmo ID de requisição ou tarefa nos webhooks, nas filas, na lógica de negócio e nos envios. Assim, você pode acompanhar cada mensagem do início ao fim.
+
+Evite registrar nos logs o texto das mensagens, mídias, números de telefone e credenciais, a menos que você tenha uma política de privacidade e retenção que cubra esses dados. Para receber um aviso quando uma sessão cair, consulte [Detectar logouts](/docs/sessions/detect-logouts).
+
+## Faça backups [#back-up]
+
+Guarde em backup tudo de que você precisa para reconstruir a sessão sem depender da memória. Inclua o arquivo de sessão (`<sessionId>.data.json`), a configuração sem segredos em texto puro, os arquivos de deploy, como arquivos do Compose, unidades do systemd ou manifestos do Kubernetes, e as configurações dos webhooks e das integrações. Se você usa um único servidor, faça backup diário do arquivo de sessão. No Docker, faça backup do volume montado. Teste a restauração em um ambiente de homologação antes de confiar no plano e nunca inclua dados de sessão ou chaves de API em commits.
+
+## Organize o deploy [#lay-out-the-deployment]
+
+- **Servidor único.** Execute o open-wa, sua aplicação e um supervisor de processos na mesma máquina. Essa é a opção mais simples e funciona bem com uma ou poucas sessões.
+- **Docker.** Execute o open-wa em um contêiner com um volume montado para a sessão e uma política de reinicialização. Isso torna as atualizações e as reversões previsíveis.
+- **Serviços separados.** Execute o open-wa como um serviço independente e mantenha as aplicações web, os workers, as filas e os bancos de dados em outros serviços. Essa opção atende a sistemas maiores com muitas sessões.
+
+Atribua a cada sessão seu próprio `sessionId`, arquivo de sessão, chave de API e porta ou rota.
+
+## Amplie a capacidade ao redor da sessão [#scale-around-the-session]
+
+Adicione CPU e memória se uma sessão movimentada estiver com dificuldades. Adicione sessões ou workers quando houver mais contas ou mais tarefas para os serviços que processam as mensagens. Nunca execute a mesma sessão com dois processos usando o mesmo perfil. Mantenha um processo por sessão e amplie a capacidade dos consumidores, das filas e dos workers que atendem à sessão. Consulte [Múltiplas sessões](/docs/sessions/multiple-sessions) para ver como.
+
+## Agentes de IA [#ai-agents]
+
+Agentes produzem respostas variáveis e podem chamar ferramentas repetidamente, por isso precisam de limites mais rigorosos que bots comuns. Responda apenas às mensagens destinadas a acionar o agente. Ignore suas próprias mensagens, atualizações de Status e mídias incompatíveis. Limite a frequência das respostas e o tamanho do contexto da conversa. Registre as chamadas de ferramentas sem armazenar conteúdo das mensagens que você não precisa guardar. Consulte [Padrões para agentes de IA](/docs/guides/ai-agent-patterns) para mais detalhes.

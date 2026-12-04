@@ -1,0 +1,133 @@
+---
+title: "Docker"
+description: "Execute a Easy API em um contêiner com Chrome, uma porta privada e um login salvo que persiste após reinicializações."
+sourceHash: 3db14cb32953b850b0bbe99e1679e4f196089002
+---
+
+# Docker
+
+A imagem `openwa/wa-automate` executa a [Easy API](/docs/getting-started/easy-api) com o Chrome e suas bibliotecas de sistema já instalados. Use variáveis de ambiente `WA_*` para configurar o contêiner e monte uma pasta para guardar o login.
+
+## Execute o contêiner [#run-the-container]
+
+```bash
+mkdir -p sessions
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  -e WA_SESSION_ID=sales \
+  -e WA_SESSION_DATA_PATH=/sessions \
+  -e WA_API_KEY="replace-with-a-long-random-key" \
+  openwa/wa-automate:latest
+```
+
+Veja o que cada opção faz.
+
+- `-p 127.0.0.1:8080:8080` disponibiliza a API apenas na sua máquina. A imagem já define `WA_HOST=0.0.0.0` para o servidor aceitar conexões de fora do contêiner.
+- `WA_SESSION_DATA_PATH=/sessions` salva o arquivo de login, `sales.data.json`, na pasta montada. Assim, o arquivo persiste quando você substitui o contêiner. A [verificação após a reinicialização](#restart-and-confirm-the-login-survived) confirma isso.
+- `WA_API_KEY` protege todas as rotas de métodos. Use pelo menos oito caracteres.
+- `--init` recolhe os processos filhos do navegador quando eles terminam.
+
+Escaneie o QR code exibido no log do contêiner (`docker logs -f openwa-sales`) e confira no host se a sessão está pronta.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Aguarde `connected: true` e `session.ready: true` antes de enviar mensagens. Como `/health` pode retornar o QR code de vinculação, a porta fica restrita à interface de loopback.
+
+A tag `latest` muda a cada versão. Em produção, fixe a imagem pelo digest (`openwa/wa-automate@sha256:…`) para que uma reinicialização não mude a versão em uso.
+
+## Guarde os segredos em um arquivo de ambiente [#keep-secrets-in-an-env-file]
+
+```dotenv title=".env"
+WA_SESSION_ID=sales
+WA_SESSION_DATA_PATH=/sessions
+WA_API_KEY=replace-with-a-long-random-key
+```
+
+```bash
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  --env-file .env \
+  openwa/wa-automate:latest
+```
+
+Mantenha `.env` fora do controle de versão. Em produção, use o armazenamento de segredos da plataforma. Você pode definir qualquer [opção de configuração](/docs/guides/configuration-and-cli) da mesma forma. Escreva `WA_` seguido do nome da opção em maiúsculas, com sublinhados entre as palavras, como `WA_LICENSE_KEY` para `licenseKey`.
+
+## Docker Compose [#docker-compose]
+
+```yaml title="compose.yaml"
+services:
+  openwa:
+    image: openwa/wa-automate:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./sessions:/sessions
+    environment:
+      WA_SESSION_ID: sales
+      WA_SESSION_DATA_PATH: /sessions
+      WA_API_KEY: ${WA_API_KEY:?Set WA_API_KEY in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
+
+```bash
+docker compose up
+```
+
+A verificação de integridade confirma apenas que o servidor HTTP responde. Para saber se o WhatsApp está vinculado, confira o estado da sessão.
+
+## Memória e opções do navegador [#memory-and-browser-flags]
+
+Reserve cerca de 700 MB a 1 GB de RAM por sessão. Em hosts pequenos, adicione `--shm-size=1gb` para aumentar a memória compartilhada disponível para o Chrome.
+
+<Callout type="warning" title="Evite usar --single-process ou --no-zygote">
+Essas opções antigas de economia de memória do Chromium fazem o navegador falhar com erros `Navigating frame was detached`. O open-wa as remove de `chromiumArgs`, a menos que você defina `allowDangerousBrowserArgs: true`, uma configuração sem suporte.
+</Callout>
+
+Se o Chrome não iniciar ou fechar, veja [Tratamento de erros](/docs/operations/error-handling).
+
+## Reinicie e confirme que o login foi preservado [#restart-and-confirm-the-login-survived]
+
+O login fica no arquivo `<sessionId>.data.json` em `WA_SESSION_DATA_PATH`. Neste exemplo, o caminho é `/sessions/sales.data.json` dentro do contêiner e `./sessions/sales.data.json` no host. Faça esta verificação uma vez após escanear o QR code, antes de depender do contêiner.
+
+1. **Confira se o arquivo existe no host.**
+
+   ```bash
+   ls sessions/
+   ```
+
+   A listagem inclui `sales.data.json`. Se ele estiver ausente, o volume ou `WA_SESSION_DATA_PATH` está incorreto e a reinicialização vai pedir um novo QR code.
+
+2. **Substitua o contêiner.** Removê-lo é uma verificação mais rigorosa do que usar `docker restart`, pois nada dentro do contêiner antigo é preservado.
+
+   ```bash
+   docker rm -f openwa-sales
+   ```
+
+   Execute de novo o mesmo comando `docker run`, com os mesmos valores de `WA_SESSION_ID` e `WA_SESSION_DATA_PATH` e o mesmo volume.
+
+3. **Confira se a sessão fica pronta sem escanear o QR code.**
+
+   ```bash
+   curl -s http://127.0.0.1:8080/health
+   ```
+
+   Repita a consulta até a resposta conter `"connected": true` e `"session": { "ready": true, ... }`. Desta vez, `docker logs openwa-sales` não mostra um QR code.
+
+Se aparecer um QR code, confirme que `sales.data.json` está em `./sessions` e que `WA_SESSION_ID` e `WA_SESSION_DATA_PATH` têm os mesmos valores da primeira execução. Proteja o backup do arquivo como uma senha, pois quem conseguir copiá-lo pode usar a conta.
+
+## Próximos passos [#next-steps]
+
+- [Passe para produção](/docs/operations/go-to-production) mostra as verificações restantes antes que os clientes passem a depender do serviço.
+- [Várias sessões](/docs/sessions/multiple-sessions) explica como executar um contêiner por conta do WhatsApp.
+- Se você usa a v4, veja [Como migrar para a v5](/docs/upgrading/migrating-to-v5).
+

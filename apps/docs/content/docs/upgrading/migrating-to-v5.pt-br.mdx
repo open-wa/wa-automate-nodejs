@@ -1,0 +1,442 @@
+---
+title: "Migre da v4 para a v5"
+description: "Atualize um aplicativo open-wa existente com exemplos de antes e depois para inicialização, configuração, listeners, mensagens, grupos e Easy API."
+sourceHash: 16b5634f220045ce3e8bbfb558ce7b1e19df7c3f
+---
+# Migre da v4 para a v5
+
+Este guia usa Bun e TypeScript para migrar um aplicativo existente da v4 para a v5. Se você estiver criando um aplicativo, use o [inicializador de projetos](/docs/getting-started/quickstart/generator-options).
+
+**O QR code continua sendo a forma padrão de vincular sua conta do WhatsApp.** No celular, abra **Aparelhos conectados** e escaneie o QR code do terminal. Você também pode usar um código de vinculação.
+
+O formato do login salvo mudou. A v5 atual salva um arquivo de sessão criptografado em vez de manter o perfil completo do navegador. Guarde esse arquivo para reutilizar o login nas próximas execuções. Ao migrar da v4, use uma pasta separada e escaneie o QR code uma vez para criar o arquivo de sessão da v5.
+
+A v4 e as versões anteriores são legadas. O open-wa depende do WhatsApp Web, que muda independentemente do pacote que você instalou. Uma versão antiga pode parar de autenticar, enviar mensagens ou receber eventos mesmo que você não tenha mudado nada no aplicativo. Fixar a versão do pacote mantém o aplicativo no código daquela versão, mas o WhatsApp Web pode mudar e a integração pode parar de funcionar. Isso vale também para versões mais antigas da v5, então planeje manter o open-wa atualizado.
+
+A migração vai além de trocar o número da versão. Alguns métodos continuam disponíveis, outros mudaram os parâmetros ou os resultados e alguns recursos da v4 ainda não têm substituto com suporte. Comece pelas mudanças abaixo e consulte as [limitações conhecidas](#known-gaps) antes de migrar um fluxo que dependa desses recursos.
+
+## O que precisa mudar? [#what-needs-to-change]
+
+Esta tabela descreve um aplicativo que importa `@open-wa/wa-automate` e controla sua própria sessão do navegador com o WhatsApp. Consumidores remotos também precisam aplicar as [mudanças na Easy API e no SocketClient](#migrate-easy-api-and-socketclient).
+
+| Seu código na v4 | O que fazer na v5 |
+| --- | --- |
+| `import { create } from '@open-wa/wa-automate'` | Mantenha a importação. `create()` retorna um cliente de mensagens pronto para uso, sem precisar trocar para `createClient()`. |
+| `client.onMessage(callback)` e `client.onAnyMessage(callback)` | Mantenha o padrão de callbacks. Atualize o código que usa o resultado do registro ou remove listeners. |
+| `client.sendText(to, text)` | Mantenha os argumentos. Trate a exceção no lugar da verificação do retorno `false`. |
+| `client.kill()` | Troque por `client.stop()` para fechar o navegador. |
+| `ConfigObject` ou `AdvancedConfig` | Use `CreateOptions` para as opções passadas a `create()`. Consulte a tabela de configuração abaixo. |
+| `ev.on(...)` com uma importação do pacote | Mantenha a chamada. Importe o mesmo utilitário compartilhado em cada arquivo. |
+| `onAck((message) => ...)` | Mantenha o callback de mensagem, incluindo `message.id`, `message.ack` e os detalhes da mensagem. |
+| `onStateChanged` verifica `CONNECTED` | Consulte o ciclo de vida do runtime com `client.getState()` e verifique se o estado é `READY`. |
+| `getGroupMembers()` e `getGroupMembersId()` | Mantenha os dois. O primeiro retorna contatos, e o segundo retorna IDs. |
+| Vinculação por QR code | Continue usando o QR code. No celular, abra **Aparelhos conectados** e escaneie o código do terminal. |
+| Um arquivo `.data.json` da v4 ou uma string de sessão em base64 | Guarde uma cópia de segurança. Use uma pasta de sessão separada para a v5 e escaneie o QR code para salvar o novo arquivo de login. |
+
+## 1. Atualize a dependência [#1-update-the-dependency]
+
+Pare o bot antigo e faça backup da configuração e dos dados de sessão. Use um diretório de dados de sessão separado para a v5 e escaneie um QR code para vincular a conta de novo. Se os dois bots tratarem as mesmas conversas com os manipuladores de resposta ativos, eles podem responder em duplicidade.
+
+Com o [Bun instalado](https://bun.sh/docs/installation), execute este comando no diretório do aplicativo existente.
+
+```bash
+bun add @open-wa/wa-automate@latest
+```
+
+Você pode atualizar um aplicativo existente sem rodar o inicializador. Se ele já depender diretamente de outros pacotes `@open-wa`, atualize essas dependências para versões compatíveis da v5. Use um cliente remoto da mesma versão principal do servidor. Veja o que cada pacote oferece no [guia de pacotes](/docs/concepts/packages).
+
+Importe apenas os itens públicos exportados pelo pacote. Substitua qualquer importação privada, como `@open-wa/wa-automate/dist/...`, pelo equivalente público. A [referência do cliente](/docs/reference/client) lista os tipos e métodos públicos.
+
+## 2. Mantenha create e atualize o encerramento [#2-keep-create-and-update-shutdown]
+
+Um bot típico da v4 tem esta estrutura.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', multiDevice: true });
+
+await client.onMessage(async (message) => {
+  if (message.body === '!ping') {
+    await client.sendText(message.from, 'Pong!');
+  }
+});
+
+process.once('SIGINT', () => void client.kill());
+```
+
+Na v5, o mesmo bot pode usar este arquivo `index.ts` completo.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+});
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.body !== '!ping') return;
+
+  try {
+    await client.sendText(message.from, 'Pong!');
+  } catch (error) {
+    console.error('Reply failed. Check the chat before retrying:', error);
+  }
+});
+
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+
+console.log('Ready. Send !ping to this account from another chat.');
+```
+
+Execute com o comando abaixo.
+
+```bash
+bun run index.ts
+```
+
+`./v5-sessions` guarda o novo arquivo de sessão. O caminho é relativo ao diretório em que você executa o aplicativo. Na primeira execução, o terminal exibe um QR code. No iPhone, abra **Configurações → Aparelhos conectados** no WhatsApp. No Android, abra o menu do WhatsApp e selecione **Aparelhos conectados**. Toque em **Conectar um aparelho** e escaneie o QR code do terminal. Depois da mensagem `Ready`, envie `!ping` de outro chat e confira se a resposta é `Pong!`.
+
+Mantenha `./v5-sessions/support.data.json` depois da vinculação. Reinicie o aplicativo com o mesmo ID de sessão e a mesma pasta para restaurar o login salvo sem precisar escanear um novo QR code.
+
+[`create()`](/docs/reference/create) escolhe o Puppeteer, prepara o navegador correspondente se necessário, cuida da vinculação pelo terminal e resolve a promessa quando a sessão fica pronta. Isso dispensa uma chamada adicional a `client.start()`. Instale à parte quaisquer bibliotecas do sistema operacional que o navegador exigir. [`stop()`](/docs/reference/create#stop) fecha o navegador e mantém o login salvo para a próxima execução. A conta continua vinculada no WhatsApp.
+
+Continue usando `create()` para o bot. Se precisar passar seu próprio driver de navegador ou controlar cada etapa da inicialização, veja [createClient e drivers](/docs/concepts/create-client-and-drivers). Para acompanhar a inicialização, você pode assinar o `ev` compartilhado antes de chamar `create()`. Veja [Eventos globais](#keep-the-global-ev-import) abaixo.
+
+## 3. Revise a configuração e as sessões salvas [#3-review-configuration-and-saved-sessions]
+
+Use [`CreateOptions`](/docs/reference/create) com `create()`. A maioria dos nomes de opções da v4 continua válida. Confira os itens abaixo.
+
+| Configuração | O que fazer na v5 |
+| --- | --- |
+| `sessionId`, `headless`, `executablePath`, `chromiumArgs` | Mantenha os nomes. |
+| `qrTimeout`, `authTimeout`, `oorTimeout` | Mantenha as opções em segundos. Em `create()`, o padrão de `qrTimeout` é `0`, sem prazo para escanear o QR code. |
+| `linkCode`, `qrMax`, `licenseKey` | Mantenha os nomes. |
+| `eventMode` | O padrão é `true`, que encaminha para `ev` os eventos dos listeners com suporte. |
+| `multiDevice` | Remova a opção. Ela deixou de selecionar o modo de autenticação. |
+| `sessionDataPath` | Uma pasta ou o caminho de um arquivo `.data.json` para o login salvo. |
+| `sessionData` | Uma sessão criptografada exportada pela v5, em objeto, JSON ou JSON codificado em base64. |
+| `userDataDir`, `ephemeral` | A persistência do login independe dessas opções. O perfil do navegador é recriado a cada inicialização. |
+| `skipSessionSave` | Desativa o arquivo de sessão local e exige armazenamento remoto durável. |
+| `sessionDataEncryptionKey`, `sessionDataEncryptionKeyFile` | Chave personalizada ou arquivo de chave montado, ambos opcionais. Use apenas um. |
+| `onError`, `pQueueDefault` | Trate os erros explicitamente e passe as opções de fila a cada listener. |
+| `messagePreprocessor`, `preprocFilter` | Use `hooks.beforeEvent` para filtrar antes de despachar o evento e `hooks.chatFilter.allow` para limitar os chats que os plugins podem acessar. |
+
+### Preserve o login para as próximas execuções [#keep-the-saved-login-for-later-runs]
+
+Depois da vinculação, a v5 salva o login em `<sessionId>.data.json`, no diretório selecionado por `sessionDataPath`. O exemplo acima salva `support.data.json` em `./v5-sessions`. O arquivo é criptografado.
+
+Reinicie com o mesmo ID de sessão, o mesmo caminho de armazenamento e a mesma chave de criptografia personalizada, se você tiver informado uma. A v5 usa o login salvo para se reconectar sem pedir outro QR code. Se você não definir uma chave personalizada, o runtime usa a configuração padrão de criptografia.
+
+A v5 inicia um perfil de navegador novo e restaura o login salvo do arquivo. Basta guardar o arquivo da sessão em armazenamento privado e persistente, pois ele contém credenciais de login. Você pode dispensar o diretório de perfil do navegador. [`stop()`](/docs/reference/create#stop) fecha o navegador e preserva a vinculação e o login salvo.
+
+Um perfil ou arquivo de token da v4 é incompatível com o login da v5. Guarde o armazenamento antigo como backup e vincule a conta uma vez no diretório separado da v5. Se o novo arquivo estiver ausente ou inutilizável, ou se você desconectar a conta, será preciso vinculá-la de novo.
+
+### Se o QR code não aparecer [#if-no-qr-code-appears]
+
+Se a v5 restaurar um login salvo, você pode continuar sem escanear o QR code. Se a inicialização informar `Bootstrap failed`, o aplicativo falhou antes de concluir a vinculação. A vinculação por QR code continua disponível.
+
+Um arquivo de sessão inutilizável pode causar `PORTABLE_SESSION_PROVISION_FAILED` antes de aparecer o QR code. Use a pasta separada para a v5, como no exemplo acima, para manter os arquivos antigos fora do novo caminho de login.
+
+### Passe a configuração ao aplicativo que incorpora o SDK [#pass-configuration-to-an-embedded-application]
+
+A CLI lê `wa.config.ts` e as variáveis de ambiente `WA_*`. Quando você chama `create()` diretamente no aplicativo, passe os valores de configuração geral de que ele precisa, pois a função não os carrega dessas fontes. As chaves de criptografia de sessão têm um mecanismo próprio para carregar segredos. Elas também podem vir de `OPENWA_SESSION_DATA_ENCRYPTION_KEY`, `WA_SESSION_DATA_ENCRYPTION_KEY` ou das variantes com `_FILE`.
+
+```ts
+import { create, type CreateOptions } from '@open-wa/wa-automate';
+
+const options = {
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+  licenseKey: process.env.WA_LICENSE_KEY,
+} satisfies CreateOptions;
+
+const client = await create(options);
+```
+
+Consulte as [opções de sessão e login](/docs/reference/create#session-and-login-options) e o [guia de configuração](/docs/guides/configuration-and-cli) para configurar o deploy. Mantenha os valores dos segredos fora dos exemplos que você copiar.
+
+## 4. Atualize os listeners e os manipuladores de eventos [#4-update-listeners-and-event-handlers]
+
+[`onMessage` e `onAnyMessage`](/docs/guides/messages#receive-messages) continuam passando uma mensagem ao callback. Mantenha uma verificação de `fromMe` nos manipuladores de resposta para que eles não respondam às próprias mensagens.
+
+O registro passa a retornar uma referência ao listener imediatamente. Use `handle.off()` para remover aquela assinatura. Substitua os trechos que dependiam do resultado antigo `Promise<Listener | boolean>` ou de `removeListener(SimpleListener.Message)`.
+
+```ts
+const subscription = client.onMessage((message) => {
+  console.log('Received message:', message.id);
+});
+
+// When this part of your application no longer needs the subscription:
+subscription.off();
+```
+
+Você pode registrar o listener sem `await`. Passe as [opções de fila](/docs/operations/best-practices#queue-your-work) a cada listener. A opção `pQueueDefault` da v4 deixou de configurá-lo.
+
+### Continue recebendo a mensagem completa nas confirmações [#keep-the-full-acknowledgement-message]
+
+Seu manipulador de confirmações da v4 pode continuar lendo a mensagem.
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack, message.body);
+  if (message.sender) console.log('Sender:', message.sender.id);
+});
+```
+
+O callback recebe os dados disponíveis da mensagem no momento em que a confirmação muda. O open-wa preserva o corpo, o remetente, o chat e os campos extras que o WhatsApp forneceu. Ele dispensa uma consulta posterior e entrega os campos disponíveis além do ID e do status. Alguns detalhes podem estar ausentes enquanto o WhatsApp carrega a mensagem. Use `subscription.off()` quando não precisar mais do manipulador.
+
+Se você já tiver adaptado o código ao callback `{ messageId, ack }` das primeiras versões da v5, troque `messageId` por `message.id`. Veja os estados de entrega em [Confirmações](/docs/guides/messages#acknowledgements).
+
+### Os estados de conexão descrevem o ciclo de vida do runtime [#connection-states-describe-the-core-lifecycle]
+
+O ciclo de vida do runtime da v5 usa `STARTING`, `AUTHENTICATING`, `READY`, `DISCONNECTED` e `STOPPED`. Use `client.getState()` para consultar esse ciclo. A notificação bruta `CONNECTED` do WhatsApp Web não confirma que a sessão está pronta. Remova as chamadas a `forceRefocus()` se você não tiver um método equivalente com suporte.
+
+```ts
+client.onStateChanged(() => {
+  const state = client.getState();
+  if (state === 'READY') console.log('WhatsApp is ready');
+  if (state === 'DISCONNECTED') console.warn('WhatsApp disconnected');
+});
+```
+
+Como a promessa de `create()` é resolvida após a inicialização, um listener adicionado depois só observa mudanças futuras de estado. Quando precisar da transição inicial, assine o `ev` compartilhado antes de chamar `create()`. [`onLogout`](/docs/sessions/session-events) também mudou. O callback recebe `{ reason?, timestamp }` em vez do booleano opcional da v4.
+
+### Mantenha a importação global de ev [#keep-the-global-ev-import]
+
+`ev` é compartilhado entre as importações no mesmo processo. Registre listeners antes de `create()` quando precisar dos eventos de inicialização. Você também pode usá-lo para compartilhar os eventos do seu aplicativo entre arquivos.
+
+Adicione o listener em `events.ts`.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+ev.on('onAck.**', ({ data: message, sessionId }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+Em `index.ts`, importe o módulo antes da inicialização.
+
+```ts
+import './events';
+import { create, ev } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', sessionDataPath: './v5-sessions' });
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+`onAck.**` corresponde a `onAck.<sessionId>.<instanceId>`. Os aliases dos listeners com suporte usam o envelope da v4, `{ ts, sessionId, id, event, data }`. Os aliases do ciclo de vida, como `qr.**`, `linkCode.**` e `sessionData.**`, chamam o listener com `(data, sessionId, namespace)`. `*` corresponde a um segmento do nome e `**` corresponde a zero ou mais, inclusive em padrões como `**.support`.
+
+`sessionData` agora contém o objeto criptografado da sessão. Os campos de token da v4 ficaram obsoletos. Os valores de QR code são strings de vinculação para sua interface privada. Mantenha os valores de QR code, os dados da sessão e os códigos de vinculação fora dos logs compartilhados.
+
+`eventMode: false` desativa os aliases automáticos do SimpleListener. Os eventos do ciclo de vida e os eventos personalizados continuam disponíveis. Use `client.events` quando precisar do fluxo de eventos nativos de um único cliente. Use `ev.off(name, callback)` para remover uma assinatura global. Quando você para uma sessão, ela deixa de encaminhar seus eventos, e os listeners globais de outros módulos continuam ativos. Consulte [Eventos da sessão](/docs/sessions/session-events) para ver os nomes de eventos nativos e as assinaturas opcionais com escopo do Effect.
+
+## 5. Revise os dados de mensagens e grupos que seu código lê [#5-review-the-message-and-group-data-you-read]
+
+O contrato de mensagens da v5 mantém os nomes `id`, `body`, `type`, `from`, `to`, `chatId`, `fromMe`, `isGroupMsg`, `sender`, `chat`, `timestamp` e `t`. Revise principalmente quais campos podem estar ausentes e qual objeto cada tipo de listener recebe.
+
+| O que o manipulador precisa | O que usar na v5 |
+| --- | --- |
+| Texto de uma mensagem de texto | `message.body` quando `message.type === 'chat'`. O campo auxiliar antigo `text` pode estar ausente no esquema da v5. |
+| Legenda da mídia | `message.caption ?? ''`, pois a legenda é opcional. |
+| Conversa a que você vai responder | Reutilize `message.chatId` ou o `message.from` recebido, sem alterações. Evite reconstruir o ID a partir de um número de telefone. |
+| Pessoa que fala em um grupo | Consulte `message.author`, `message.senderId` ou `message.sender.id`. Esses campos identificam a pessoa, enquanto o ID do chat identifica o grupo. |
+| Etiquetas ou nomes de exibição de contatos | Trate `sender.name`, `sender.pushname` e as listas de etiquetas como opcionais. |
+| Metadados de grupo | `message.chat.groupMetadata` pode estar ausente ou ser `null`. Verifique antes de ler `subject` ou `participants`. |
+| Dados de contato em um chat | `chat.contact` pode ser `null`. |
+
+O [guia de mensagens](/docs/guides/messages#message-object) e o [guia de IDs de chat](/docs/guides/chatid-primer) explicam esses campos. Preserve IDs com o sufixo `@lid` quando o WhatsApp fornecê-los. IDs de mensagens, contatos, chats e grupos têm tipos distintos em TypeScript. Use os valores retornados pela API correspondente. Valide os valores de origem externa de acordo com o [contrato de identificadores](/docs/guides/chatid-primer) pertinente em vez de converter toda string para `any`.
+
+### Mantenha os dois métodos de consulta de membros de grupo [#keep-the-two-group-member-methods]
+
+Os dois métodos mantêm o comportamento da v4.
+
+```ts
+const contacts = await client.getGroupMembers(groupId);
+for (const contact of contacts) {
+  console.log(contact.id, contact.name ?? contact.pushname ?? 'Unnamed contact');
+}
+
+const ids = await client.getGroupMembersId(groupId);
+```
+
+Aqui, `groupId` é um ID retornado ao consultar, criar ou entrar em um grupo. `getGroupMembers()` retorna `Contact[]`, e `getGroupMembersId()` retorna `ContactId[]`. Você pode obter os contatos diretamente, sem converter cada ID com `getContact()`. Use o método que retorna só os IDs para verificar a participação sem precisar dos dados dos contatos. Se o WhatsApp não conseguir resolver o contato de um membro, a promessa da consulta é rejeitada em vez de omitir o membro silenciosamente. Veja a [referência de grupos](/docs/reference/client/groups).
+
+Se você adaptou o código ao `getGroupMembers()` das primeiras versões da v5, que retornava IDs, troque a chamada por `getGroupMembersId()` para continuar recebendo IDs.
+
+Na v5, os métodos `addParticipant`, `promoteParticipant` e `demoteParticipant` do cliente incorporado aceitam um único ID de contato por chamada. Substitua o argumento em lista da v4 por um laço explícito e trate cada resultado. `removeParticipant` também aceita um ID por chamada. A conta conectada ainda precisa das permissões correspondentes no grupo.
+
+## 6. Substitua métodos renomeados e trate as mudanças nos retornos [#6-replace-renamed-methods-and-handle-changed-results]
+
+Estas mudanças se aplicam ao cliente incorporado. A [referência de métodos](/docs/reference/client/client) apresenta exemplos distintos para o cliente incorporado, o SocketClient e a Easy API, pois seus contratos podem diferir.
+
+| Uso na v4 | Equivalente no cliente incorporado da v5 ou ação a tomar |
+| --- | --- |
+| `getSessionId()` | Leia `client.sessionId`. |
+| `kill(reason)` | Chame [`stop(reason)`](/docs/reference/create#stop). A promessa é resolvida sem o valor booleano antigo. |
+| `logout(preserveSessionData)` | O cliente incorporado não expõe um método equivalente para encerrar o login. `stop()` fecha o navegador e preserva o login. Para desvincular a sessão, use a tela Aparelhos conectados do WhatsApp. |
+| `getConnectionState()` | Para consultar o estado do ciclo de vida da v5, use `getState()`, que é síncrono. O método com o nome antigo não tem suporte. |
+| `getAllMessagesInChat(chatId, includeMe, includeNotifications)` | Use [`getAllMessages(chatId, includeMe, includeNotifications)`](/docs/reference/client/messages#getallmessages). |
+| `getAllChats(true)` | Chame `getAllChats()` e filtre o resultado. Por exemplo, use `(chat.unreadCount ?? 0) > 0` para listar chats com mensagens não lidas. O argumento booleano antigo deixou de ser aceito. |
+| `archiveChat(chatId, true)` / `archiveChat(chatId, false)` | Chame [`archiveChat(chatId)` / `unarchiveChat(chatId)`](/docs/reference/client/chats#archivechat). |
+| `getProfilePicFromServer(contactId)` | Use [`getProfilePic(contactId)`](/docs/reference/client/contacts#getprofilepicture) no cliente incorporado. |
+| `sendLocation(to, '51.5', '-0.1', label)` | Passe coordenadas numéricas em [`sendLocation(to, 51.5, -0.1, label)`](/docs/reference/client/messages#sendlocation). |
+| `sendImage(to, localPathOrUrl, filename, caption)` | Chame `sendImage(to, file, filename, { caption })`. O arquivo pode ser um caminho local, uma URL, uma URL de dados, uma string em base64 ou um `Buffer`. Veja [Mídia](/docs/guides/media). |
+| `sendImageAsSticker(...)` | Consulte [`sendSticker(...)`](/docs/reference/client/messages#sendsticker), que recebe dados de uma figurinha já preparada. A conversão genérica de imagens do utilitário antigo fica a cargo do chamador. |
+| `decryptMedia(message)` importado do pacote | Use [`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) para obter uma URL de dados ou `client.downloadMedia(message, path)` para salvar os bytes. O retorno deixou de ser um `Buffer`. |
+| `sendText(...)` retorna `false` em caso de falha | Capture [`SendTextError`](/docs/guides/messages#send-text-and-replies). Quando a chamada tem sucesso, ela retorna um ID de mensagem validado. |
+
+### Uma falha de envio pode ter resultado indefinido [#a-send-failure-may-have-an-uncertain-outcome]
+
+Substitua trechos como `if (!await client.sendText(...)) retry()` por tratamento explícito de erros. A conexão com o navegador pode falhar depois do envio da mensagem. Repetir a chamada sem conferir pode enviar a mensagem duas vezes.
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+// Inside your existing message handler:
+try {
+  const messageId = await client.sendText(message.from, 'Request received!');
+  console.log('Submitted:', messageId);
+} catch (error) {
+  if (error instanceof SendTextError && error.outcome === 'unknown') {
+    console.error('The send could not be confirmed. Check the chat before retrying.');
+  } else {
+    console.error('Send failed:', error);
+  }
+}
+```
+
+O ID da mensagem confirma que ela foi enviada para processamento. Se o fluxo precisar confirmar a entrega ou a leitura, use as confirmações correspondentes. A mudança no tratamento de erros acima vale para `sendText`. Consulte o contrato de retorno dos outros métodos de envio antes de aplicar a mesma lógica.
+
+## Migre a Easy API e o SocketClient [#migrate-easy-api-and-socketclient]
+
+Se o bot incorpora o SDK, você pode migrá-lo mantendo a mesma arquitetura. Esta seção é para aplicativos que já se comunicam com um processo separado do open-wa.
+
+### Inicie o servidor da v5 [#start-the-v5-server]
+
+Comece em uma pasta nova para que a v5 não leia um arquivo de sessão antigo. Informe um nome de sessão explícito e um endereço de escuta privado.
+
+```bash
+mkdir open-wa-v5
+cd open-wa-v5
+bunx --bun @open-wa/wa-automate@latest --session-id migration --host 127.0.0.1 --port 8080
+```
+
+No celular, abra **Aparelhos conectados** e escaneie o QR code do terminal. Guarde o novo arquivo de sessão e use a mesma pasta nas próximas inicializações. A vinculação por código é opcional.
+
+Se você já tem um deploy, revise `wa.config.ts`, o caminho dos dados da sessão, a chave da API e as [opções da CLI](/docs/guides/configuration-and-cli#command-line-flags) antes de redirecionar o tráfego. Conclua primeiro as [etapas de vinculação e verificação da sessão](/docs/getting-started/quickstart). Antes de trocar mensagens, confirme que `/health` informa `connected: true` e `session.ready: true`. O servidor HTTP pode aceitar conexões antes que o WhatsApp esteja pronto.
+
+### Atualize as requisições HTTP e o tratamento das respostas [#update-http-requests-and-response-handling]
+
+Use o verbo HTTP e a rota indicados no [explorador da API](http://localhost:8080/api-docs/) do servidor em execução. Confira a rota de cada operação, pois elas podem usar métodos e caminhos diferentes de um `POST` para `/<method>`. Por exemplo, para enviar texto, use `POST /api/messages/sendText` com campos nomeados. O resultado vem dentro de um envelope.
+
+```ts
+// send.ts: run with bun run send.ts after replacing the recipient.
+const recipient = 'REPLACE_WITH_AN_EXISTING_CHAT_ID';
+if (recipient.startsWith('REPLACE_')) throw new Error('Set recipient first');
+
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ to: recipient, content: 'Hello from v5!' }),
+});
+const result = await response.json();
+if (!response.ok || !result.success) {
+  throw new Error(`Send failed: ${JSON.stringify(result)}`);
+}
+console.log('Submitted:', result.data);
+```
+
+Use um chat cujo destinatário esteja esperando a mensagem. Se o servidor tiver uma chave da API, inclua-a no cabeçalho `X-API-Key` da requisição. A [referência de sendText](/docs/reference/client/messages#sendtext) inclui o contrato de requisição remota. O namespace se aplica às rotas HTTP. No cliente incorporado, mantenha `client.sendText(...)`, sem trocar a chamada para `client.messages.sendText(...)`.
+
+### Substitua o transporte remoto antigo [#replace-the-old-remote-transport]
+
+Na v5, o [`SocketClient`](/docs/guides/socket-client) usa HTTP para comandos e Server-Sent Events para eventos. Atualize as regras do proxy reverso ou o código personalizado que dependia da conexão Socket.IO.
+
+```bash
+bun add @open-wa/socket-client@latest
+```
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  'http://127.0.0.1:8080',
+  process.env.WA_API_KEY,
+);
+
+client.socket.on('message.received', ({ message }) => {
+  console.log('Received message:', message.id);
+});
+
+process.once('SIGINT', () => client.close());
+process.once('SIGTERM', () => client.close());
+```
+
+No payload do evento remoto, a mensagem fica em `message`. No cliente incorporado, o callback de `client.onMessage()` recebe a mensagem diretamente.
+
+Mantenha as versões do servidor e do cliente alinhadas. Fechar um consumidor remoto encerra a conexão dele. O navegador do WhatsApp continua rodando no servidor. Nas integrações de webhook, confira o [envelope](/docs/guides/receive-webhooks#the-envelope) da v5. O valor específico do evento fica em `payload`, e as mensagens recebidas ficam em `payload.message`. Na v4, esses dados ficavam em `data`. Para configurar a entrega, substitua a opção `--webhook` pelo plugin `@open-wa/integration-webhook`. Carregue-o em `plugins` e `pluginConfig` no arquivo de configuração, como mostra [Receba webhooks](/docs/guides/receive-webhooks).
+
+## Mantenha os métodos de arquivos, mensagens e grupos [#keep-the-file-message-and-group-methods]
+
+Estes métodos do cliente mantêm os nomes da v4.
+
+| Método | Comportamento no cliente da v5 |
+| --- | --- |
+| `sendFile(to, file, filename, options)` | Aceita um caminho de arquivo, uma URL, uma URL de dados, uma string em base64 ou um `Buffer`. Informe a legenda em `options.caption`. |
+| `sendFileFromUrl(to, url, filename, caption, headers)` | Baixa o arquivo no host e o envia da mesma maneira que `sendFile`. |
+| `editMessage(messageId, newContent)` | Edita uma mensagem enviada por esta conta. |
+| `react(messageId, emoji)` | Adiciona uma reação a uma mensagem. |
+| `getGroupInfo(groupId)` | Retorna o nome e a descrição do grupo. Antes de ler o resultado, confira se o retorno é uma string de erro. |
+| `setGroupTitle(groupId, title)` | Altera o nome do grupo. |
+| `setGroupDescription(groupId, description)` | Altera a descrição do grupo. |
+| `onParticipantsChanged(groupId, callback)` | Assina mudanças de participantes de um grupo. Use `handle.off()` para remover a assinatura. |
+| `onGlobalParticipantsChanged(callback)` | Assina mudanças de participantes em todos os grupos da sessão. |
+
+Os callbacks de participantes mantêm os campos `who`, `chat`, `action` e `by` da v4 e também incluem `groupId` e `participantIds`. A mesma mudança está disponível como `group.participants.changed.global` em `client.events` e nos aliases de listeners do `ev` compartilhado.
+
+## Limitações conhecidas [#known-gaps]
+
+Alguns recursos da v4 ainda não têm substituto na v5. As limitações abaixo valem para o cliente da v5. Um nome de método ou evento pode aparecer no esquema mesmo que o cliente não ofereça suporte a ele.
+
+| Recurso que seu aplicativo pode usar | Limitação na v5 |
+| --- | --- |
+| Outros métodos de grupo | O `Client` incorporado não oferece `getGroupAdmins`. |
+| Notificações de inclusão em grupos | O cliente incorporado não oferece o método auxiliar `onAddedToGroup`. O evento opcional `group.addedToGroup` de `client.events` fornece um `groupId`. Na v4, o objeto de chat completo era fornecido. |
+| Notificações de exclusão de mensagens | `onMessageDeleted` lança um erro de listener sem suporte. |
+| Outros listeners da v4 | O cliente não tem métodos de listener para bateria, reações, etiquetas ou comércio. Para enquetes, use `onPollVote`. Para chamadas, use `onIncomingCall` e `onCallState`. |
+| Configurações de chat e diagnósticos da sessão | `pinChat`, `unpinChat`, `muteChat`, `unmuteChat`, `getBlockedContacts`, `getCommonGroups`, `getConnectionState`, `getFeatures` e `getProcessStats` lançam um erro de método sem suporte. |
+| Métodos auxiliares para botões e listas da v4 | O cliente não oferece `sendAdvancedButtons` nem `sendListMessage`. Use [`sendInteractive`](/docs/guides/interactive-messages), que exige licença. |
+| Integrações antigas da CLI | `--webhook`, `--ready-webhook`, `--tunnel` e as opções antigas do Chatwoot, Twilio e BotPress só exibem um aviso. Carregue os plugins de webhook e Chatwoot pelo arquivo de configuração. |
+
+Se um fluxo indispensável esbarrar em uma dessas limitações, identifique a dependência antes de migrá-lo. As mesmas mudanças do WhatsApp Web podem afetar a v4, então voltar para ela não garante compatibilidade. Informe a operação específica que está faltando, a versão instalada e se você usa o cliente incorporado ou a Easy API no [rastreador de issues](https://github.com/open-wa/wa-automate-nodejs/issues). Mantenha arquivos de sessão, QR codes, chaves da API e mensagens privadas fora do relato.
+
+## Antes de migrar o aplicativo em produção [#before-switching-your-application-over]
+
+Use os fluxos reais do seu aplicativo para concluir a migração.
+
+1. **Inicie e reinicie a sessão.** Vincule a conta na v5, pare a sessão e reinicie com o mesmo ID de sessão, o mesmo arquivo de sessão e, se configurada, a mesma chave de criptografia. Confirme que o WhatsApp restaura a sessão.
+2. **Receba uma mensagem e envie uma resposta.** Confirme que a resposta chegou ao chat. Verifique os identificadores e os campos opcionais de que seu manipulador depende.
+3. **Verifique os recursos que você usa.** Inclua operações de grupo, mídia, confirmações, requisições remotas e integrações, quando aplicável. Verifique cada recurso diretamente, pois uma resposta de texto bem-sucedida só confirma o envio de texto.
+4. **Mude o tráfego quando os substitutos funcionarem.** Pare os manipuladores de resposta antigos, mude para o deploy da v5 e guarde a configuração antiga e o backup do perfil para investigação. Mantenha o novo arquivo de sessão separado.
+
+Acompanhe as próximas mudanças nas [notas de versão no GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+

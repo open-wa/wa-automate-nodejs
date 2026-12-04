@@ -1,0 +1,97 @@
+---
+title: create e stop
+description: Inicie um cliente pronto para trocar mensagens, com configuração automática do navegador, login por QR code e sessões privadas.
+sourceHash: 0f2cacc5d341c28e28c6ac087ef08b180a21010c
+---
+
+# create e stop
+
+`create(options?: CreateOptions): Promise<Client>` inicia o WhatsApp. A promessa só é resolvida
+depois que o runtime termina a autenticação e a inicialização e está pronto para trocar mensagens.
+Por padrão, a função seleciona o Puppeteer e encapsula o runtime do núcleo no cliente de mensagens
+`Client`. Se a inicialização falhar, a função fecha o cliente parcialmente iniciado antes de rejeitar a promessa.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const recipient = 'REPLACE_WITH_RECIPIENT_CHAT_ID';
+const client = await create();
+try {
+  const messageId = await client.sendText(recipient, 'Hello from open-wa!');
+  console.log('Submitted:', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+Use um chat existente e substitua `recipient` antes de rodar o exemplo.
+[`sendText`](/docs/guides/messages#send-messages) retorna um ID de mensagem validado
+ou lança `SendTextError`. O ID não confirma a entrega ou a leitura.
+
+## Opções de sessão e login [#session-and-login-options]
+
+| Opção | Valor padrão e comportamento |
+| --- | --- |
+| `sessionId` | `session`. Nomes diferentes usam perfis padrão separados. |
+| `userDataDir` | Perfil privado em `~/.open-wa/sessions`, identificado pelo diretório atual do projeto e pelo nome da sessão. Um caminho explícito tem prioridade. |
+| `sessionDataPath` | Quando você informa um caminho legado, ele é mantido, assim como a forma como o runtime do núcleo deriva o perfil. Prefira `userDataDir` em aplicações novas. |
+| `ephemeral` | `false`. Defina como `true` para descartar o perfil temporário ao encerrar. |
+| `headless` | `true`. O login pelo terminal dispensa uma interface gráfica. |
+| `qrTimeout` | `0`, que aguarda o login por QR code sem prazo para a leitura. Outro número define um tempo limite em segundos. |
+| `qrLogSkip` | `false`. Defina como `true` quando a aplicação usar um destino de saída personalizado para exibir o QR code. |
+| `linkCode` | Número de telefone opcional para autenticação por código de vinculação sem ler um QR code. |
+| `driver` | Driver explícito opcional. Integrações avançadas também podem usar [`createClient`](/docs/reference/core). |
+
+`create()` usa as opções fornecidas e os valores padrão da biblioteca. O carregamento de um
+arquivo de configuração ou das variáveis `WA_*` não é automático. As configurações de ambiente do Puppeteer para o navegador e o cache
+continuam valendo. Se precisar controlar a inicialização, você ainda pode usar `createClient`
+e construir `Client` diretamente.
+
+## Provisionamento do navegador [#browser-provisioning]
+
+Por padrão, a inicialização reutiliza a revisão exata do Chrome correspondente à versão instalada do
+Puppeteer. Se ela estiver ausente, o open-wa baixa o navegador e mostra o progresso. O
+cache pode ser compartilhado entre projetos, e as inicializações simultâneas coordenam a instalação.
+Um download interrompido pode ser retomado com uma nova tentativa na próxima inicialização.
+
+```ts
+const client = await create({
+  browser: {
+    cacheDirectory: '/srv/open-wa/browser-cache',
+    download: 'never',
+  },
+});
+```
+
+O valor padrão de `browser.download` é `auto`. Use `never` em deploys em que o navegador
+não pode ser baixado durante a inicialização. `browser.cacheDirectory` substitui o diretório de cache do
+Puppeteer, e `browser.downloadBaseUrl` seleciona um servidor espelho para o navegador. O open-wa respeita
+o cache configurado no Puppeteer, as opções para pular o download e as variáveis de ambiente de
+proxy.
+
+Use o comando a seguir para provisionar o mesmo navegador antes de iniciar uma sessão.
+
+```ts
+import { ensureBrowser } from '@open-wa/wa-automate';
+
+await ensureBrowser({
+  browser: { cacheDirectory: '/srv/open-wa/browser-cache' },
+});
+```
+
+Um `executablePath` explícito tem prioridade e deve apontar para um executável do
+navegador. Caminhos inválidos geram uma mensagem de erro com instruções para corrigir o problema.
+Se você definir `useChrome` explicitamente, o open-wa continua selecionando o Chrome local.
+O provisionamento mantém o sandbox do navegador ativo e não instala bibliotecas do sistema
+operacional. Se faltarem dependências do sistema, a mensagem de erro de inicialização indica quais são.
+
+## stop [#stop]
+
+`client.stop(reason?: string): Promise<void>` conclui as tarefas pendentes dos
+listeners do cliente, libera os recursos deles, para o runtime e fecha o navegador. Use-o em `finally` em um
+script de execução única. Ao encerrar, o perfil persistente fica disponível para a
+próxima execução, com o login do WhatsApp preservado.
+
+Para um bot que fica conectado, registre handlers de encerramento e chame `stop()`
+quando o processo estiver terminando. O [guia de mensagens](/docs/guides/messages#full-bot-example)
+tem um exemplo completo.

@@ -1,0 +1,87 @@
+---
+title: "Opsi generator"
+description: "Jalankan generator proyek dari skrip dengan flag dan lihat apa yang ditulis setiap opsi ke proyek Anda."
+sourceHash: 54d252f134a5c24c223cd409109eeb9fdc66f5f2
+---
+
+# Opsi generator
+
+`npm init @open-wa@latest` menanyakan jenis proyek, bahasa pemrograman, browser, dan plugin opsional. Pada halaman ini, Anda dapat melihat setiap pilihan dan flag-nya agar bisa menjalankan generator tanpa pertanyaan interaktif di skrip atau CI. [Pembuat proyek](/new/) menyediakan pilihan yang sama di situs ini dan menampilkan pratinjau setiap file yang dihasilkan.
+
+## Jenis proyek [#project-type]
+
+| Pilihan | Hasil |
+| --- | --- |
+| **Easy API** (`--mode easy-api`) | Server HTTP dengan dasbor Neo dan penjelajah API. `npm start` menjalankan `wa-automate`, yang otomatis menemukan `wa.config.js` atau `wa.config.ts` dalam direktori. |
+| **SDK** (`--mode sdk`) | Bot Node.js dalam `index.js` atau `index.ts` yang meneruskan konfigurasi ke `create()`. Bot membalas `pong` saat menerima `!ping`. Proyek ini berjalan tanpa server HTTP atau dasbor. |
+
+Proyek JavaScript memakai file `.js`. Proyek TypeScript (`--language ts`) memakai file `.ts` beserta `tsconfig.json` dan tipe untuk editor. Node.js menjalankannya secara langsung tanpa langkah build.
+
+## Browser [#browser]
+
+| Pilihan | Flag | Hasil |
+| --- | --- | --- |
+| Deteksi saat startup | `auto` | Gunakan Chrome yang terpasang atau browser dari cache. Jika keduanya tidak ada, open-wa menanyakan browser yang perlu diunduh. |
+| Gunakan Chrome yang terpasang | `system-chrome` | Gunakan Chrome yang sudah ada di mesin tanpa mengunduh browser. |
+| Unduh Chrome | `chrome` | Unduh Chrome for Testing saat pertama kali diperlukan, lalu gunakan kembali. Direkomendasikan untuk panggilan dan media. |
+| Unduh Chromium | `chromium` | Unduh Chromium saat pertama kali diperlukan. Beberapa codec audio dan video mungkin tidak tersedia. |
+
+Browser diunduh saat Anda pertama kali menjalankan `npm start`. Untuk menjalankan proyek pertama kali tanpa interaksi, pilih `chrome` atau `chromium` karena `auto` mungkin berhenti untuk menanyakan pilihan.
+
+## Plugin [#plugins]
+
+| Plugin | Nilai flag | Catatan |
+| --- | --- | --- |
+| Asisten chat Jev | `jev` | Menjawab pesan teks dan menawarkan tindakan di chat. Memerlukan `MISTRAL_API_KEY` dan `JEV_API_KEY`. |
+| Voxtral | `voxtral` | Asisten suara untuk pesan suara, panggilan, atau keduanya (`--voxtral-mode`). Panggilan memerlukan lisensi yang mencakup fitur panggilan. |
+| Webhook | `webhook` | Mengirim pesan masuk melalui POST ke URL di `WEBHOOK_URL`. |
+| Chatwoot | `chatwoot` | Menghubungkan kotak masuk Chatwoot. Hanya tersedia di Easy API. |
+
+Generator menulis pengaturan plugin ke file konfigurasi dan mencantumkan variabel yang diperlukan di `.env.example`. Salin file itu ke `.env` lalu isi nilainya. Konfigurasi yang dihasilkan memuat `.env` jika file itu tersedia. Variabel yang sudah ditetapkan di shell memiliki prioritas lebih tinggi. Plugin diunduh saat `npm start` pertama dan disimpan di cache proyek.
+
+Lihat fungsi setiap plugin saat dijalankan di [Jev](/docs/guides/jev), [Voxtral](/docs/guides/voxtral), [Terima webhook](/docs/guides/receive-webhooks), dan [Chatwoot](/docs/guides/chatwoot).
+
+## Jalankan tanpa pertanyaan interaktif [#run-without-questions]
+
+Setiap flag melewati pertanyaan yang bersangkutan. `--yes` memakai nilai default untuk pilihan yang tidak Anda teruskan:
+
+```bash
+npm init @open-wa@latest my-api -- --mode easy-api --language js --browser chrome --plugins none --yes
+```
+
+Asisten suara dengan SDK TypeScript:
+
+```bash
+npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome --plugins voxtral --voxtral-mode both --yes
+```
+
+| Flag | Nilai |
+| --- | --- |
+| `--mode` | `easy-api`, `sdk` |
+| `--language` | `js`, `ts` |
+| `--browser` | `auto`, `system-chrome`, `chrome`, `chromium` |
+| `--plugins` | `jev`, `voxtral`, `webhook`, `chatwoot` yang dipisahkan dengan koma, atau `none` |
+| `--voxtral-mode` | `voice-notes`, `calls`, `both` |
+| `--no-install` | Tulis file dan lewati `npm install`. |
+| `--yes` | Pakai nilai default untuk pilihan yang tidak Anda teruskan. |
+| `--help` | Tampilkan petunjuk penggunaan tanpa membuat file. |
+
+Secara default, generator memilih Easy API dan JavaScript, mendeteksi browser, melewati plugin, dan menginstal dependensi. Teruskan `.` sebagai nama direktori untuk menghasilkan file di direktori saat ini. `npx @open-wa/wa-automate init my-bot` membuka generator yang sama.
+
+## File yang dihasilkan [#generated-files]
+
+| File | Kapan dibuat |
+| --- | --- |
+| `package.json` | Selalu. Memerlukan Node.js 22.21.1 atau lebih baru dan bergantung pada `@open-wa/wa-automate`. |
+| `wa.config.js` atau `wa.config.ts` | Selalu. Menyimpan ID sesi, pilihan browser, dan pengaturan plugin. |
+| `index.js` atau `index.ts` | Pada proyek SDK. |
+| `tsconfig.json` | Pada proyek TypeScript. |
+| `.env.example` | Saat proyek memerlukan kunci, misalnya `WA_API_KEY` untuk Easy API. |
+| `.gitignore` | Selalu. Mengecualikan `.env`, `node_modules`, cache browser, dan file sesi tersimpan. |
+| `README.md` | Selalu. |
+
+Generator tidak menimpa file yang sudah ada. Jika `npm install` gagal, pertahankan file yang dihasilkan dan perbaiki error npm. Lalu jalankan `npm install` di direktori proyek.
+
+Data login disimpan di direktori proyek dalam file sesuai nama sesi, misalnya `my-bot.data.json`. Perlakukan file itu dan `.env` sebagai kredensial.
+
+Kembali ke [panduan mulai cepat](/docs/getting-started/quickstart).

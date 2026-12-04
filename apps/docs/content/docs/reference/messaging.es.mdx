@@ -1,0 +1,236 @@
+---
+title: Objetos de mensaje, chat y contacto
+description: Campos de los objetos de mensaje, chat y contacto que devuelven los métodos y los eventos.
+sourceHash: b074fd9a84e0b37ecd37570699447fad30b4da8d
+---
+
+# Objetos de mensaje, chat y contacto
+
+El objeto `Message` es la estructura de datos más común en open-wa. Contiene toda la información de un mensaje de WhatsApp, incluidos el contenido, el remitente y los metadatos multimedia.
+
+## Message [#message]
+
+Estructura principal de los mensajes que se usa en los eventos y en los valores devueltos por los métodos.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Message" />
+
+## Chat [#chat]
+
+Representa una sesión de chat de WhatsApp, individual o de grupo.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Chat" />
+
+## Contact [#contact]
+
+Representa un contacto de WhatsApp, ya sea un usuario individual o un participante de un grupo.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Contact" />
+
+## Ejemplos reales de Message, Chat y Contact [#real-examples-of-messagechatcontact]
+
+Estos ejemplos muestran estructuras comunes durante la ejecución. WhatsApp puede agregar campos adicionales. Guarda los campos que necesites y trata el payload como extensible.
+
+### Ejemplo de Message [#message-example]
+
+Un mensaje de texto incluye campos de enrutamiento, datos del remitente y del chat, la dirección del mensaje, marcas de tiempo y el estado del mensaje.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB0A1B2C3D4E5F67890",
+  "body": "Hi, is my order ready?",
+  "type": "chat",
+  "t": 1768848000,
+  "timestamp": 1768848000,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": false,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "sender": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha",
+    "isMyContact": true,
+    "isWAContact": true
+  },
+  "chat": {
+    "id": "447700900000@c.us",
+    "name": "Aisha",
+    "isGroup": false,
+    "unreadCount": 1,
+    "contact": {
+      "id": "447700900000@c.us",
+      "pushname": "Aisha",
+      "isWAContact": true
+    }
+  }
+}
+```
+
+### Ejemplo de Chat [#chat-example]
+
+Un chat individual suele apuntar al ID de chat del contacto. Un chat de grupo usa un ID `@g.us` y puede incluir `groupMetadata`.
+
+```json
+{
+  "id": "447700900000@c.us",
+  "name": "Aisha",
+  "formattedTitle": "Aisha",
+  "isGroup": false,
+  "unreadCount": 1,
+  "t": 1768848000,
+  "contact": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha",
+    "isMyContact": true,
+    "isWAContact": true
+  },
+  "msgs": []
+}
+```
+
+### Ejemplo de Contact [#contact-example]
+
+Los campos de presentación de los contactos son opcionales. Usa `id` como identificador estable para buscar contactos y definir los destinatarios de mensajes.
+
+```json
+{
+  "id": "447700900000@c.us",
+  "name": "Aisha Khan",
+  "shortName": "Aisha",
+  "pushname": "Aisha",
+  "formattedName": "Aisha Khan",
+  "isBusiness": false,
+  "isEnterprise": false,
+  "isMe": false,
+  "isMyContact": true,
+  "isUser": true,
+  "isWAContact": true,
+  "labels": [],
+  "profilePicThumbObj": {
+    "eurl": "https://mmg.whatsapp.net/...",
+    "img": "https://mmg.whatsapp.net/...",
+    "tag": "profile-thumb"
+  }
+}
+```
+
+## Tipos de contenido de mensajes [#message-content-types]
+
+### Mensaje multimedia [#media-message]
+
+Los mensajes multimedia también son objetos `Message`. El campo `type` identifica la clase de contenido multimedia. Comprobar `isMedia` es el primer paso más seguro antes de descargar o descifrar el contenido.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB09988776655443322",
+  "body": null,
+  "caption": "Receipt from today",
+  "type": "image",
+  "mimetype": "image/jpeg",
+  "t": 1768848240,
+  "timestamp": 1768848240,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": true,
+  "isMMS": true,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "clientUrl": "https://mmg.whatsapp.net/...",
+  "deprecatedMms3Url": "https://mmg.whatsapp.net/...",
+  "mediaData": {
+    "type": "image",
+    "mediaStage": "RESOLVED",
+    "mimetype": "image/jpeg",
+    "filehash": "8f2b5f7b4c0a1d2e3f4a5b6c7d8e9f00",
+    "size": 248391
+  }
+}
+```
+
+Estos son algunos campos comunes en mensajes multimedia:
+
+| Campo | Significado |
+| --- | --- |
+| `type` | Tipo de mensaje, como `image`, `video`, `audio`, `ptt`, `document` o `sticker`. |
+| `isMedia` / `isMMS` | Indicadores de mensajes con metadatos de contenido multimedia descargable. |
+| `mimetype` | Tipo MIME del contenido multimedia cifrado, como `image/jpeg` o `application/pdf`. |
+| `caption` | Texto opcional adjunto a mensajes de imagen, video o documento. |
+| `mediaData` | Metadatos del entorno de ejecución para localizar y descifrar el contenido multimedia cifrado. |
+| `clientUrl` / `deprecatedMms3Url` | URLs del contenido multimedia que pueden aparecer en algunos payloads. Trátalas como detalles internos del entorno de ejecución. |
+
+Evita leer los bytes del archivo desde `body`. Usa `caption` para el texto adjunto. Si necesitas el contenido, pasa el mensaje a los métodos auxiliares de multimedia.
+
+### Ubicación [#location]
+
+Datos geográficos asociados con mensajes de ubicación.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Location" />
+
+### Mensaje de ubicación [#location-message]
+
+Un mensaje de ubicación es un objeto `Message` con `type: "location"`. Según la versión del entorno de ejecución, las coordenadas pueden aparecer directamente en el mensaje o dentro de un campo con la estructura de una ubicación.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB01234ABCD5678EF90",
+  "body": "Shared location",
+  "type": "location",
+  "t": 1768848360,
+  "timestamp": 1768848360,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": false,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "lat": 51.5074,
+  "lng": -0.1278,
+  "loc": "London",
+  "clientUrl": "https://maps.google.com/?q=51.5074,-0.1278",
+  "sender": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha"
+  }
+}
+```
+
+La estructura normalizada de `Location` usa estos campos:
+
+```json
+{
+  "lat": 51.5074,
+  "lng": -0.1278,
+  "name": "London",
+  "address": "London, UK",
+  "url": "https://maps.google.com/?q=51.5074,-0.1278"
+}
+```
+
+## Particularidades de los campos [#field-caveats]
+
+Las tablas generadas describen el contrato común. Los payloads reales de WhatsApp varían según el tipo de mensaje, el estado de la cuenta y la versión del entorno de ejecución.
+
+| Campo | Particularidad |
+| --- | --- |
+| `body` | Suele contener texto en los mensajes `chat`. Puede estar vacío o ser nulo en mensajes multimedia, de ubicación, de notificación, revocados o del sistema. |
+| `caption` | Solo aparece cuando el remitente adjuntó texto a un tipo multimedia compatible. |
+| `sender`, `chat`, `quotedMsg`, `quotedMsgObj` | Los objetos anidados pueden contener datos parciales. Los campos de cita aparecen solo mientras WhatsApp siga exponiendo el mensaje citado. |
+| `author` / `senderId` | Resultan más útiles en grupos. Pueden faltar en mensajes individuales o en payloads de versiones anteriores. |
+| `notifyName`, `name`, `pushname`, `formattedName` | Los nombres visibles dependen de los datos que la sesión tiene sobre el contacto. Evita usarlos como IDs estables. |
+| `mimetype`, `mediaData`, `clientUrl`, `deprecatedMms3Url` | Campos del entorno de ejecución exclusivos de multimedia. Según la versión, pueden aparecer uno, los dos o ninguno de los campos de URL. |
+| `lat`, `lng`, `loc`, `name`, `address`, `url` | Los campos de ubicación varían entre los payloads de mensajes sin procesar y los objetos de ubicación normalizados. Al procesar payloads de versiones anteriores, comprueba tanto los campos directos del mensaje como los datos con estructura de ubicación. |
+| Campos adicionales | Los esquemas dejan pasar campos adicionales, por lo que pueden aparecer otros campos de WhatsApp o del controlador. Conserva los campos desconocidos si tu flujo de trabajo necesita mantener todos los datos originales. |

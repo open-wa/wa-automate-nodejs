@@ -1,0 +1,53 @@
+---
+title: Hapus pesan
+description: Hapus pesan untuk semua orang atau hanya dari akun ini, lalu tangani penghapusan yang gagal.
+sourceHash: 4c5f34dcd393e45d36051d0935d3c0d350cdcd19
+---
+
+# Hapus pesan
+
+`deleteMessage(chatId, messageId, onlyLocal?)` menerima ID chat, satu ID pesan atau array ID pesan, dan flag opsional `onlyLocal`. Metode ini mengembalikan `true` setelah open-wa menyelesaikan penghapusan dan `false` jika chat tidak ditemukan. Metode ini juga mengembalikan `true` jika semua ID tidak cocok dengan pesan yang dimuat. Jadi, `true` saja belum membuktikan bahwa pesan terhapus. Penghapusan untuk semua orang yang sudah selesai pun belum membuktikan bahwa salinan di setiap penerima sudah hilang.
+
+## Hapus untuk semua orang atau hanya di akun ini [#delete-for-everyone-or-only-here]
+
+Secara default (`onlyLocal: false`), pesan yang dikirim akun ini dihapus untuk semua orang. Pesan masuk hanya dihapus dari akun ini. Penghapusan untuk semua orang mengikuti batasan WhatsApp terkait pengirim, izin grup, dan usia pesan.
+
+```ts
+const messageId = await client.sendText('447700900000@c.us', 'This message may be removed shortly.');
+
+const deleted = await client.deleteMessage('447700900000@c.us', messageId);
+if (!deleted) console.error('The deletion did not complete; check the chat and message IDs');
+```
+
+`sendText` mengembalikan ID pesan yang bisa langsung Anda teruskan ke `deleteMessage`. Ambil ID dari hasil pengiriman atau event pesan.
+
+Atur `onlyLocal: true` untuk menghapus pesan hanya dari tampilan akun ini. Pesan tetap ada di perangkat lain dan di sisi penerima.
+
+```ts
+await client.deleteMessage('447700900000@c.us', 'false_447700900000@c.us_ABC123', true);
+```
+
+## Hapus pesan dari handler [#delete-from-a-message-handler]
+
+Anda bisa menghapus pesan dari handler. WhatsApp bisa menolak penghapusan pesan orang lain untuk semua orang kecuali akun Anda adalah admin grup. Pesan lama juga bisa melewati batas waktu penghapusan. Tangani kemungkinan gagal secara eksplisit.
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.body.includes('[remove]')) return;
+
+  try {
+    const deleted = await client.deleteMessage(message.chatId, message.id, false);
+    if (!deleted) console.warn('Deletion was refused', { chatId: message.chatId, messageId: message.id });
+  } catch (error) {
+    console.error('Deletion failed', error);
+  }
+});
+```
+
+Penghapusan tidak bisa membatalkan tindakan orang yang sudah melihat, menyalin, atau menyimpan pesan. Jika kebijakan Anda mewajibkan penghapusan segera, hapus salinan yang Anda simpan dan langsung hentikan pemrosesan lanjutan tanpa menunggu hasilnya.
+
+## Panduan terkait [#related]
+
+- [`deleteMessage` di referensi API](/docs/reference/client/messages#deletemessage)
+- [Tipe pesan dan event](/docs/guides/messages)
+- [Grup](/docs/guides/groups)

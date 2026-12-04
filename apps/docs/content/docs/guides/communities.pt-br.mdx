@@ -1,0 +1,81 @@
+---
+title: Gerencie comunidades com o OpenWA
+seoTitle: "WhatsApp Community Management Guide | OpenWA"
+description: Liste comunidades do WhatsApp, consulte membros e administradores, gerencie grupos vinculados e envie figurinhas com som usando o SDK do OpenWA para Node.js.
+sourceHash: 13641f2f085b0a3a7459b4790659b1a79e309d1d
+---
+
+# Gerencie comunidades com o OpenWA
+
+Com o OpenWA 5.15.0 e uma licença Insiders, você pode listar as comunidades do WhatsApp que a conta conectada consegue ver. Você também pode consultar detalhes, grupos vinculados, membros e administradores. Use a API de grupos para alterar um grupo vinculado específico. Use `sendSticker` para publicar uma figurinha com som no grupo de avisos da comunidade.
+
+## Liste as comunidades e consulte os detalhes [#list-communities-and-read-their-details]
+
+Conecte uma conta do WhatsApp pelo SDK para Node.js e defina `licenseKey` com a chave Insiders dessa conta. Os exemplos usam o `client` que `create()` retorna. [Primeiros passos com o OpenWA](/docs/getting-started/quickstart) · [Configuração da licença](/docs/guides/configuration-and-cli) · [Licenças Insiders](/docs/licensing/pricing)
+
+```ts
+const communityIds = await client.getAllCommunities();
+
+for (const communityId of communityIds) {
+  const community = await client.getCommunityInfo(communityId);
+  console.log(community.subject, community.id);
+  console.table(community.subGroups.map((group) => ({
+    title: group.subject,
+    id: group.id,
+  })));
+}
+```
+
+Passe o ID da comunidade para `getCommunityParticipantIds` ou `getCommunityAdminIds` para obter os IDs organizados por comunidade e subgrupos. Para obter os registros dos contatos, use `getCommunityParticipants` ou `getCommunityAdmins`. Você também pode executar essas operações pela Easy API ou pelo SocketClient. [Referência da API de comunidades](/docs/reference/client/communities)
+
+A API é de leitura. Ela não cria comunidades, não vincula grupos nem altera os membros de toda a comunidade.
+
+## Qual ID do WhatsApp você deve usar? [#which-whatsapp-id-should-you-use]
+
+Uma comunidade do WhatsApp reúne grupos relacionados. A comunidade, seu grupo de avisos e cada grupo vinculado têm seus próprios IDs. Todos podem terminar em `@g.us`. Antes de usar um ID, confira a qual chat ele pertence. [Sobre as comunidades do WhatsApp](https://faq.whatsapp.com/495856382464992) · [IDs de chat no OpenWA](/docs/guides/chatid-primer)
+
+| Destino | O que faz | Método do OpenWA |
+| --- | --- | --- |
+| Comunidade | Organiza grupos, membros da comunidade e funções de administração | Use o ID da comunidade com os métodos de leitura de comunidades. |
+| Grupo de avisos da comunidade | Permite que administradores da comunidade publiquem avisos para todos os membros | Use o ID do próprio grupo de avisos com `sendSticker`. |
+| Grupo de discussão vinculado | Tem suas próprias conversas, seus participantes e suas configurações | Use o ID do grupo de discussão com os métodos de grupo do OpenWA. |
+| Canal do WhatsApp | Publica novidades para seguidores na aba Atualizações | Trate `@newsletter` como ID de canal. No teste com canais, o OpenWA 5.14.2 rejeitou figurinhas com som. |
+
+## Encontre o ID do grupo de avisos ou de um grupo vinculado [#find-the-id-for-announcements-or-a-linked-group]
+
+Use `getAllChats` para encontrar o ID do grupo de avisos ou de discussão que você já conhece.
+
+```ts
+const chats = await client.getAllChats();
+console.table(
+  chats.filter((chat) => chat.isGroup).map((chat) => ({
+    title: chat.formattedTitle ?? chat.name,
+    id: chat.id,
+  })),
+);
+```
+
+Se vários chats tiverem o mesmo título, use `onAnyMessage` para capturar `message.chatId` de uma mensagem que você consiga identificar no chat desejado. Guarde o ID completo que o OpenWA retornar. [Consulte todos os chats](/docs/reference/client/chats#getallchats) · [Escute mensagens do WhatsApp](/docs/guides/messages#receive-messages)
+
+## Como gerenciar um grupo vinculado do WhatsApp? [#how-do-you-manage-a-linked-whatsapp-group]
+
+Use a API de grupos do OpenWA com o ID do grupo de discussão existente. Por exemplo, `getGroupMembersId` lista os participantes do grupo. Para adicionar ou remover um participante, promovê-lo a administrador ou remover essa função, a conta conectada precisa ser administradora do grupo. Essas ações afetam os membros e as funções daquele grupo. [Referência da API de grupos](/docs/reference/client/groups)
+
+```ts
+const groupId = '120363000000000000@g.us'; // Replace with the discussion group's ID.
+const memberIds = await client.getGroupMembersId(groupId);
+```
+
+## Dá para enviar uma figurinha com som ao grupo de avisos? [#can-you-send-a-sound-sticker-to-community-announcements]
+
+Sim. Um administrador da comunidade que tenha figurinhas com som habilitadas na conta do WhatsApp pode chamar `sendSticker` com o ID do grupo de avisos, uma imagem para a figurinha e um arquivo curto de áudio. Comece por uma comunidade que você controla, pois um aviso vai para toda a comunidade. [Avisos de comunidades do WhatsApp para administradores](https://faq.whatsapp.com/742237357891080) · [Formatos de figurinha com som e exemplo HTTP](/docs/guides/media#send-a-sound-sticker)
+
+```ts
+const announcementGroupId = '120363000000000001@g.us'; // Replace with your Announcements ID.
+const messageId = await client.sendSticker(announcementGroupId, './announcement.webp', {
+  audio: './chime.ogg',
+});
+```
+
+Em uma comunidade em que só havia o proprietário, com a versão 5.14.2, o WhatsApp confirmou uma figurinha com um clipe Ogg Opus de dois segundos em mono. A sessão de envio indicou que o som podia ser reproduzido. A reprodução no aparelho de outro membro ainda não foi verificada.
+

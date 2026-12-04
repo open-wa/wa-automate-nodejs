@@ -1,0 +1,27 @@
+---
+title: Message Studio untuk pesan interaktif
+sidebarTitle: Message Studio
+seoTitle: "WhatsApp Interactive Message Builder | open-wa"
+description: Buat tombol balasan, daftar, formulir, dan kartu WhatsApp di browser. Coba pratinjau pesan, lalu salin JavaScript, cURL, atau JSON untuk OpenWA.
+sourceHash: b2b0f8ae07ea0859784334643604a8948b6894d5
+---
+
+# Message Studio untuk WhatsApp
+
+## Cara membuat tombol balasan WhatsApp [#how-to-build-whatsapp-reply-buttons]
+
+1. Pilih **Reply buttons**, isi teks pesan, lalu tambahkan label tombol yang bisa diketuk penerima.
+2. Beri setiap tombol kunci balasan yang tetap, seperti `track_order`. Bot Anda menggunakan kunci tersebut untuk menangani balasan, sekalipun labelnya diubah.
+3. Pilih **Try message** dan ketuk tombol untuk melihat simulasi balasan. Pilih **Copy code** untuk menggunakan pesan di proyek Anda.
+
+Gunakan **Menu** untuk mengelompokkan pilihan ke dalam beberapa bagian, **Questions** untuk membuat formulir, atau **Image cards** untuk menampilkan produk atau pilihan dengan foto. [Panduan pesan interaktif](/docs/guides/interactive-messages) membahas format dokumen dan aturan untuk menggabungkan tindakan.
+
+## Cara mengirim pesan dari aplikasi Anda [#how-to-send-the-message-from-your-app]
+
+Pilih **JavaScript** untuk mendapatkan cuplikan yang memanggil `client.sendInteractive()`, **HTTP** untuk request cURL ke Easy API, atau **JSON** untuk dokumen pesan. **Download example** menyertakan skrip Bun dan JSON pesan.
+
+Pengiriman memerlukan sesi OpenWA yang sudah tertaut dan [lisensi](/docs/licensing/pricing) yang sudah diterapkan. Untuk menindaklanjuti balasan, pilih **Handle replies** dan daftarkan listener sebelum mengirim. Lihat [event respons interaktif](/docs/reference/client/events#interactiveresponse) untuk kunci balasan, pilihan dalam daftar, dan jawaban formulir.
+
+## Apakah pratinjau WhatsApp mengirim pesan sungguhan? [#does-the-whatsapp-preview-send-a-real-message]
+
+Editor dan pratinjau berjalan di browser tanpa sesi WhatsApp atau kunci API. **Try message** menyimulasikan klik secara lokal. Draf tetap berada di browser tersebut. Menyalin atau mengunduh kode tidak mengirim apa pun ke WhatsApp. Pratinjau menampilkan struktur dan tindakan dalam pesan. Tampilan akhirnya bisa berbeda menurut versi WhatsApp.

@@ -1,0 +1,205 @@
+---
+title: Referência de PluginClient
+description: Chame métodos do WhatsApp como sendText e getContact de dentro de um plugin.
+sourceHash: 3bbc1916ddfe2bed51504c8271c4b715a36bc584
+---
+
+# Referência de PluginClient
+
+O plugin usa `PluginClient` para chamar métodos do WhatsApp. Ele recebe o proxy como `client` em `PluginInput`, e o proxy encaminha cada chamada aos métodos do cliente da sessão conectada. O proxy não dá acesso direto ao navegador nem isola o código do plugin do host.
+
+## Recursos do proxy [#what-it-is]
+
+- Encaminha as chamadas aos métodos do cliente da sessão conectada.
+- Está disponível em `client` no `PluginInput` do seu plugin.
+- Usa a conexão do host com a sessão sem expô-la ao código do plugin.
+- Encaminha nomes de métodos por `ask()` sem consultar uma lista de métodos permitidos no SDK.
+
+## Limites do proxy [#what-it-isnt]
+
+- O proxy não expõe uma interface de navegador ou CDP. Isso inclui comandos CDP, a página, seu DOM e cookies.
+- `PluginClient` não tem métodos para o sistema de arquivos. O código confiável do plugin roda no mesmo processo e mantém as permissões do processo do host no sistema operacional.
+- O host gerencia o proxy e encaminha seus métodos pelo próprio transporte, sem expor o WebSocket diretamente.
+
+## Chame qualquer método [#call-any-method]
+
+### `ask(method, args?)` [#askmethod-args]
+
+Chame pelo nome um método do cliente na sessão conectada. Como `ask()` não consulta uma lista de métodos permitidos, você pode chamar qualquer método disponível na sessão.
+
+```ts
+// Send a text message
+const messageId = await client.ask<string>('sendText', ['1234567890@c.us', 'Hello']);
+
+// Get host number
+const number = await client.ask<string>('getHostNumber');
+
+// Get a contact
+const contact = await client.ask('getContact', ['1234567890@c.us']);
+```
+
+**Parâmetros**
+
+- `method` é o nome do método, por exemplo, `'sendText'`, `'sendImage'` ou `'getHostNumber'`.
+- `args` são os argumentos a passar. Podem ser um array `['arg1', 'arg2']` ou um registro `{ key: 'value' }`.
+
+**Retorno.** `Promise<T>` com o valor retornado pelo método, tipado pelo parâmetro genérico.
+
+## Listener de eventos [#event-listener]
+
+### `listen(listener, callback)` [#listenlistener-callback]
+
+O SDK mantém esse método para preservar a interface, mas o host atual não oferece suporte a listeners diretamente no cliente. A chamada registra um aviso, não registra o callback e resolve a promessa com o valor de preenchimento `'noop'`. Para escutar eventos, retorne os hooks de eventos de `init()`.
+
+```ts
+const result = await client.listen('onMessage', (data) => {
+  console.log('Message received:', data);
+});
+// Current host result: 'noop'; the callback is not registered.
+```
+
+**Parâmetros**
+
+- `listener` é o nome do listener, por exemplo, `'onMessage'` ou `'onAnyMessage'`.
+- `callback` é a função que recebe os dados do evento.
+
+**Retorno.** `Promise<string>`, atualmente `'noop'`. Para gerenciar assinaturas, use `events` ou hooks nomeados de `PluginInput`. O cliente não oferece um mecanismo para cancelar assinaturas.
+
+## Métodos auxiliares [#convenience-methods]
+
+Esses métodos tipados facilitam operações comuns. Todos usam `ask()` internamente.
+
+### `sendText(to, content)` [#sendtextto-content]
+
+Envia uma mensagem de texto.
+
+```ts
+const messageId = await client.sendText('1234567890@c.us', 'Hello!');
+```
+
+**Retorno.** `Promise<string>` com o ID da mensagem.
+
+### `sendImage(to, url, filename?, options?)` [#sendimageto-url-filename-options]
+
+Envia uma imagem a partir de uma URL.
+
+```ts
+const messageId = await client.sendImage(
+  '1234567890@c.us',
+  'https://example.com/image.jpg',
+  'image.jpg',
+  { caption: 'Check this out!' }
+);
+```
+
+### `sendFile(to, base64, filename?, options?)` [#sendfileto-base64-filename-options]
+
+Envia um arquivo a partir de dados em base64.
+
+```ts
+const messageId = await client.sendFile(
+  '1234567890@c.us',
+  'data:application/pdf;base64,JVBERi0...',
+  'document.pdf',
+  { type: 'document', caption: 'Here is the document' }
+);
+```
+
+### `sendLocation(to, lat, lng, text?)` [#sendlocationto-lat-lng-text]
+
+Envia uma localização.
+
+```ts
+await client.sendLocation('1234567890@c.us', '51.5074', '-0.1278', 'London');
+```
+
+### `sendLinkWithAutoPreview(to, url, text)` [#sendlinkwithautopreviewto-url-text]
+
+Envia um link com prévia automática.
+
+```ts
+await client.sendLinkWithAutoPreview(
+  '1234567890@c.us',
+  'https://example.com',
+  'Check out this site'
+);
+```
+
+### `reply(to, content, quotedMsgId)` [#replyto-content-quotedmsgid]
+
+Responde a uma mensagem específica.
+
+```ts
+await client.reply('1234567890@c.us', 'Got it!', originalMessageId);
+```
+
+### `decryptMedia(message)` [#decryptmediamessage]
+
+Descriptografa a mídia de um objeto de mensagem.
+
+```ts
+const mediaDataUrl = await client.decryptMedia(message);
+// mediaDataUrl is a data URL, such as 'data:image/png;base64,...'
+```
+
+Use esse método para imagens, mensagens de voz, vídeos e documentos que você recebeu em mensagens.
+
+### `getHostNumber()` [#gethostnumber]
+
+Retorna o número de telefone da conta do WhatsApp conectada.
+
+```ts
+const number = await client.getHostNumber();
+// Returns something like '447700900000'
+```
+
+### `getContact(contactId)` [#getcontactcontactid]
+
+Retorna informações sobre um contato.
+
+```ts
+const contact = await client.getContact('1234567890@c.us');
+```
+
+### `getAllContacts()` [#getallcontacts]
+
+Retorna todos os contatos.
+
+```ts
+const contacts = await client.getAllContacts();
+```
+
+### `getAllChats()` [#getallchats]
+
+Retorna todos os chats.
+
+```ts
+const chats = await client.getAllChats();
+```
+
+### `sendSeen(chatId)` [#sendseenchatid]
+
+Marca o chat como lido (tiques azuis).
+
+```ts
+const success = await client.sendSeen('1234567890@c.us');
+```
+
+**Retorno.** `Promise<boolean>`
+
+## Outros métodos [#other-methods]
+
+Você pode chamar no objeto do cliente outros métodos além dos listados acima. O proxy encaminha a chamada à sessão, e a chamada falha se a sessão não tiver um método com aquele nome.
+
+```ts
+// These all work via the proxy:
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.someOtherMethod('args');
+```
+
+## Veja também [#related]
+
+- **[Referência de hooks](/docs/plugins/hooks-reference)** para consultar todos os hooks disponíveis.
+- **[PluginInput](/docs/plugins/plugin-input)** para saber o que o plugin recebe.
+- **[Crie seu primeiro plugin](/docs/plugins/getting-started)** para ter um plugin em funcionamento.

@@ -1,0 +1,10 @@
+{
+  "title": "Contoh aplikasi",
+  "icon": "Hammer",
+  "pages": [
+    "send-otp",
+    "booking-confirmation",
+    "support-bot",
+    "whatsapp-bot-python"
+  ]
+}

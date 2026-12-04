@@ -1,0 +1,57 @@
+---
+title: Buenas prácticas
+description: Mantén una sesión estable en producción con un solo proceso a cargo, colas de trabajo, monitoreo y copias de seguridad.
+sourceHash: e6ad4f65f81e33b8158864279dc8a75789a37f64
+---
+
+# Buenas prácticas
+
+Asigna un solo proceso activo a cada sesión y guarda su archivo de sesión en almacenamiento persistente. Envía las tareas lentas de lógica de negocio a una cola para que nunca bloqueen el procesamiento de mensajes. La [lista de verificación para pasar a producción](/docs/operations/go-to-production) enumera los pasos. En esta página encontrarás los motivos de cada decisión.
+
+## Controla el ritmo de envío [#pace-sending]
+
+WhatsApp no publica límites fijos para la automatización y puede cambiarlos sin previo aviso. Envía mensajes con moderación y evita mandar mensajes idénticos en masa. Espera más entre intentos después de un fallo y da prioridad a responder a quienes te escribieron. En [Límites de frecuencia](/docs/operations/rate-limits) encontrarás valores predeterminados prudentes y patrones que pueden ocasionar restricciones en la cuenta.
+
+## Usa una cola de trabajo [#queue-your-work]
+
+Una cola evita que una ráfaga de mensajes entrantes dispare una cantidad de trabajo fuera de control. Limita la concurrencia, espacia los envíos y te permite reintentar las tareas que fallan. Úsala si los mensajes pueden llegar más rápido de lo que los procesas o si debes respetar intervalos estrictos entre envíos. También sirve si tus tareas dependen de servicios lentos, como un CRM, una base de datos o un LLM, o si debes reintentar las tareas que fallan.
+
+Los listeners aceptan opciones de cola directamente, así que la configuración más sencilla funciona sin bibliotecas adicionales:
+
+```ts
+client.onMessage(handleMessage, {
+  concurrency: 4,   // at most four handlers at once
+  intervalCap: 1,   // start at most one handler...
+  interval: 1000,   // ...per second
+});
+```
+
+Para que el trabajo pendiente sobreviva a un reinicio, envía el mensaje a una cola persistente, como BullMQ o tu base de datos. Procésalo en un worker independiente.
+
+## Monitorea la sesión [#monitor-the-session]
+
+- **Registros.** Registra el arranque, el inicio de sesión, cuándo la sesión queda lista, las desconexiones y reconexiones, y los fallos de webhook y de envío. Cuando sea seguro, incluye el ID de sesión, el ID del chat, el ID del mensaje y el tipo de error. Consulta [Registros y auditoría](/docs/operations/logging-and-audit).
+- **Métricas.** Mide las sesiones conectadas, los mensajes entrantes y salientes, la profundidad y la latencia de la cola, los fallos de envío y de webhook, y los reinicios del proceso.
+- **Trazabilidad.** Propaga un mismo ID de solicitud o de tarea a través de los webhooks, las colas, la lógica de negocio y los envíos. Así podrás seguir un mensaje de principio a fin.
+
+Excluye de los registros el texto de los mensajes, los archivos multimedia, los números de teléfono y las credenciales, salvo que cuentes con una política de privacidad y retención que los cubra. Para recibir un aviso cuando se caiga una sesión, consulta [Detectar cierres de sesión](/docs/sessions/detect-logouts).
+
+## Haz copias de seguridad [#back-up]
+
+Respalda todo lo necesario para reconstruir una sesión sin depender de tu memoria. Incluye el archivo de sesión (`<sessionId>.data.json`) y la configuración sin secretos en texto plano. Guarda también los archivos de despliegue, como los de Compose, las unidades de systemd o los manifiestos de Kubernetes, y la configuración de webhooks e integraciones. Si usas un solo servidor, respalda el archivo de sesión todos los días. Con Docker, respalda el volumen montado. Prueba una restauración en un entorno de preproducción antes de confiar en el plan. Nunca incluyas datos de sesión ni claves de API en un commit.
+
+## Organiza el despliegue [#lay-out-the-deployment]
+
+- **Un solo servidor.** Ejecuta open-wa, tu aplicación y un supervisor de procesos en la misma máquina. Es la opción más sencilla y sirve para una sesión o unas pocas.
+- **Docker.** Ejecuta open-wa en un contenedor con un volumen montado para las sesiones y una política de reinicio. Así podrás actualizar y revertir cambios de forma predecible.
+- **Servicios separados.** Ejecuta open-wa como un servicio independiente y aloja las aplicaciones web, los workers, las colas y las bases de datos por separado. Esta opción sirve para sistemas más grandes y para muchas sesiones.
+
+Asigna a cada sesión su propio `sessionId`, archivo de sesión, clave de API y puerto o ruta.
+
+## Escala los recursos alrededor de la sesión [#scale-around-the-session]
+
+Agrega CPU y memoria si una sesión con mucho tráfico se queda corta de recursos. Agrega sesiones o workers si tienes más cuentas o más trabajo en los servicios que consumen sus datos. Nunca ejecutes la misma sesión desde dos procesos que compartan un perfil. Mantén un proceso por sesión y escala los consumidores, las colas y los workers a su alrededor. Consulta [Múltiples sesiones](/docs/sessions/multiple-sessions).
+
+## Agentes de IA [#ai-agents]
+
+Los agentes generan respuestas variables y pueden llamar a sus herramientas repetidamente, por lo que necesitan límites más estrictos que los bots comunes. Responde únicamente a los mensajes destinados a activar el agente. Omite tus propios mensajes, las actualizaciones de Estados y los archivos multimedia no admitidos. Limita la frecuencia de cada respuesta y acota el contexto de la conversación. Registra las llamadas a herramientas sin guardar contenido de mensajes que no necesitas. Encontrarás más detalles en [Patrones para agentes de IA](/docs/guides/ai-agent-patterns).

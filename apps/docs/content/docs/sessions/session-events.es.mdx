@@ -1,0 +1,155 @@
+---
+title: Eventos de sesión
+description: Observa el arranque de una sesión, reacciona a los eventos de su ciclo de vida y comparte un bus de eventos entre archivos.
+sourceHash: 72db4e76378ff39855e5d1f76ec5b81c079c98f9
+---
+
+# Eventos de sesión
+
+Usa `ev` si varios archivos necesitan el mismo emisor de eventos o si necesitas observar la autenticación antes de que `create()` devuelva el control. Todas las importaciones comparten el mismo emisor dentro del proceso actual. Usa `client.events` para recibir los eventos nativos de un solo cliente.
+
+## Observa los eventos de arranque [#observe-startup-events]
+
+Registra el listener antes de iniciar la sesión:
+
+```ts
+import { create, ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+const client = await create({ sessionId: 'support' });
+```
+
+`client.ready` se emite cuando la sesión puede enviar mensajes. En la Easy API, espera a que `/health` indique `connected: true` y `session.ready: true` antes de enviar. Consulta [Comprueba que la sesión esté lista](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+Los eventos nativos pasan el payload original como primer argumento. El segundo identifica la sesión y el tercero contiene el nombre del evento:
+
+```ts
+ev.on('session.connection.disconnected', (event, sessionId) => {
+  console.warn(`Session ${sessionId} disconnected`, event.details?.reason);
+});
+```
+
+## Comparte eventos de la aplicación entre archivos [#share-application-events-between-files]
+
+Registra un listener en `jobs.ts`:
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+En `index.ts`, carga ese módulo antes de emitir el evento:
+
+```ts
+import './jobs';
+import { ev } from '@open-wa/wa-automate';
+
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+Ejecuta `bun index.ts`. Mostrará `Finished: daily-summary`.
+`emit()` llama a los listeners de inmediato, en el mismo proceso. No guarda ni vuelve a emitir eventos para los módulos que se suscriban más tarde. Usa `await ev.emitAsync(...)` cuando tu aplicación necesite esperar a que terminen sus listeners asíncronos.
+
+## Usa las suscripciones con comodines de v4 [#use-v4-wildcard-subscriptions]
+
+El comodín `*` coincide con un segmento del nombre del evento. `**` coincide con cero o más segmentos. Puedes poner el comodín al final o al principio, como en `qr.**` y `**.support`.
+
+Los alias admitidos para listeners de mensajes y de estado usan `<listener>.<sessionId>.<instanceId>` y conservan la estructura del evento:
+
+```ts
+ev.on('onAck.**', ({ sessionId, data: message }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('onMessage.support.**', ({ data: message }) => {
+  console.log('Incoming message:', message.id);
+});
+```
+
+El objeto del evento contiene `{ ts, sessionId, id, event, data }`. El campo `id` identifica el evento y `data.id` identifica el mensaje. Hay alias para `onMessage`, `onAnyMessage`, `onAck`, `onPollVote`, `onEvent`, `onEventResponse`, `onStateChanged`, `onLogout`, `onInteractiveResponse` y `onFormResponse`. Los alias solo funcionan para listeners compatibles con v5. Consulta los listeners no admitidos en la [guía de migración](/docs/upgrading/migrating-to-v5#known-gaps).
+
+El valor predeterminado de `eventMode` es `true`. Configúralo como `false` en `create()` para desactivar los alias automáticos de los listeners. Los eventos nativos del ciclo de vida y los de tu aplicación siguen disponibles. Una suscripción general con `**` recibe tanto los eventos nativos como sus alias. Elige una sola convención de nombres si necesitas procesar cada mensaje una vez.
+
+## Autenticación y datos de sesión [#authentication-and-session-data]
+
+Los alias del ciclo de vida usan `<namespace>.<sessionId>` y llaman a los listeners con `(data, sessionId, namespace)`:
+
+| Patrón | Primer argumento |
+| --- | --- |
+| `qr.**` | La cadena de vinculación que usas para generar el QR code. |
+| `linkCode.**` | El código de vinculación generado. |
+| `sessionData.**` | El objeto compacto de sesión cifrado, después de que el almacenamiento persistente confirme el guardado. |
+| `sessionDataBase64.**` | El mismo JSON de la sesión compacta, codificado en base64. |
+
+El objeto de sesión contiene los valores cifrados de `auth` y `data`. Los campos de tokens de v4 no se recrean. Estos eventos tampoco incluyen claves de cifrado personalizadas. Mantén los datos de vinculación y sesión dentro de una aplicación privada. Evita enviarlos a logs compartidos, servicios de analítica o endpoints públicos.
+
+El evento nativo para la generación del QR code es `launch.auth.qr.generated`, con el valor en `event.details.qr`. El evento para la generación de un código de vinculación es `launch.auth.linkCode.generated`, con el valor en `event.details.linkCode`. Consulta estos flujos en [Vincula la cuenta con un código](/docs/sessions/link-code) y en la [referencia de eventos](/docs/reference/events).
+
+## Elimina una suscripción [#remove-a-subscription]
+
+Conserva la referencia al callback para poder eliminar solo tu listener:
+
+```ts
+const onFinished = ({ jobId }: { jobId: string }) => {
+  console.log('Finished:', jobId);
+};
+
+ev.on('app.job.finished', onFinished);
+ev.off('app.job.finished', onFinished);
+```
+
+`once()` elimina su suscripción después del primer evento que coincide.
+Al detener un cliente, se interrumpe el reenvío de eventos de esa sesión. Las demás sesiones y los listeners registrados en otros archivos siguen funcionando.
+
+### Usa un ámbito de Effect [#use-an-effect-scope]
+
+Si tu aplicación usa Effect, `onGlobalEvent()` vincula la suscripción al ámbito actual y la elimina automáticamente cuando se cierra el ámbito:
+
+```ts
+import { Effect } from 'effect';
+import { ev, onGlobalEvent } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  yield* onGlobalEvent('app.job.finished', ({ jobId }) => {
+    console.log('Finished:', jobId);
+  });
+
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+})));
+
+// The scoped listener has now been removed.
+```
+
+Esta función usa el mismo emisor síncrono, sin crear una cola ni una fibra por mensaje. El reenvío de eventos de la sesión se interrumpe tras el cierre o después de un fallo de arranque. Consulta [Ámbitos de Effect](https://effect.website/docs/resource-management/scope/) para conocer el ciclo de vida de los recursos.
+
+### Espera a que terminen los listeners de Effect [#await-effect-listeners]
+
+Los listeners pueden devolver una promesa o un Effect. `emit()` sigue llamando a los listeners normales de forma síncrona. El trabajo de Effect y de las promesas queda asociado al ámbito del emisor. `emitAsync()` espera a que terminen los listeners y devuelve los resultados en el orden de los listeners. Usa `yield* ev.emitEffect(name, ...args)` dentro de Effect para esperar sin iniciar otro runtime raíz. Cuando se cierra el ámbito de `ev.onScoped()` o `ev.onAnyScoped()`, también se interrumpe el trabajo en curso de sus listeners.
+
+### Observa eventos a través de PubSub [#observe-through-pubsub]
+
+`ev.pubsub()` expone un PubSub nativo de Effect para observadores que consumen eventos desde una cola. `ev.subscribe()` ofrece una suscripción vinculada a un ámbito. `ev.stream()` ofrece un Stream para filtrar, agrupar en lotes o procesar de forma secuencial. Los callbacks normales siguen ejecutándose de forma síncrona.
+
+```ts
+import { Effect, PubSub } from 'effect';
+import { ev } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+  const { event, args } = yield* PubSub.take(subscription);
+  console.log(event, args[0]);
+})));
+```
+
+Los paquetes de la cola contienen `{ event, args }` y conservan todos los argumentos del callback, incluidos los metadatos de la sesión. El concentrador predeterminado se crea en el primer acceso. Conserva los eventos pendientes para suscriptores activos sin límite de memoria y no vuelve a emitir eventos. Si prefieres conservar los eventos más recientes en lugar de acumular pendientes, elige una política con capacidad limitada en el primer acceso. Por ejemplo, `ev.pubsub({ strategy: 'sliding', capacity: 256 })`. Las estrategias de descarte y ventana deslizante pueden perder eventos. `pubsubStatus` informa las publicaciones del emisor que se rechazaron.
+
+Los métodos del emisor entregan eventos tanto a los callbacks como a los observadores que usan una cola. Si publicas directamente con `PubSub.publish(ev.pubsub(), packet)`, solo reciben el evento los observadores que usan la cola. `emitAsync()` espera los resultados de los callbacks. Los consumidores de la cola gestionan por su cuenta cuándo terminan y cómo reintentan. Una suscripción termina cuando se cierra su ámbito de Effect. Al detener un cliente, se interrumpe su reenvío de eventos y siguen activas las suscripciones globales de otras sesiones.
+
+Consulta [Consume eventos con Effect](/docs/guides/effect-event-streams) para ver ejemplos completos e independientes y aprender a liberar los recursos de los consumidores. La [referencia de HyperEmitter](/docs/reference/hyperemitter) detalla los métodos, las opciones del búfer y los contadores.

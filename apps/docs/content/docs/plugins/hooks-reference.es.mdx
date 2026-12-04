@@ -1,0 +1,379 @@
+---
+title: Referencia de hooks
+description: Encuentra los hooks de plugins para eventos del ciclo de vida, autenticación, mensajes, interceptores, rutas, páginas, herramientas y limpieza.
+sourceHash: 2b2e6766dfac177976b49c7f18be9a7909bcf084
+---
+
+# Referencia de hooks
+
+Los hooks conectan tu plugin con el host de open-wa. La función `init()` devuelve los manejadores y las funciones que quiere usar tu plugin.
+
+Todos los hooks son opcionales. Usa solo el que tu tarea necesite.
+
+## Hooks del host antes de llamar al plugin [#host-hooks-before-plugin-dispatch]
+
+Define `hooks` en la configuración del host para restringir los plugins antes de ejecutar sus manejadores:
+
+```js
+export default {
+  hooks: {
+    chatFilter: {
+      allow: ['447123456789@c.us', '123456789@lid'],
+    },
+    beforeEvent: async ({ plugin, event, payload, sessionId }) => {
+      // Return false to skip this plugin handler.
+      return true;
+    },
+    beforeAction: async ({ plugin, method, args, sessionId }) => {
+      // Return false to block this plugin invocation before dispatch.
+      return true;
+    },
+  },
+};
+```
+
+`chatFilter.allow` contiene los IDs exactos de los chats. Incluye de forma explícita los IDs de números de teléfono y los LID que hayas verificado. El filtro no intenta determinar si dos IDs pertenecen a la misma persona. Una lista vacía bloquea todos los chats. Omite `chatFilter` para dejar los chats sin restricciones.
+
+El filtro cubre los callbacks con nombre, los genéricos y las suscripciones directas a `input.events`, incluidas las de `once`. Un evento bloqueado no consume una suscripción de una sola ejecución. Los eventos del ciclo de vida siguen llegando a los plugins. Cuando configuras un filtro de chats, el host bloquea los eventos de chat cuyo ID no puede determinar.
+
+Las llamadas a `runtime.invoke`, a los métodos del cliente y a `client.ask` de un plugin también pasan por el hook de acciones. El host comprueba los parámetros de destinatario registrados en el esquema. Los métodos ligados a una llamada conservan el ámbito del chat de esa llamada. Si restringes los chats, el host bloquea las operaciones desconocidas y las escrituras sin un chat asociado. Una invocación rechazada lanza `PLUGIN_HOOK_REJECTED` con el resultado `not_sent`. Si falla el hook de eventos, el manejador no se ejecuta. Los hooks personalizados no pueden anular `chatFilter`.
+
+Estos hooks del host se aplican a los plugins. Las siguientes secciones describen los hooks de escucha que devuelve `init()` en un plugin.
+
+## Hooks del ciclo de vida [#lifecycle-hooks]
+
+### `core.starting` [#corestarting]
+
+Se ejecuta cuando arranca la sesión.
+
+```ts
+'core.starting': async ({ config }) => {
+  // config is the global wa.config.js contents
+  logger.info('Session starting');
+}
+```
+
+**Payload.** `{ config: unknown }`, el objeto de configuración global.
+
+### `core.started` [#corestarted]
+
+Se ejecuta cuando termina de arrancar la sesión.
+
+```ts
+'core.started': async () => {
+  logger.info('Session ready');
+  // Start one-time setup here
+}
+```
+
+### `core.stopping` [#corestopping]
+
+Se ejecuta cuando la sesión se está cerrando.
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+}
+```
+
+**Payload.** `{ reason?: string }`, el motivo por el que se cierra la sesión.
+
+### `client.ready` [#clientready]
+
+Se ejecuta cuando el cliente de WhatsApp está conectado y autenticado.
+
+```ts
+'client.ready': async ({ sessionId }) => {
+  logger.info('WhatsApp connected', { sessionId });
+}
+```
+
+**Payload.** `{ sessionId: string }`, el identificador de la sesión actual.
+
+## Hooks de autenticación [#auth-hooks]
+
+### `auth.qr` [#authqr]
+
+Se ejecuta cuando se emite un QR code.
+
+```ts
+'auth.qr': async ({ details }) => {
+  const qr = details?.qr;
+  const attempt = details?.attemptInThisCycle;
+  logger.info('QR code emitted', { attempt });
+  // Send the QR to your own display channel
+}
+```
+
+**Payload**
+
+- `details.qr`, la cadena del QR code
+- `details.attemptInThisCycle`, la cantidad de QR codes emitidos en este ciclo, si está disponible
+
+El host actual activa este hook a partir de su evento interno de QR. Por eso el payload también incluye el envoltorio del evento (`correlationId`, `ts` y `step`). El payload no incluye un campo `sessionId`.
+
+### `auth.authenticated` [#authauthenticated]
+
+Se ejecuta después de una autenticación exitosa.
+
+```ts
+'auth.authenticated': async ({ details }) => {
+  if (!details?.isAuthenticated) return;
+  logger.info('Authenticated', { method: details.method });
+}
+```
+
+**Payload.** Un envoltorio de evento cuyo objeto `details` contiene `isAuthenticated` y, si se conoce, el método de autenticación (`method`). El hook no recibe un campo `sessionId`.
+
+## Hooks de mensajes [#message-hooks]
+
+### `message.received` [#messagereceived]
+
+Se ejecuta cuando llega un mensaje.
+
+```ts
+function getTextMessage(message: unknown) {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as { body?: unknown; from?: unknown; type?: unknown };
+  if (candidate.type !== 'chat') return null;
+  if (typeof candidate.body !== 'string' || typeof candidate.from !== 'string') {
+    return null;
+  }
+
+  return { body: candidate.body, from: candidate.from, type: 'chat' };
+}
+
+'message.received': async ({ message }) => {
+  const msg = getTextMessage(message);
+
+  if (!msg) return;
+
+  logger.info('Text message received', { from: msg.from });
+}
+```
+
+**Payload.** `{ message: unknown }`. Revisa los campos que necesites antes de usarlos.
+
+Para detectar el tipo de mensaje, revisa el campo `type`:
+
+- `'chat'`, mensaje de texto
+- `'image'`, imagen
+- `'video'`, video
+- `'audio'`, nota de voz o mensaje de audio
+- `'document'`, documento o archivo
+- `'sticker'`, sticker
+- `'location'`, ubicación compartida
+
+Para detectar mensajes de grupos, revisa `message.isGroupMsg` o comprueba si el campo `from` termina en `@g.us`.
+
+### `message.sent` [#messagesent]
+
+Este hook informa actualmente del evento `message.any`. Examina el payload si necesitas distinguir los mensajes enviados de otros eventos de mensajes.
+
+```ts
+'message.sent': async ({ message }) => {
+  logger.info('Message sent', { message });
+}
+```
+
+**Payload.** `{ ctx: EventContext; message: unknown }`
+
+### `message.ack` [#messageack]
+
+Se ejecuta cuando llega una confirmación de mensaje.
+
+```ts
+'message.ack': async ({ ack }) => {
+  logger.info('Message acknowledged', { ack });
+}
+```
+
+**Payload.** `{ ctx: EventContext; ack: unknown }`, el contexto del evento y el valor de confirmación de la ejecución.
+
+## Interceptores de mensajes [#message-interceptors]
+
+### `message.send.before` [#messagesendbefore]
+
+Los tipos del SDK declaran este hook, pero el host no lo llama al enviar un mensaje. Devolverlo desde `init()` no intercepta los envíos.
+
+```ts
+'message.send.before': async (
+  input: { to: string; content: unknown },
+  output: { content: unknown; metadata?: Record<string, unknown> }
+) => {
+  // Modify outgoing text before it is sent
+  if (typeof output.content === 'string') {
+    output.content = output.content.replace(/badword/g, '****');
+  }
+}
+```
+
+La estructura del ejemplo documenta el tipo declarado. Si necesitas filtrar los envíos, encapsula tus propias llamadas a `client.sendText()` en una función hasta que el host admita el hook.
+
+### `message.send.after` [#messagesendafter]
+
+Los tipos del SDK declaran este hook, pero el host no lo llama después de enviar un mensaje. Devolverlo desde `init()` no permite observar los envíos.
+
+```ts
+'message.send.after': async (
+  input: { messageId: string; to: string },
+  output: { metadata?: Record<string, unknown> }
+) => {
+  output.metadata = { sentAt: Date.now() };
+}
+```
+
+La estructura del ejemplo documenta el tipo declarado. Si necesitas llevar un registro después de cada envío, encapsula tus llamadas de envío en una función.
+
+## Rutas de API [#api-routes]
+
+### `routes` [#routes]
+
+Devuelve una subaplicación de Hono para que el host la monte en `/plugins/<plugin-name>/`.
+
+```js
+import { Hono } from 'hono';
+
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => {
+      return c.json({ plugin: 'my-plugin', status: 'ok' });
+    });
+
+    app.post('/webhook', async (c) => {
+      const body = await c.req.json();
+      // handle incoming webhook
+      return c.json({ ok: true, body });
+    });
+
+    return app;
+  },
+})
+```
+
+El host monta las rutas automáticamente y las deja accesibles en `/plugins/<plugin-name>/`.
+
+Consulta **[Rutas HTTP en plugins](/docs/plugins/hono-routes)** para obtener más detalles.
+
+## Páginas del panel [#dashboard-pages]
+
+### `pages` [#pages]
+
+Declara las páginas que el plugin quiere mostrar en la barra lateral del panel.
+
+```js
+init: async () => ({
+  pages: [{
+    path: '/',
+    title: 'Plugin Status',
+    icon: '📊',
+    order: 1,
+    description: 'Current plugin status and configuration',
+  }],
+})
+```
+
+**Campos**
+
+- `path`, segmento de ruta declarado. Usa `/` para la entrada actual del panel.
+- `title`, título visible en la barra lateral.
+- `icon`, emoji o nombre de un ícono de Lucide.
+- `order`, metadato opcional de orden. El panel actual no lo usa para ordenar.
+- `description`, metadato opcional. El panel actual no lo muestra.
+
+El panel usa estas declaraciones en su manifiesto y barra lateral, y abre la vista de estado estándar del plugin. El hook por sí solo no agrega una pantalla personalizada.
+
+Consulta **[Páginas del panel](/docs/plugins/dashboard-pages)** para obtener más detalles.
+
+## Herramientas de IA [#ai-tools]
+
+### `tool` [#tool]
+
+Declara una herramienta para que una integración del host la conecte a un agente. Delimita el alcance en la descripción, valida los argumentos y evita acciones que el agente no deba ejecutar. El endpoint actual de MCP no expone las herramientas declaradas por plugins. Consulta [Herramientas de IA](/docs/plugins/ai-tools) para conocer esa limitación.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendWelcomeMessage: {
+      description: 'Send a welcome message to a contact',
+      args: {
+        chatId: z.string().describe('The chat ID to send to'),
+        name: z.string().describe('The contact name'),
+      },
+      execute: async (args, context) => {
+        if (typeof args.chatId !== 'string' || typeof args.name !== 'string') {
+          return 'chatId and name must be strings';
+        }
+
+        await client.sendText(
+          args.chatId,
+          `Welcome, ${args.name}!`
+        );
+        context.logger.info('Welcome message sent', { sessionId: context.sessionId });
+        return `Welcome message sent to ${args.chatId}`;
+      },
+    },
+  },
+})
+```
+
+**Definición de la herramienta**
+
+- `description`, qué hace la herramienta. Los agentes de IA ven esta descripción.
+- `args`, esquema de Zod para los argumentos.
+- `execute`, función que implementa la herramienta.
+
+**Contexto de la herramienta**
+
+- `sessionId`, ID de la sesión actual.
+- `logger`, sistema de registro con ámbito limitado al plugin.
+- `abort`, AbortSignal para cancelar la ejecución.
+
+El contexto de la herramienta no incluye `client`. Si la herramienta necesita métodos de WhatsApp, debe capturar `client` desde `init()`, como en el ejemplo anterior.
+
+Consulta **[Herramientas de IA](/docs/plugins/ai-tools)** para obtener más detalles.
+
+## Limpieza de recursos [#cleanup]
+
+### `dispose` [#dispose]
+
+El host lo llama al cerrar la sesión. Úsalo para liberar recursos.
+
+```ts
+init: async ({ logger }) => ({
+  dispose: async () => {
+    // Close database connections
+    // Flush message queues
+    // Wait for in-flight requests
+    logger.info('Plugin disposed');
+  },
+})
+```
+
+## Hook genérico [#catch-all]
+
+### `event` [#event]
+
+Recibe todos los eventos públicos. Úsalo para reaccionar a eventos que no tengan un hook específico.
+
+```ts
+init: async ({ logger }) => ({
+  event: async ({ event, payload }) => {
+    logger.debug('Event received', { event, payload });
+  },
+})
+```
+
+**Entrada.** `{ event: string; payload: unknown }`
+
+Usa hooks específicos cuando puedas. Son más fáciles de probar y evitan ejecutar el manejador genérico por cada evento.
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)**, pasos para crear tu primer plugin
+- **[Referencia de PluginClient](/docs/plugins/plugin-client)**, métodos disponibles del cliente
+- **[PluginInput](/docs/plugins/plugin-input)**, datos que recibe el plugin

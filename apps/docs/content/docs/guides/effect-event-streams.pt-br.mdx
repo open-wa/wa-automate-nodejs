@@ -1,0 +1,135 @@
+---
+title: Consuma eventos com Effect
+description: Processe eventos do WhatsApp em ordem, em lotes ou com limpeza automática usando Effect junto com os callbacks comuns.
+sourceHash: d3f8652c665b9608c92eab2741b6ac2659e6bd19
+---
+
+# Consuma eventos com Effect
+
+Use listeners comuns para que a aplicação reaja imediatamente. Adicione uma assinatura do Effect quando um consumidor separado precisar processar eventos em sequência ou em lotes, ou liberar recursos automaticamente. Cada assinante do PubSub recebe o fluxo de forma independente.
+
+Os exemplos usam Effect 4. Instale a mesma versão de `effect` que `@open-wa/hyperemitter` usa. O comando `npm view @open-wa/hyperemitter dependencies` mostra a versão. Assim, os dois usam o mesmo runtime do Effect.
+
+## Execute um callback e um consumidor de fila [#run-a-callback-and-a-queued-consumer]
+
+Instale o emissor independente e a versão correspondente do Effect.
+
+```sh
+npm install @open-wa/hyperemitter effect@4.1.5
+```
+
+Salve o exemplo em `events.mjs`. Ele funciona sem uma sessão do WhatsApp.
+
+```js
+import { EventEmitter } from '@open-wa/hyperemitter';
+import { Effect, PubSub } from 'effect';
+
+const events = new EventEmitter();
+
+await Effect.runPromise(
+  Effect.scoped(Effect.gen(function* () {
+    yield* events.onScoped('app.job.finished', ({ jobId }) => {
+      console.log('Callback:', jobId);
+    });
+
+    const subscription = yield* events.subscribe();
+    events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+    const { event, args } = yield* PubSub.take(subscription);
+    console.log('Queued:', event, args[0].jobId);
+  })).pipe(Effect.ensuring(events.close())),
+);
+```
+
+Execute `node events.mjs`. O script exibe:
+
+```text
+Callback: daily-summary
+Queued: app.job.finished daily-summary
+```
+
+O callback roda dentro de `emit()`. O consumidor da fila recebe o mesmo objeto de payload em `args[0]`. Ao fechar o escopo do consumidor, o Effect remove a assinatura e o callback associado ao escopo. O finalizador fecha o emissor que pertence ao aplicativo.
+
+## Use o fluxo compartilhado do open-wa [#use-open-was-shared-feed]
+
+Troque o emissor independente por `ev` de `@open-wa/wa-automate` para observar sessões ou compartilhar eventos entre arquivos. Se precisar dos eventos de autenticação, crie a assinatura antes de chamar `create()`, pois o fluxo padrão não reenvia eventos anteriores. No escopo do Effect do seu aplicativo, use este exemplo.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+import { Effect, PubSub } from 'effect';
+
+const observeReady = Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  while (true) {
+    const frame = yield* PubSub.take(subscription);
+    if (frame.event !== 'client.ready') continue;
+    const [payload, sessionId, namespace] = frame.args;
+    console.log('Ready:', sessionId, namespace, payload);
+  }
+});
+```
+
+Execute o consumidor no escopo responsável pelas tarefas do seu aplicativo. Os frames nativos globais contêm os três argumentos do callback. O open-wa também encaminha os aliases de sessão habilitados. Filtre por um único padrão de nomes para evitar processar um evento nativo e seu alias como duas mensagens. O fluxo pode incluir dados de vinculação e de sessão. Selecione apenas os campos de que seu consumidor precisa.
+
+Enquanto a assinatura está ativa, ela mantém os eventos que aguardam na sua fila. Encerre o escopo da assinatura quando o consumidor parar. Quando um cliente do WhatsApp para, apenas a conexão de encaminhamento desse cliente é encerrada. Evite fechar o `ev` compartilhado no finalizador de um consumidor.
+
+## Consuma um stream tipado [#consume-a-typed-stream]
+
+O `client.events` fornece frames tipados no formato `{ event, payload }`. O `HyperEmitter<TMap>` independente usa a mesma interface. Assim, você pode rodar este exemplo completo sem conectar uma sessão. Salve-o como `typed-events.ts`.
+
+```ts
+import { HyperEmitter } from '@open-wa/hyperemitter';
+import { Effect, Stream } from 'effect';
+
+type Events = {
+  'app.job.finished': { jobId: string };
+  'app.status': { state: string };
+};
+
+const events = new HyperEmitter<Events>();
+events.pubsub({ strategy: 'sliding', capacity: 16, replay: 2 });
+events.emit('app.status', { state: 'ready' });
+events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+await Effect.runPromise(
+  events.stream().pipe(
+    Stream.filter(frame => frame.event === 'app.job.finished'),
+    Stream.take(1),
+    Stream.runForEach(frame =>
+      Effect.sync(() => console.log('Stream:', frame.payload.jobId)),
+    ),
+    Effect.ensuring(events.close()),
+  ),
+);
+```
+
+Execute com seu runner de TypeScript, por exemplo, `bun run typed-events.ts`. A saída é `Stream: daily-summary`. As duas posições de replay retêm de propósito os dois eventos emitidos antes de o stream começar a ser consumido. Sem replay, o stream só recebe eventos emitidos depois do início da assinatura. O `Stream.runForEach()` processa os frames selecionados em sequência. Adicione processamento em lotes ou concorrência explicitamente se o consumidor precisar.
+
+## Escolha a retenção de eventos do consumidor [#choose-retention-for-your-consumer]
+
+Configure o hub compartilhado uma vez, antes de outros módulos se inscreverem.
+
+```ts
+ev.pubsub({ strategy: 'sliding', capacity: 256 });
+```
+
+Use a estratégia sliding quando o monitor precisar priorizar eventos recentes em relação aos que aguardam na fila. Use dropping quando os eventos que já estão na fila tiverem prioridade sobre os novos. As duas políticas podem perder eventos. O padrão sem limite evita rejeições por falta de espaço, mas um consumidor ativo que processa devagar pode acumular cada vez mais eventos na fila.
+
+O `ev.pubsubStatus` informa quais publicações do emissor foram aceitas ou rejeitadas. Um frame aceito ainda pode estar aguardando processamento. Na estratégia sliding, os frames removidos da fila não contam como rejeições. Se precisar confirmar a conclusão, implemente essa confirmação no seu consumidor. Um fluxo em memória não garante a entrega após a reinicialização do processo.
+
+## Aguarde os callbacks quando necessário [#wait-for-callback-work-when-needed]
+
+Se uma operação do aplicativo precisar aguardar seus listeners diretos, use `emitAsync()` ou `emitEffect()`. A publicação, por si só, não garante que o trabalho terminou.
+
+```ts
+await ev.emitAsync('app.job.finished', { jobId: 'daily-summary' });
+// Or, inside an Effect generator:
+// yield* ev.emitEffect('app.job.finished', { jobId: 'daily-summary' });
+```
+
+Esses métodos aguardam o trabalho dos callbacks diretos, inclusive as Promises ou os Effects que eles retornam. Os métodos não aguardam os consumidores de fila. Registre o listener do Effect com `onScoped()` se o trabalho precisar ser interrompido ao fechar o escopo. Uma operação externa que retorna uma Promise precisa oferecer seu próprio mecanismo de cancelamento.
+
+Acesse o PubSub diretamente com `ev.pubsub()`. A publicação via `PubSub.publish()` só chega aos consumidores de fila. Use os métodos de emissão do emissor para entregar o mesmo evento aos callbacks e aos consumidores de fila.
+
+Consulte a [referência do HyperEmitter](/docs/reference/hyperemitter) para ver os retornos exatos dos métodos, as opções de buffer, os contadores e o comportamento no encerramento.
+

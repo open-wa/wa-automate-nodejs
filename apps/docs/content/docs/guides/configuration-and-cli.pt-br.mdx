@@ -1,0 +1,259 @@
+---
+title: Configuração e CLI
+description: Configure uma sessão por arquivo de configuração, variáveis de ambiente WA_ ou opções de linha de comando da Easy API e carregue plugins.
+sourceHash: 013260e7cd9d765393ae2326d388eefae352ec43
+---
+
+# Configuração e CLI
+
+O open-wa aceita as mesmas opções em qualquer contexto. No SDK, passe um objeto a `create()`. Na Easy API, use um arquivo de configuração, variáveis de ambiente `WA_*` e opções de linha de comando. Veja quando cada fonte se aplica e qual tem prioridade.
+
+## Opções comuns [#common-settings]
+
+Use o [verificador de configuração](/docs/tools/config-checker) para validar configurações em JSON e revisar as referências a variáveis de ambiente.
+
+- `sessionId` dá um nome à sessão e mantém seu login separado das outras sessões.
+- `sessionDataPath` define onde salvar o arquivo criptografado de login, `<sessionId>.data.json`. O padrão é o diretório de trabalho.
+- `headless` define se o navegador roda em segundo plano, que é o padrão, ou com a janela visível.
+- `useChrome` / `executablePath` definem qual navegador executar.
+- `qrTimeout` / `authTimeout` definem quanto tempo esperar pela leitura do QR code e pelo login.
+- `licenseKey` libera os [recursos que exigem licença](/docs/licensing/pricing).
+- `chromiumArgs` adiciona argumentos do navegador, como um proxy de saída. Consulte [Use um proxy de saída](/docs/guides/proxying-a-session).
+- `linkCode` permite fazer login com um [código de vinculação](/docs/sessions/link-code) em vez de um QR code.
+- `port`, `host`, `apiKey` definem onde a Easy API aceita conexões e qual chave ela exige. Por padrão, ela usa a porta `8080` em `localhost`, sem chave.
+
+## Todas as opções [#every-setting]
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
+
+## No SDK [#in-the-sdk]
+
+Passe as opções diretamente para `create()`.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  headless: true,
+  qrTimeout: 0,
+  authTimeout: 60,
+  licenseKey: process.env.WA_LICENSE_KEY,
+});
+```
+
+O método `create()` usa somente o objeto que você passa. Ele não lê variáveis de ambiente `WA_*` nem procura arquivos de configuração. Leia as variáveis de ambiente no seu código, como no exemplo, ou importe o arquivo de configuração e passe o objeto. Os projetos criados com `npm init @open-wa` já fazem isso.
+
+## Na Easy API [#in-the-easy-api]
+
+A Easy API (`npx @open-wa/wa-automate`) combina quatro fontes. Cada fonte substitui valores das fontes anteriores.
+
+1. Valores padrão do schema
+2. Arquivo de configuração
+3. Variáveis de ambiente `WA_*`
+4. Opções de linha de comando
+
+A Easy API substitui os arrays por inteiro. Assim, uma lista `plugins` de uma fonte com prioridade maior substitui a lista anterior.
+
+### Arquivos de configuração [#config-files]
+
+A CLI procura a configuração no diretório atual e usa a primeira que encontrar, nesta ordem.
+
+1. A chave `wa` em `package.json`
+2. `wa.config.js`, `wa.config.cjs`, `wa.config.mjs`
+3. `wa.config.ts`, `wa.config.mts`, `wa.config.cts`
+4. `wa.config.json`
+5. `.warc`, `.warc.json`
+6. `cli.config.js`, `cli.config.json`
+
+Use `--config ./path/to/file` para carregar um arquivo específico. Um arquivo de configuração pode exportar um objeto ou uma função que retorna um objeto. Você pode usar arquivos TypeScript diretamente.
+
+<Tabs items={['TypeScript', 'JSON']}>
+<Tab value="TypeScript">
+
+```ts title="wa.config.ts"
+import { defineConfig } from '@open-wa/config';
+
+export default defineConfig({
+  sessionId: 'sales',
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey: process.env.WA_API_KEY,
+  sessionDataPath: process.env.WA_SESSION_DATA_PATH,
+  licenseKey: process.env.WA_LICENSE_KEY,
+  qrTimeout: 0,
+});
+```
+
+</Tab>
+<Tab value="JSON">
+
+```json title="wa.config.json"
+{
+  "sessionId": "sales",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "qrTimeout": 0
+}
+```
+
+Mantenha segredos como `apiKey` e `licenseKey` fora dos arquivos JSON. Forneça esses valores por variáveis de ambiente.
+
+</Tab>
+</Tabs>
+
+### Variáveis de ambiente [#environment-variables]
+
+Você pode definir qualquer opção com uma variável `WA_`. A Easy API remove o prefixo e converte o restante de `SNAKE_CASE` para o nome da opção em camelCase. Por exemplo, `WA_SESSION_ID` define `sessionId`. Os valores são convertidos de acordo com o tipo da opção.
+
+- `true`, `1`, `yes` e `on` viram `true`. Já `false`, `0`, `no` e `off` viram `false`.
+- Strings numéricas viram números nas opções numéricas.
+- Valores que começam com `{` ou `[` são interpretados como JSON nas opções que aceitam objetos ou arrays.
+
+| Variável | Opção |
+| --- | --- |
+| `WA_SESSION_ID` | `sessionId` |
+| `WA_PORT` | `port` |
+| `WA_HOST` | `host` |
+| `WA_API_KEY` | `apiKey` |
+| `WA_SESSION_DATA_PATH` | `sessionDataPath` |
+| `WA_LICENSE_KEY` | `licenseKey` |
+| `WA_LINK_CODE` | `linkCode` |
+| `WA_HEADLESS` | `headless` |
+| `WA_USE_CHROME` | `useChrome` |
+| `WA_QR_TIMEOUT` | `qrTimeout` |
+| `WA_AUTH_TIMEOUT` | `authTimeout` |
+| `WA_PLUGINS` | `plugins` (array JSON) |
+| `WA_PLUGIN_CONFIG` | `pluginConfig` (objeto JSON) |
+
+Alguns nomes fogem à regra. `WA_DEBUG` define `devtools`, `WA_BROWSER_WS_ENDPOINT` define `browserWSEndpoint`, `WA_BYPASS_CSP` define `bypassCSP` e `WA_USE_LIGHTPANDA` define `useLightpanda`. A chave de criptografia da sessão também aceita `OPENWA_SESSION_DATA_ENCRYPTION_KEY` e `OPENWA_SESSION_DATA_ENCRYPTION_KEY_FILE`. A Easy API ignora outros nomes, como `PORT` ou `API_KEY`. Se a sua plataforma usa esses nomes, faça o mapeamento no arquivo de configuração.
+
+### Opções de linha de comando [#command-line-flags]
+
+| Opção da CLI | Opção de configuração | Descrição |
+| --- | --- | --- |
+| `--session-id sales` | `sessionId` | Dá um nome à sessão. |
+| `--port 8080`, `-p` | `port` | Define a porta que aceita conexões. |
+| `--host 127.0.0.1`, `-h` | `host` | Define o endereço no qual a API aceita conexões. |
+| `--api-key "key"`, `--key`, `-k` | `apiKey` | Exige o cabeçalho `X-API-Key` nas requisições à API. Defina uma chave antes de expor a API fora da sua máquina. |
+| `--license-key "key"`, `-l` | `licenseKey` | Define a chave de licença para os recursos que a exigem. |
+| `--config ./wa.config.ts`, `-c` | — | Carrega um arquivo de configuração específico. |
+| `--headless`, `--headful` | `headless` | Executa o navegador com a janela oculta ou visível. |
+| `--use-chrome`, `--use-chromium`, `--use-lightpanda` | navegador | Seleciona o navegador a executar. |
+| `--qr-timeout 0` | `qrTimeout` | Define quantos segundos esperar pela leitura do QR code. Com `0`, a espera é por tempo indeterminado. |
+| `--no-dashboard`, `--dashboard-port` | `dashboard`, `dashboardPort` | Desativa o painel ou muda sua porta. |
+| `--no-ezqr` | `ezqr` | Desativa o endpoint `/qr`. |
+| `--ephemeral` | `ephemeral` | Não afeta o login, que sempre fica salvo no arquivo de sessão. |
+| `--log-console`, `--log-level`, `--verbose` | logs | Exibe os logs do navegador, define o nível dos logs ou ativa a saída de depuração. |
+| `--sandbox-chats`, `--sandbox-isolation` | `sandboxChats` | Isola o código executado em nome de um chat. Veja abaixo. |
+| `--mcp` | `mcp.enabled` | Ativa o [servidor MCP](/docs/guides/mcp) em `/mcp`. |
+| `--router` | `router` | Conecta uma sessão licenciada ao roteador do open-wa para obter um endereço HTTPS público. Consulte [Configuração do ChatGPT](/docs/guides/chatgpt-always-on). |
+| `--pm2`, `--name` | — | Executa com PM2 usando o nome de processo informado. |
+
+A CLI não oferece uma opção para o código de vinculação. Defina `linkCode` no arquivo de configuração ou use `WA_LINK_CODE`. O código aparece no terminal.
+
+Por exemplo, este comando:
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --license-key "$WA_LICENSE_KEY"
+```
+
+é equivalente a este arquivo de configuração:
+
+```ts
+export default {
+  sessionId: 'sales',
+  apiKey: process.env.WA_API_KEY,
+  licenseKey: process.env.WA_LICENSE_KEY,
+};
+```
+
+### Escolha um navegador [#choose-a-browser]
+
+A CLI não baixa um navegador durante a instalação. Por padrão, ela usa o Google Chrome instalado. Se não o encontrar, pergunta qual navegador deve baixar.
+
+- **Chrome for Testing** funciona com todos os recursos, inclusive vídeo e mídia.
+- **Chromium** pode não ter alguns codecs proprietários de áudio e vídeo.
+- **Lightpanda** é leve, mas ainda é experimental para o WhatsApp. Ele não oferece renderização, vídeo nem capturas de tela.
+
+Use `--use-chrome`, `--use-chromium` ou `--use-lightpanda` (ou `--lightpanda`) para escolher o navegador diretamente e baixá-lo quando necessário. Os downloads ficam em cache por usuário, e a CLI guarda sua escolha. Na primeira execução, se não houver navegador instalado nem terminal para perguntar, você precisa usar uma dessas opções. Defina `browser.download: 'never'` para bloquear downloads.
+
+No modo Lightpanda, a CLI baixa a versão 1.0.5 na primeira execução. O endpoint `/qr` e o QR code no terminal continuam funcionando. O modo é experimental. Você pode vincular a sessão, reiniciar com o login salvo e enviar textos e imagens. O envio de figurinhas e áudios, o Live Portal e as capturas de tela estão indisponíveis. Atualmente, quanto mais tempo a sessão conectada roda, mais memória e CPU ela usa em comparação com o Chrome. Use o Chrome para sessões de longa duração.
+
+### Opções que ainda não têm efeito [#flags-that-do-nothing-yet]
+
+A CLI aceita estas opções antigas, mas só exibe um aviso.
+
+| Opção da CLI | O que usar |
+| --- | --- |
+| `--webhook`, `-w` | Carregue `@open-wa/integration-webhook`. Consulte [Receba webhooks](/docs/guides/receive-webhooks). |
+| `--ready-webhook`, `--stats`, `--generate-api-docs`, `--tunnel` | Ainda não há substituto. A documentação da API fica sempre em `/api-docs/`. |
+| `--chatwoot-url`, `--twilio-webhook`, `--bot-press-url` | Use a [integração com o Chatwoot](/docs/guides/chatwoot) ou outro plugin. |
+
+A CLI não interpreta `--api-host`. Use `--host` para definir o endereço em que a API aceita conexões. A opção `--mcp` ativa o MCP com os valores padrão. Defina outras opções do MCP, como o destino do código de aprovação, em um arquivo de configuração.
+
+## Código de chat em sandbox [#sandboxed-chat-code]
+
+A opção `sandboxChats` isola o código ou as ferramentas que um chat pede explicitamente para rodar em `executeInChatSandbox`. Os manipuladores comuns de mensagens continuam iguais e você não ganha um navegador por chat. Use `true` para aplicar a política de processo ou informe um objeto para definir o isolamento e os limites.
+
+```ts
+export default defineConfig({
+  sandboxChats: {
+    isolation: 'container', // worker | process | container
+    timeoutMs: 30_000,
+    idleTimeoutMs: 300_000,
+    memoryMb: 256,
+    concurrency: 1,
+    filesystem: 'none', // none | read-only | workspace
+    network: 'none', // none | allowlist
+    networkAllowlist: [],
+    env: 'none',
+    capabilities: ['sendText'],
+  },
+});
+```
+
+Use `container` para código em que você não confia. A política `process` remove variáveis globais e o acesso ao ambiente e ao sistema de arquivos. Ela também limita tempo, memória e volume de saída. O modelo de permissões do Node funciona como uma segunda camada de defesa e não oferece isolamento completo. A política `worker` protege apenas a disponibilidade na execução de código confiável. As políticas de worker e processo negam acesso ao sistema de arquivos, à rede e ao ambiente. Para liberar esses acessos, use `container`.
+
+## Plugins [#plugins]
+
+A opção `plugins` lista os plugins a carregar, pelo nome do pacote npm ou pelo caminho do arquivo. Cada módulo precisa ter uma exportação padrão ou uma exportação nomeada `plugin`.
+
+```ts
+export default {
+  plugins: [
+    '@open-wa/integration-webhook',
+    '@open-wa/integration-chatwoot',
+    './plugins/my-local-plugin',
+  ],
+};
+```
+
+O objeto `pluginConfig` guarda as opções de cada plugin usando o nome do plugin (`meta.name`) como chave. Esse nome pode ser diferente do nome do pacote. Se o plugin definir um schema de configuração, o open-wa valida suas opções antes de iniciá-lo.
+
+```ts
+export default {
+  plugins: ['@open-wa/integration-webhook', './plugins/moderation'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://your-app.example/webhooks/open-wa',
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+    moderation: { apiKey: process.env.MODERATION_API_KEY },
+  },
+};
+```
+
+## Mantenha segredos fora da configuração [#keep-secrets-out-of-config]
+
+Leia `apiKey`, `licenseKey`, segredos de webhook e tokens de plugins a partir do ambiente. Mantenha esses valores fora dos arquivos versionados. Inclua `.env` no `.gitignore` e use o gerenciador de segredos da plataforma em produção. Evite registrar objetos inteiros de configuração, pois `pluginConfig` costuma conter tokens. Veja exemplos completos em [Segredos de configuração](/docs/guides/config-secrets).
+
+## Conteúdo relacionado [#related]
+
+- [Explorador de configurações](/docs/guides/config-explorer)
+- [Eventos de sessão](/docs/sessions/session-events)
+- [Coloque em produção](/docs/operations/go-to-production)
+

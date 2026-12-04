@@ -1,0 +1,19 @@
+---
+title: "Explorador de configurações"
+description: "Consulte qualquer opção do open-wa e copie-a como entrada de arquivo de configuração, opção da CLI ou variável de ambiente."
+icon: "SlidersHorizontal"
+sourceHash: 178b80a4637717842afdc176c11d9e79f7754f64
+---
+
+# Explorador de configurações
+
+Você pode definir qualquer opção em um arquivo de configuração como `wa.config.ts`. Algumas também têm uma opção da CLI, e a maioria tem uma variável de ambiente `WA_*`. Busque uma opção, filtre por grupo e alterne entre os três formatos. A tabela e o trecho de código acompanham o formato selecionado. Quando uma opção aparece como `config file only`, ela não tem um argumento ou uma variável no formato escolhido. Opções aninhadas aparecem com o caminho completo.
+
+Para ver todos os tipos e valores padrão, consulte [todas as opções](/docs/guides/configuration-and-cli#every-setting).
+
+<ConfigExplorer />
+
+<Callout type="info">
+Por exemplo, `mcp.enabled` é uma opção aninhada no arquivo de configuração. Já `WA_MCP` define o objeto `mcp` inteiro em JSON. A CLI não aceita `--mcp`. Algumas opções também têm uma forma curta, como `-p` para `--port`.
+</Callout>
+

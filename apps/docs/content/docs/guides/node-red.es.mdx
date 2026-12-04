@@ -1,0 +1,160 @@
+---
+title: Integración con Node-RED
+description: Crea flujos de WhatsApp sin código en Node-RED que llaman a métodos de la Easy API y reaccionan a mensajes entrantes.
+sourceHash: f72416a099d0c028b97cb41326512957fd047661
+---
+
+# Integración con Node-RED
+
+`@open-wa/node-red` conecta Node-RED con una Easy API en ejecución para que puedas crear flujos de WhatsApp sin programar un servicio. Tiene tres tipos de nodo: el nodo de configuración `owa-server`, `Command` y `Listen`. La paleta no incluye nodos separados para el envío, la recepción, la sesión o el contenido multimedia. `Command` llama a cualquier método y `Listen` se suscribe a cualquier listener.
+
+## Requisitos previos [#prerequisites]
+
+- Node-RED 5.x y Node.js disponibles en el equipo que ejecuta el flujo.
+- Una instancia de la Easy API en ejecución con una cuenta de WhatsApp vinculada.
+- La URL base de la Easy API, por ejemplo, `http://localhost:8080`.
+- La clave de la Easy API, si iniciaste la sesión con `--api-key`.
+
+## Instalar el paquete [#install-the-package]
+
+Instala el paquete en el directorio de usuario de Node-RED para que aparezca en la paleta:
+
+```bash
+cd ~/.node-red
+npm install @open-wa/node-red
+node-red
+```
+
+Abre `http://127.0.0.1:1880`, elige **Manage palette** y confirma que el paquete `@open-wa/node-red` esté instalado. El nombre del paquete es `@open-wa/node-red`. La guía anterior de `@open-wa/node-red-contrib-wa-automate` describe otro paquete y otra paleta.
+
+## Conectar con la Easy API [#connect-to-easy-api]
+
+Inicia una sesión de la Easy API por separado. Este ejemplo usa una dirección de loopback y requiere que Node-RED y la Easy API se ejecuten en el mismo equipo. Sustituye el marcador de la clave de API por un secreto local antes de ejecutar el comando. Para acceder de forma remota, sigue las [indicaciones de red y seguridad](/docs/operations/security-and-deployment) y usa una dirección de API accesible desde el servidor de Node-RED.
+
+```bash
+export WA_API_KEY="replace-with-your-api-key"
+npx @open-wa/wa-automate --session-id sales --api-key "$WA_API_KEY"
+```
+
+En Node-RED, agrega el nodo de configuración **owa-server** y completa estos campos:
+
+| Campo | Valor |
+| --- | --- |
+| Name | Una etiqueta como `sales Easy API`. |
+| URL | La URL base de la Easy API, por ejemplo, `http://localhost:8080`. |
+| Key | El mismo valor que pasaste a `--api-key`. Deja el campo vacío solo si la API no tiene clave. |
+
+El nodo conecta un [SocketClient](/docs/guides/socket-client) a esa URL. Omite cualquier texto de ayuda del nodo que mencione `--socket`. La versión 5 ya no lo usa.
+
+## Nodos [#the-nodes]
+
+### Nodo de configuración `owa-server` [#owa-server-configuration-node]
+
+Guarda `name`, `url` y el campo opcional `key`. Informa si hay conexión, desconexión o un error de conexión, y mantiene el cliente disponible para el flujo.
+
+### `Command` [#command]
+
+La etiqueta visible en la paleta es **Command** y el tipo en tiempo de ejecución es `cmd`. Carga los nombres de los comandos desde `/meta/basic/commands` y llama al método seleccionado a través del servidor configurado. Configura `method` y el JSON de `args` en el nodo o proporciona `msg.method` y `msg.args` en tiempo de ejecución. El comando espera la conexión al servidor y tiene un tiempo de espera predeterminado de 30 segundos. Configura `timeout` como `-1` solo si quieres permitir una espera indefinida.
+
+Para `sendText`, el objeto de argumentos tiene esta forma:
+
+```json
+{
+  "to": "1234567890@c.us",
+  "content": "Hello from Node-RED"
+}
+```
+
+### `Listen` [#listen]
+
+La etiqueta visible en la paleta es **Listen** y el tipo en tiempo de ejecución es `listen`. Carga los nombres de los listeners desde `/meta/basic/listeners`, registra un listener en el servidor y emite los datos recibidos como `msg.payload`. Usa `onMessage` para los eventos de mensaje entrante. El listener se detiene cuando el nodo se cierra.
+
+## Flujo importable de respuesta automática [#importable-echo-flow]
+
+Importa este JSON desde el menú de Node-RED (**Import** → **Clipboard**). Edita `url` y `key` en el nodo de configuración `owa-server` antes de desplegar el flujo. El flujo escucha `onMessage` y envía `pong` solo cuando el texto del mensaje entrante coincide exactamente con `ping`, sin distinguir mayúsculas ni contar los espacios al inicio y al final. El flujo responde por WhatsApp, así que despliégalo solo si quieres responder a los mensajes que coincidan.
+
+```json
+[
+  {
+    "id": "openwa-tab",
+    "type": "tab",
+    "label": "open-wa echo",
+    "disabled": false,
+    "info": "Echo inbound messages through the v5 Easy API client"
+  },
+  {
+    "id": "openwa-server",
+    "type": "owa-server",
+    "name": "sales Easy API",
+    "url": "http://localhost:8080",
+    "key": "REPLACE_WITH_API_KEY"
+  },
+  {
+    "id": "openwa-listen",
+    "type": "listen",
+    "z": "openwa-tab",
+    "name": "incoming messages",
+    "server": "openwa-server",
+    "listener": "onMessage",
+    "x": 170,
+    "y": 120,
+    "wires": [["openwa-format"]]
+  },
+  {
+    "id": "openwa-format",
+    "type": "function",
+    "z": "openwa-tab",
+    "name": "make echo command",
+    "func": "const message = msg.payload || {};\nif (!message.from || typeof message.body !== 'string' || message.body.trim().toLowerCase() !== 'ping') return null;\nmsg.method = 'sendText';\nmsg.args = { to: message.from, content: 'pong' };\nreturn msg;",
+    "outputs": 1,
+    "x": 390,
+    "y": 120,
+    "wires": [["openwa-command"]]
+  },
+  {
+    "id": "openwa-command",
+    "type": "cmd",
+    "z": "openwa-tab",
+    "name": "sendText",
+    "server": "openwa-server",
+    "method": "sendText",
+    "args": "{}",
+    "timeout": "30",
+    "x": 610,
+    "y": 120,
+    "wires": [["openwa-debug"]]
+  },
+  {
+    "id": "openwa-debug",
+    "type": "debug",
+    "z": "openwa-tab",
+    "name": "send result",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "x": 820,
+    "y": 120,
+    "wires": []
+  }
+]
+```
+
+El valor `REPLACE_WITH_API_KEY` es un marcador de posición. Guarda el secreto real fuera del repositorio. El nodo guarda `key` como propiedad normal del flujo en lugar de declararla como credencial de Node-RED. Evita publicar o compartir flujos exportados que contengan una clave real. Limita el acceso al editor de Node-RED y a los flujos exportados. Confirma que la URL y la clave de `owa-server` coincidan con las de la Easy API en ejecución.
+
+## Solución de problemas [#troubleshooting]
+
+Para comprobar el estado de la sesión, consulta [comprobar que la sesión esté lista](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+| Síntoma | Comando u observación | Resultado esperado | Qué hacer |
+| --- | --- | --- | --- |
+| `owa-server` sigue desconectado | `curl -sS http://localhost:8080/health` | HTTP `200` indica que puedes acceder a la API. Revisa `connected` y `session.ready` para conocer el estado de la sesión de WhatsApp. `/health` es público y no comprueba la clave de API. | Si se rechaza la conexión, inicia la Easy API o corrige la URL y el puerto. Si la sesión todavía no está lista, completa la autenticación antes de depurar Node-RED. Para comprobar una clave configurada, usa la solicitud de metadatos de abajo. |
+| La solicitud de metadatos devuelve `401` | `curl -i -H "X-API-Key: $WA_API_KEY" http://localhost:8080/meta/basic/commands` | La respuesta enumera los metadatos de los comandos. | Coloca la misma clave en **owa-server → Key**. La API rechaza una clave vacía o distinta. |
+| `Command` muestra “Waiting for socket connection” | Revisa el estado de `owa-server` y la solicitud de metadatos anterior. | El nodo de servidor se conecta y se carga la lista de comandos. | Corrige la URL o la clave del nodo y vuelve a desplegar el flujo. Si puedes acceder a la Easy API y la sesión aún no está lista, completa primero la autenticación de WhatsApp. |
+| Un `ping` que coincide se queda sin respuesta | Revisa el estado del nodo `Listen` y la respuesta de `/meta/basic/listeners`. | El nodo debe mostrar `listening` y `onMessage` debe aparecer en la lista. | Confirma que el cuerpo del mensaje sea `ping`, que la sesión esté lista y que el nodo **Command** use `sendText`. El flujo omite los demás mensajes. |
+| `sendText` agota el tiempo de espera | Revisa el estado de `Command`. | El nodo informa que se agotó el tiempo de espera después de los segundos configurados. | Revisa el ID del chat (`@c.us` o `@g.us`), el estado de la sesión y los registros de la Easy API. Aumenta el tiempo de espera solo si sabes que la operación es lenta. |
+
+## Temas relacionados [#related]
+
+- [Inicio rápido de la Easy API](/docs/getting-started/easy-api)
+- [SocketClient](/docs/guides/socket-client)
+- [Recibir webhooks](/docs/guides/receive-webhooks)

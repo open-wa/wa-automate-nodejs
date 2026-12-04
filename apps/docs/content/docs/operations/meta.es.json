@@ -1,0 +1,12 @@
+{
+  "title": "Operaciones",
+  "icon": "ShieldCheck",
+  "pages": [
+    "go-to-production",
+    "security-and-deployment",
+    "best-practices",
+    "rate-limits",
+    "logging-and-audit",
+    "error-handling"
+  ]
+}

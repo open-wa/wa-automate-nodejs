@@ -1,0 +1,205 @@
+---
+title: Referensi PluginClient
+description: Panggil metode WhatsApp seperti sendText dan getContact dari dalam plugin.
+sourceHash: 3bbc1916ddfe2bed51504c8271c4b715a36bc584
+---
+
+# Referensi PluginClient
+
+Plugin memanggil metode WhatsApp melalui `PluginClient`. Objek ini tersedia sebagai `client` di `PluginInput` dan meneruskan setiap panggilan ke metode klien untuk sesi yang terhubung. Akses langsung ke browser tidak tersedia, dan kode plugin tetap berjalan di host yang sama.
+
+## Cara kerja [#what-it-is]
+
+- Bertindak sebagai proxy yang meneruskan panggilan metode ke klien sesi yang terhubung.
+- Tersedia sebagai `client` di `PluginInput` plugin Anda.
+- Menggunakan koneksi host ke sesi tanpa mengeksposnya ke kode plugin.
+- Meneruskan nama metode melalui `ask()` tanpa daftar metode yang diizinkan oleh SDK.
+
+## Batas antarmuka [#what-it-isnt]
+
+- Akses browser dan CDP berada di luar antarmuka ini. Perintah CDP, halaman dan DOM-nya, serta cookie tidak tersedia.
+- `PluginClient` tidak menyediakan metode sistem file. Kode plugin tepercaya yang berjalan dalam proses host tetap memiliki izin OS yang sama dengan proses tersebut.
+- Host meneruskan panggilan metode lewat transport yang dikelola. Antarmuka proxy ini tidak menyediakan akses ke WebSocket mentah.
+
+## Panggil metode apa pun [#call-any-method]
+
+### `ask(method, args?)` [#askmethod-args]
+
+Panggil metode klien berdasarkan namanya pada sesi yang terhubung. `ask()` meneruskan nama tanpa memeriksanya terhadap daftar izin. Anda dapat memanggil metode apa pun yang tersedia pada sesi tersebut.
+
+```ts
+// Send a text message
+const messageId = await client.ask<string>('sendText', ['1234567890@c.us', 'Hello']);
+
+// Get host number
+const number = await client.ask<string>('getHostNumber');
+
+// Get a contact
+const contact = await client.ask('getContact', ['1234567890@c.us']);
+```
+
+**Parameter**
+
+- `method`, nama metode, misalnya `'sendText'`, `'sendImage'`, atau `'getHostNumber'`
+- `args`, argumen yang diteruskan. Gunakan array `['arg1', 'arg2']` atau record `{ key: 'value' }`.
+
+**Nilai kembalian** — `Promise<T>`, nilai kembalian metode dengan tipe sesuai parameter generik.
+
+## Listener event [#event-listener]
+
+### `listen(listener, callback)` [#listenlistener-callback]
+
+SDK mempertahankan metode ini untuk kompatibilitas antarmuka. Host saat ini belum mendukung listener klien langsung. Saat dipanggil, metode ini mencatat peringatan, melewati pendaftaran callback, dan menyelesaikan promise dengan string penanda `'noop'`. Kembalikan hook event dari `init()` untuk mendengarkan event.
+
+```ts
+const result = await client.listen('onMessage', (data) => {
+  console.log('Message received:', data);
+});
+// Current host result: 'noop'; the callback is not registered.
+```
+
+**Parameter**
+
+- `listener`, nama listener, misalnya `'onMessage'` atau `'onAnyMessage'`
+- `callback`, fungsi callback yang menerima data event
+
+**Nilai kembalian** — `Promise<string>`, saat ini bernilai `'noop'`. Klien tidak memiliki alur untuk berhenti berlangganan. Gunakan `events` atau hook bernama dari `PluginInput` untuk membuat subscription.
+
+## Metode praktis [#convenience-methods]
+
+Metode bertipe ini tersedia untuk operasi umum. Semuanya meneruskan panggilan ke `ask()`.
+
+### `sendText(to, content)` [#sendtextto-content]
+
+Kirim pesan teks.
+
+```ts
+const messageId = await client.sendText('1234567890@c.us', 'Hello!');
+```
+
+**Nilai kembalian** — `Promise<string>`, ID pesan.
+
+### `sendImage(to, url, filename?, options?)` [#sendimageto-url-filename-options]
+
+Kirim gambar dari URL.
+
+```ts
+const messageId = await client.sendImage(
+  '1234567890@c.us',
+  'https://example.com/image.jpg',
+  'image.jpg',
+  { caption: 'Check this out!' }
+);
+```
+
+### `sendFile(to, base64, filename?, options?)` [#sendfileto-base64-filename-options]
+
+Kirim file dari data base64.
+
+```ts
+const messageId = await client.sendFile(
+  '1234567890@c.us',
+  'data:application/pdf;base64,JVBERi0...',
+  'document.pdf',
+  { type: 'document', caption: 'Here is the document' }
+);
+```
+
+### `sendLocation(to, lat, lng, text?)` [#sendlocationto-lat-lng-text]
+
+Kirim lokasi.
+
+```ts
+await client.sendLocation('1234567890@c.us', '51.5074', '-0.1278', 'London');
+```
+
+### `sendLinkWithAutoPreview(to, url, text)` [#sendlinkwithautopreviewto-url-text]
+
+Kirim tautan dengan pratinjau otomatis.
+
+```ts
+await client.sendLinkWithAutoPreview(
+  '1234567890@c.us',
+  'https://example.com',
+  'Check out this site'
+);
+```
+
+### `reply(to, content, quotedMsgId)` [#replyto-content-quotedmsgid]
+
+Balas pesan tertentu.
+
+```ts
+await client.reply('1234567890@c.us', 'Got it!', originalMessageId);
+```
+
+### `decryptMedia(message)` [#decryptmediamessage]
+
+Dekripsi media dari objek pesan.
+
+```ts
+const mediaDataUrl = await client.decryptMedia(message);
+// mediaDataUrl is a data URL, such as 'data:image/png;base64,...'
+```
+
+Gunakan metode ini untuk gambar, pesan suara, video, dan dokumen yang diterima melalui pesan.
+
+### `getHostNumber()` [#gethostnumber]
+
+Ambil nomor telepon akun WhatsApp yang terhubung.
+
+```ts
+const number = await client.getHostNumber();
+// Returns something like '447700900000'
+```
+
+### `getContact(contactId)` [#getcontactcontactid]
+
+Ambil informasi tentang kontak.
+
+```ts
+const contact = await client.getContact('1234567890@c.us');
+```
+
+### `getAllContacts()` [#getallcontacts]
+
+Ambil semua kontak.
+
+```ts
+const contacts = await client.getAllContacts();
+```
+
+### `getAllChats()` [#getallchats]
+
+Ambil semua chat.
+
+```ts
+const chats = await client.getAllChats();
+```
+
+### `sendSeen(chatId)` [#sendseenchatid]
+
+Tandai chat sebagai sudah dibaca (centang biru).
+
+```ts
+const success = await client.sendSeen('1234567890@c.us');
+```
+
+**Nilai kembalian** — `Promise<boolean>`
+
+## Metode lainnya [#other-methods]
+
+Anda juga dapat memanggil nama metode lain pada objek klien. Proxy meneruskannya ke sesi. Panggilan gagal jika sesi tidak memiliki metode dengan nama tersebut.
+
+```ts
+// These all work via the proxy:
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.someOtherMethod('args');
+```
+
+## Bacaan terkait [#related]
+
+- **[Referensi hook](/docs/plugins/hooks-reference)** — Semua hook yang tersedia
+- **[PluginInput](/docs/plugins/plugin-input)** — Input yang diterima plugin Anda
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda

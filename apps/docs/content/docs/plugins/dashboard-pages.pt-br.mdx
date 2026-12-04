@@ -1,0 +1,128 @@
+---
+title: Páginas do painel
+description: Renderize componentes de plugins nas páginas do Neo e no feed padrão do Chat.
+sourceHash: 1917c09e5f2a6a1b57dc8fe0fd42cbd83a79d48f
+---
+
+# Páginas do painel
+
+Um plugin pode adicionar componentes nativos à interface do Neo e estender a
+tela de Chat existente. O Neo fornece React, controles de interface compartilhados, recursos de privacidade, chamadas e
+requisições restritas ao seu plugin. Um módulo de navegador roda com as permissões do
+painel. Instale módulos apenas de plugins em que você confia.
+
+## Adicione uma página [#add-a-page]
+
+Retorne uma declaração para a página raiz e sirva um módulo ES autocontido pelas
+rotas Hono do plugin. Inclua o arquivo do módulo no pacote publicado.
+
+```js
+// In the object returned by init():
+routeAuth: 'host',
+pages: [{
+  path: '/',
+  title: 'Greeting bot',
+  icon: '👋',
+  module: 'dashboard.js',
+}],
+routes: () => {
+  const app = new Hono();
+  app.get('/dashboard.js', async c => c.body(
+    await readFile(new URL('./dashboard.js', import.meta.url), 'utf8'),
+    200,
+    { 'Content-Type': 'text/javascript' },
+  ));
+  app.get('/health', c => c.json({ status: 'Ready' }));
+  return app;
+},
+```
+
+Importe `Hono` de `hono` e `readFile` de `node:fs/promises` no ponto de entrada do
+servidor do plugin. A URL de arquivo acima pressupõe que o módulo do navegador está no mesmo diretório que o ponto de
+entrada. Mantenha essa estrutura no pacote.
+
+```js
+// dashboard.js — browser module, without bare package imports
+export function createPage({ React, ui, json }) {
+  const { createElement: h, useEffect, useState } = React;
+  return function GreetingPage() {
+    const [status, setStatus] = useState('Loading…');
+    useEffect(() => {
+      const controller = new AbortController();
+      json('health', { signal: controller.signal })
+        .then(value => setStatus(value.status))
+        .catch(() => { if (!controller.signal.aborted) setStatus('Unavailable'); });
+      return () => controller.abort();
+    }, []);
+    return h('div', { className: 'dashboard-page' },
+      h(ui.PageHeader, { title: 'Greeting bot' }),
+      h('p', { role: 'status' }, status));
+  };
+}
+```
+
+Abra **Plugins → Greeting bot** em `/dashboard/plugins/greeting-bot`. Uma página
+sem `module` exibe os metadados de status do plugin. Use `path: '/'` para uma
+página personalizada. As rotas de páginas de plugins ainda não aceitam sub-rotas.
+
+Os campos `title`, `icon`, `description` e o campo opcional `order` descrevem a página. Use um
+emoji como ícone da barra lateral. A barra lateral atual ainda não ordena as páginas pelo campo `order`.
+
+## Estenda o feed padrão do Chat [#extend-the-normal-chat-feed]
+
+Retorne `chat: { module: 'chat.js' }` em `init()` e sirva esse módulo pelas rotas do
+plugin. A função de fábrica `createChat(host)` retorna um componente React que recebe
+`chatId` e `children`. Chame `children()` com uma barra de ferramentas e itens do feed.
+
+```js
+export function createChat({ React }) {
+  const h = React.createElement;
+  return function ChatControls({ chatId, children }) {
+    return children({
+      toolbar: h('div', { className: 'border-b p-3' },
+        'Greeting bot is available in this conversation.'),
+      entries: [],
+    });
+  };
+}
+```
+
+Um item do feed tem `id`, `at` (timestamp Unix em milissegundos) e `content` em React. Adicione
+`messageId` para colocar o item abaixo da mensagem correspondente do WhatsApp, se ela estiver carregada. Sem uma mensagem correspondente,
+o Neo insere o item na linha do tempo em ordem cronológica. Use IDs exclusivos no escopo do
+plugin e mantenha-os estáveis nas atualizações. Novas transcrições atualizam o item
+existente sem criar duplicatas. Retorne uma contribuição vazia para chats com os quais seu
+plugin não trabalha. Encerre as assinaturas de eventos quando `chatId` mudar ou quando o
+componente for desmontado.
+
+O Voxtral usa essa interface para transcrições de mensagens de voz, turnos de fala em chamadas e controles
+de pausa e de tomada de controle. As configurações e os dados de uso ficam na página do plugin.
+
+## Recursos fornecidos pelo host [#host-helpers]
+
+- `React` é a instância de React do próprio Neo. Evite incluir outra cópia no bundle.
+- `ui` inclui `Button`, `Input`, `Textarea`, `PageHeader`, `DetailSheet` e
+  componentes de tabela do BoardUI.
+- `json(path, init)` e `request(path, init)` usam a conexão atual com a Easy API
+  e o cabeçalho com a chave de API. Os caminhos ficam sob `/plugins/<your-plugin>/`.
+- `watch(path, receive, signal)` consome eventos SSE do tipo `event: snapshot`. Trate as
+  reconexões no seu componente e busque um novo snapshot. Esse método não reenvia
+  os eventos anteriores.
+- `usePrivacy()` e `useCalling()` disponibilizam hooks compartilhados do Neo. Oculte
+  nomes e conteúdo conforme as regras de privacidade. Use o controlador de chamadas compartilhado para o áudio de uma pessoa.
+- `chatUrl(peer)` retorna um link para a tela de Chat existente daquela pessoa.
+
+O Neo busca os módulos de navegador com requisições autenticadas e os importa sob demanda.
+Mantenha os módulos autocontidos. Inclua os estilos diretamente ou empacote as dependências antes de
+publicar. A rota do plugin não serve de base para resolver imports relativos de módulos.
+
+`routeAuth: 'host'` protege as rotas do plugin com `X-API-Key` quando a Easy API tem uma
+chave. Sem uma chave, essas rotas aceitam acesso pela interface de loopback e rejeitam
+requisições do navegador vindas de outra origem. Para uso remoto, configure uma chave na Easy API.
+
+## Veja também [#related]
+
+- [Crie seu primeiro plugin](/docs/plugins/getting-started)
+- [PluginInput](/docs/plugins/plugin-input)
+- [Rotas HTTP](/docs/plugins/hono-routes)
+- [Voxtral](/docs/guides/voxtral)

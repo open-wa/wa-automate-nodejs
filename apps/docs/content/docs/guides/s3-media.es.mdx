@@ -1,0 +1,118 @@
+---
+title: Almacenar archivos multimedia en S3
+description: Copia las fotos, notas de voz y documentos que recibes a tu propio almacenamiento de objetos y conserva una URL duradera para cada archivo.
+sourceHash: 431812cdf1140639d864841a9b61944e9663467c
+---
+
+# Almacenar archivos multimedia en S3
+
+Los enlaces a archivos multimedia de WhatsApp vencen. `@open-wa/integration-s3` descifra los archivos entrantes
+y los carga en tu almacenamiento de objetos (AWS S3, Google Cloud Storage,
+DigitalOcean Spaces, Wasabi o Backblaze). Luego te da una `cloudUrl` que puedes
+guardar junto con el mensaje.
+
+## Cargar archivos multimedia desde el manejador de mensajes [#upload-media-from-your-message-handler]
+
+Instala el SDK y la integración:
+
+```bash
+npm install @open-wa/wa-automate @open-wa/integration-s3
+```
+
+Crea un `S3Uploader` y llámalo desde `onMessage`. El manejador espera a que termine la carga,
+así que tienes la URL antes de pasar el mensaje:
+
+```js title="app.mjs"
+import { create } from '@open-wa/wa-automate';
+import { S3Uploader } from '@open-wa/integration-s3';
+
+const uploader = new S3Uploader({
+  provider: 'aws',
+  bucket: Bun.env.MEDIA_BUCKET,
+  region: Bun.env.MEDIA_REGION || 'eu-west-2',
+  accessKeyId: Bun.env.MEDIA_ACCESS_KEY_ID,
+  secretAccessKey: Bun.env.MEDIA_SECRET_ACCESS_KEY,
+  public: false,
+  directory: 'DATE_CHAT',
+  ignoreHostAccount: true,
+}, {
+  error: (message) => console.error('S3 upload failed', message),
+});
+
+const client = await create({ sessionId: 'sales' });
+
+function base64Payload(dataUrl) {
+  const match = /^data:[^,]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl));
+  if (!match) throw new Error('decryptMedia did not return a base64 data URL');
+  return match[1];
+}
+
+client.onMessage(async (message) => {
+  if (!message.deprecatedMms3Url || !message.mimetype) return;
+
+  const cloudUrl = await uploader.uploadMedia(message, {
+    decryptMedia: async (media) => base64Payload(await client.decryptMedia(media)),
+  });
+
+  if (cloudUrl) console.info('media stored', { messageId: message.id, cloudUrl });
+});
+
+process.once('SIGTERM', async () => {
+  await uploader.waitForQueue();
+  await uploader.close();
+  await client.stop('SIGTERM');
+});
+```
+
+Los nombres `MEDIA_*` son variables de este ejemplo. `provider`,
+`accessKeyId`, `secretAccessKey` y `bucket` son obligatorios. `region` es
+opcional. `provider` puede ser `aws`, `gcp`, `do`, `wasabi` o `backblaze`.
+La integración no incluye una opción `endpoint`, así que no puedes reutilizar
+la configuración de un endpoint genérico compatible con S3.
+
+`uploadMedia()` devuelve la URL, o `null` si falla el descifrado o la carga.
+Registra el fallo mediante el callback `error` y no reintenta. Si necesitas
+archivar todos los archivos, lleva un registro de las copias fallidas.
+
+<Callout type="info" title="Registrarlo como plugin">
+`s3Plugin(config)` agrega `cloudUrl` a cada mensaje recibido en segundo plano
+y no espera a que termine la carga. Es un objeto de plugin en lugar de un nombre de paquete
+y requiere la función de bajo nivel `createClient`. Consulta
+[createClient y controladores](/docs/concepts/create-client-and-drivers). Como tus
+listeners pueden ejecutarse antes de que se asigne `cloudUrl`,
+normalmente conviene usar el manejador de arriba.
+</Callout>
+
+## Estructura de carpetas y capacidad de carga [#folder-layout-and-throughput]
+
+`directory` define el prefijo de la clave:
+
+| Valor | Ejemplo de prefijo |
+| --- | --- |
+| `DATE` | `YYYY-MM-DD/` |
+| `CHAT` | `1234567890/` |
+| `DATE_CHAT` | `YYYY-MM-DD/1234567890/` |
+| `CHAT_DATE` | `1234567890/YYYY-MM-DD/` |
+
+Cualquier otra cadena se usa como nombre literal de carpeta. La cola admite hasta 64
+archivos. La integración carga dos a la vez e inicia hasta dos cargas por segundo,
+así que una sesión activa pone los archivos en cola en lugar de cargarlos en el acto.
+
+## Quién puede consultar `cloudUrl` [#who-can-read-cloudurl]
+
+`public: false` mantiene el objeto privado. Para abrir el archivo necesitas las credenciales
+de tu proveedor o una URL firmada. `public: true` solicita una URL pública para el objeto.
+Úsalo solo si la política del bucket permite la lectura pública, porque cualquiera
+que obtenga la URL puede leer el archivo. Configura el vencimiento de las URL firmadas
+y las políticas del bucket en tu proveedor.
+
+Antes de depender del servicio, prueba con tu proveedor una carga real, una lectura privada
+y una eliminación. Guardar los archivos multimedia en tu bucket te permite
+aplicar reglas de retención, acceso y residencia de datos. El cumplimiento de
+cualquier normativa requiere más que guardar los archivos en tu bucket.
+
+## Temas relacionados [#related]
+
+- [Enviar y recibir archivos multimedia](/docs/guides/media)
+- [Recibir mensajes](/docs/guides/receive-messages)
+- [Seguridad y despliegue](/docs/operations/security-and-deployment)

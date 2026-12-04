@@ -1,0 +1,12 @@
+{
+  "title": "Memulai",
+  "icon": "Rocket",
+  "defaultOpen": false,
+  "pages": [
+    "quickstart",
+    "easy-api",
+    "custom-code",
+    "docker",
+    "[Tautkan dengan kode](/docs/sessions/link-code)"
+  ]
+}

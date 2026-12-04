@@ -1,0 +1,284 @@
+---
+title: Modelo de seguridad de los plugins
+description: Evalúa si es seguro cargar un plugin, a qué puede acceder y cómo mantener sus secretos fuera de los registros y del código fuente.
+sourceHash: e8d80dcd7b33fc0d8a333fbf950b5438cc29ccc4
+---
+
+# Modelo de seguridad de los plugins
+
+Los plugins se cargan como módulos de JavaScript en el proceso de Node.js de open-wa y se ejecutan con los permisos de ese proceso en el sistema operativo. El SDK no crea un sandbox para el sistema de archivos, la red ni los procesos. Revisa el plugin y sus dependencias antes de cargarlo.
+
+## Restricciones de la API [#api-restrictions]
+
+### Los plugins no pueden emitir eventos [#plugins-cant-emit-events]
+
+El objeto `events` que recibe `init()` expone `on()`, `once()` y `off()`. Carece de un método `emit()`. Esto limita el acceso a través del objeto. El código del plugin aún puede importar módulos de Node.js y usar otras funciones del proceso host.
+
+```ts
+// This is NOT possible:
+events.emit('custom.event', data); // No emit method exists
+```
+
+### Eventos internos y sensibles [#internal-and-sensitive-events]
+
+La pasarela comprueba los metadatos de eventos que registra el host. Si un plugin se suscribe a eventos marcados como `internal` o `sensitive`, la pasarela los ignora y deja constancia en los registros. La política se basa en los metadatos y no en un bloqueo general por prefijo. Los nombres de eventos desconocidos pasan al emisor subyacente. Por eso, la pasarela no sirve como sandbox ni como límite de autorización para código arbitrario.
+
+### Acceso al navegador a través del SDK [#no-direct-browser-access-through-the-sdk]
+
+`PluginInput` incluye un **proxy del cliente**, sin acceso directo al navegador ni a CDP. El cliente llama a los métodos del cliente de la sesión conectada. `ask(method, args)` reenvía cualquier nombre de método sin consultar una lista de métodos permitidos. La interfaz del cliente carece de métodos para estas operaciones:
+
+- Ejecutar comandos de CDP.
+- Manipular directamente el DOM del navegador.
+- Acceder directamente a las cookies o al almacenamiento del navegador.
+- Ejecutar scripts en la página de WhatsApp Web.
+
+## Alcance del aislamiento del SDK [#what-the-sdk-does-not-isolate]
+
+El `import()` dinámico de Node ejecuta tanto el código de nivel superior del plugin como `init()` en el proceso host. La pasarela de eventos y el proxy del cliente son interfaces del SDK. El plugin conserva sus permisos del sistema operativo y el acceso a las importaciones de Node.js.
+
+Revisa el código fuente del plugin, sus dependencias transitivas y los permisos que solicita antes de instalarlo. Si necesitas ejecutar código no confiable, ejecútalo en un servicio que administres por separado y aíslalo mediante el sistema operativo o un contenedor. Comunícate con el servicio mediante una API externa. Configura ese aislamiento en el entorno de despliegue, ya que open-wa no proporciona un sandbox para plugins.
+
+## Qué pueden hacer los plugins [#what-plugins-can-do]
+
+### Suscribirse a los eventos que permite la pasarela [#subscribe-to-events-the-gateway-allows]
+
+```ts
+events.on('message.received', (payload) => { ... });
+events.once('client.ready', () => { ... });
+```
+
+### Llamar a métodos de WhatsApp mediante el proxy del cliente [#call-whatsapp-methods-through-the-client-proxy]
+
+Los métodos auxiliares y `ask()` llaman a los métodos de la sesión conectada:
+
+```ts
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.ask('getAllChats');
+```
+
+### Montar rutas HTTP [#mount-http-routes]
+
+```ts
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/health', (c) => c.json({ ok: true }));
+    return app;
+  },
+})
+```
+
+El host monta la aplicación de Hono que devuelve el plugin en `/plugins/<name>/`.
+
+### Declarar herramientas de IA [#declare-ai-tools]
+
+```ts
+init: async () => ({
+  tool: {
+    myTool: {
+      description: 'Does something useful',
+      args: { input: z.string() },
+      execute: async (args, ctx) => { ... },
+    },
+  },
+})
+```
+
+Esto declara una herramienta en los hooks del plugin. El endpoint actual de MCP no expone herramientas declaradas por plugins. Consulta [Herramientas de IA](/docs/plugins/ai-tools) para conocer el requisito de integración con el host.
+
+### Agregar páginas al panel [#add-dashboard-pages]
+
+```ts
+init: async () => ({
+  pages: [{ path: '/', title: 'Status', icon: '📊' }],
+})
+```
+
+El panel lee estas declaraciones del manifiesto del plugin y renderiza su vista estándar de estado. Las declaraciones por sí solas no le dan al plugin un componente personalizado de React ni un proceso separado.
+
+## Validación de la configuración [#config-validation]
+
+### Cómo funciona [#how-it-works]
+
+Si proporcionas `configSchema` en la definición del plugin, el host valida la configuración **antes** de llamar a `init()`.
+
+```ts
+export default createPlugin({
+  meta: { name: 'my-plugin' },
+  configSchema: z.object({
+    apiUrl: z.string().url(),
+    apiKey: z.string().min(1),
+  }),
+  init: async ({ config }) => {
+    // config is guaranteed to match the schema
+  },
+});
+```
+
+### Si falla la validación [#if-validation-fails]
+
+- El plugin **no** se registra.
+- El host registra un error con detalles del fallo.
+- Durante la creación del cliente, el error de registro interrumpe la configuración de los plugins y el arranque del cliente. El host actual deja de procesar la lista en cuanto encuentra un plugin inválido.
+
+### Maneja la falta de configuración [#handling-missing-config-gracefully]
+
+Usa valores predeterminados y campos opcionales de Zod:
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url().default('https://api.example.com'),
+  apiKey: z.string().optional(),
+  retries: z.number().int().positive().default(3),
+});
+```
+
+Si `apiKey` es opcional, tu plugin debe admitir el valor `undefined`:
+
+```ts
+init: async ({ config }) => {
+  if (!config.apiKey) {
+    logger.warn('No API key configured, some features will be disabled');
+  }
+}
+```
+
+## Gestión de secretos [#secret-management]
+
+### Variables de entorno [#environment-variables]
+
+Haz referencia a las variables de entorno en `wa.config.js`:
+
+```js
+// wa.config.js
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+### Lee valores de un archivo `.env` [#read-values-from-a-env-file]
+
+Si tu aplicación carga valores con dotenv, guárdalos en un archivo `.env` en la raíz del proyecto:
+
+```
+MY_PLUGIN_API_KEY=sk-abc123...
+```
+
+El archivo de configuración puede leer los valores de `process.env`, que incluye los de `.env` si tu configuración los carga.
+
+### ¿Se registran los valores de configuración? [#are-config-values-logged]
+
+El host **no** registra los valores de configuración del plugin de forma automática. Si tu plugin registra directamente el objeto de configuración, los secretos aparecerán en el registro. Oculta siempre los campos sensibles:
+
+```ts
+// BAD: logs the API key
+logger.info('Config loaded', { config });
+
+// GOOD: logs only non-sensitive fields
+logger.info('Config loaded', { apiUrl: config.apiUrl, hasKey: !!config.apiKey });
+```
+
+### Verifica que estén presentes las claves de API [#validating-api-keys-are-present]
+
+```ts
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'API key is required'),
+});
+```
+
+Si la clave falta o está vacía, la validación falla con un mensaje de error claro.
+
+### Rotación de claves sin reiniciar [#rotating-keys-without-restart]
+
+Actualmente, el host valida la configuración una vez al inicializar el plugin. Para reemplazar una clave:
+
+1. Actualiza la variable de entorno o el archivo de configuración.
+2. Reinicia la sesión.
+3. El plugin vuelve a cargar con la clave nueva.
+
+## Patrones de manejo de errores [#error-handling-patterns]
+
+### Fallos de API (límites de frecuencia, tiempos de espera, 401) [#api-failures-rate-limits-timeouts-401]
+
+```ts
+'message.received': async ({ message }) => {
+  try {
+    const result = await fetchExternalAPI(message);
+  } catch (error) {
+    if (error.status === 429) {
+      logger.warn('Rate limited, will retry', { retryAfter: error.retryAfter });
+      // Queue for retry
+    } else if (error.status === 401) {
+      logger.error('Invalid API key');
+      // Notify admin or disable feature
+    } else {
+      logger.error('API call failed', { error: error.message });
+      // Continue processing other messages
+    }
+  }
+}
+```
+
+### Errores de red [#network-errors]
+
+```ts
+try {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+} catch (error) {
+  if (error.name === 'TimeoutError') {
+    logger.warn('Request timed out');
+  } else if (error.code === 'ECONNREFUSED') {
+    logger.error('Connection refused');
+  }
+}
+```
+
+### Mensajes mal formados [#malformed-messages]
+
+Valida siempre los datos del mensaje antes de procesarlos:
+
+```ts
+'message.received': async ({ message }) => {
+  const msg = message as { body?: string; from?: string };
+  if (!msg.body || !msg.from) {
+    logger.debug('Skipping malformed message');
+    return;
+  }
+  // Process the message
+}
+```
+
+### Desconexiones de WhatsApp [#whatsapp-connection-drops]
+
+Usa hooks del ciclo de vida para detectar el estado de la conexión:
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+},
+
+'client.ready': async ({ sessionId }) => {
+  logger.info('Reconnected', { sessionId });
+  // Resume processing
+},
+```
+
+### Lanza un error o continúa [#throw-an-error-or-continue]
+
+- **`logger.error()` y continuar.** Si el error es recuperable, como un tiempo de espera agotado o un límite de frecuencia, el plugin sigue procesando los otros mensajes.
+- **Lanzar desde un manejador de eventos.** El host captura el rechazo y registra `plugin_hook_error`. La API no ofrece un reintento automático ni una operación para cancelar el registro.
+- **Lanzar desde `init()`.** Falla el registro y se interrumpe el arranque del cliente. Úsalo para errores de inicialización irrecuperables.
+- **`dispose()`.** Usa este hook para liberar recursos al cerrar el host. La API actual no permite cancelar el registro de un solo plugin.
+- **Poner en cola para reintentar.** Ante fallos transitorios, como errores de red o límites de frecuencia, implementa reintentos con una espera exponencial.
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)**: pasos para crear tu primer plugin
+- **[PluginInput](/docs/plugins/plugin-input)**: datos que recibe el plugin
+- **[Patrones para APIs externas](/docs/plugins/external-api-patterns)**: llamadas a servicios externos desde plugins

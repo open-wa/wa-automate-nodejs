@@ -1,0 +1,10 @@
+{
+  "title": "O que criar com open-wa",
+  "icon": "Hammer",
+  "pages": [
+    "send-otp",
+    "booking-confirmation",
+    "support-bot",
+    "whatsapp-bot-python"
+  ]
+}

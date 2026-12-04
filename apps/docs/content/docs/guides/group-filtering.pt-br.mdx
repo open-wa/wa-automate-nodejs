@@ -1,0 +1,57 @@
+---
+title: Grupos e mensagens diretas
+description: Trate chats de grupo e mensagens diretas de formas diferentes e limite o bot aos grupos que você escolher.
+sourceHash: 0e49269485cc9f09549cc9dc908947be0011dce2
+---
+
+# Grupos e mensagens diretas
+
+Use `isGroupMsg` para distinguir mensagens de grupo de mensagens diretas. Depois, use o valor completo de `chatId` para encaminhar a mensagem. Preserve o ID do grupo que você recebeu. O nome do grupo não permite reconstruí-lo, e os IDs recebidos podem ter formatos diferentes. Consulte o [guia de IDs de chat](/docs/guides/chatid-primer) para ver os formatos aceitos.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) {
+    console.log('Group message:', message.chatId);
+    return;
+  }
+
+  console.log('Direct message:', message.chatId);
+});
+```
+
+## Permita ou bloqueie grupos [#allow-or-block-groups]
+
+Preencha o conjunto com IDs de grupo obtidos de uma consulta ou de um evento de mensagem. Use os valores exatos que receber para não depender de suposições sobre o sufixo do ID.
+
+```ts
+const allowedGroups = new Set([
+  '447123456789-1445627445@g.us',
+]);
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg && !allowedGroups.has(message.chatId)) return;
+  await handleMessage(message);
+});
+```
+
+Para usar uma lista de bloqueio, substitua a condição por `message.isGroupMsg && blockedGroups.has(message.chatId)`.
+
+## Regras para remetentes e administradores [#sender-and-administrator-rules]
+
+Em mensagens de grupo, `author` identifica o participante quando o WhatsApp fornece esse dado. Compare os IDs completos dos contatos, com seus sufixos. O cliente do SDK não oferece `getGroupAdmins`. Na Easy API, use [`getGroupAdmins`](/docs/reference/client/groups#getgroupadmins). Compare os IDs retornados com `message.author`. Trate de forma explícita a ausência de autor e as falhas de consulta.
+
+```ts
+const adminsByGroup = new Map<string, Set<string>>();
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || !message.author) return;
+
+  const adminIds = adminsByGroup.get(message.chatId);
+  if (adminIds?.has(message.author)) return;
+
+  await moderate(message);
+});
+```
+
+Esse exemplo mantém sua própria lista de administradores. Atualize a lista pela Easy API quando as permissões mudarem, pois uma lista em cache pode ficar desatualizada. Consulte o [guia de grupos](/docs/guides/groups) para saber quais métodos estão disponíveis e a [referência de eventos](/docs/reference/events) para ver os eventos de participação em grupos.
+

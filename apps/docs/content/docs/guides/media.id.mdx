@@ -1,0 +1,210 @@
+---
+title: Kirim dan terima media
+seoTitle: "Send WhatsApp images, videos, voice notes, documents and sound stickers | open-wa"
+description: Kirim gambar, video, audio, dokumen, stiker bersuara, media sekali lihat, dan pesan video. Simpan juga media yang Anda terima.
+sourceHash: c3fc96d6bf1b75c53a70698bbbdc00a64e206ba2
+---
+
+# Kirim dan terima media
+
+[`sendFile(to, input, filename?, options?)`](/docs/reference/client/messages#sendfile) dan [`sendImage`](/docs/reference/client/messages#sendimage) mengirim gambar, video, audio, dan dokumen dari path lokal, URL, URL data, string base64, atau `Buffer`. Nama file bersifat opsional. open-wa menentukannya dari path, URL, atau tipe MIME. Masukkan keterangan dan ID pesan yang dikutip ke `options`.
+
+```ts
+await client.sendImage(chatId, './photo.jpg', 'photo.jpg', { caption: 'Hello' });
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { caption: 'Watch this' });
+await client.sendFile(chatId, './report.pdf', 'report.pdf', { caption: 'Report' });
+await client.sendAudio(chatId, './sound.mp3');
+await client.sendPtt(chatId, './voice.ogg');
+await client.sendVideoAsGif(chatId, './loop.mp4');
+```
+
+Setiap pemanggilan mengembalikan ID pesan yang dikirim. Lihat opsi masing-masing di [`sendAudio`](/docs/reference/client/messages#sendaudio), [`sendPtt`](/docs/reference/client/messages#sendptt), dan [`sendVideoAsGif`](/docs/reference/client/messages#sendvideoasgif).
+
+Di Easy API, path merujuk ke file di mesin yang menjalankan Easy API. Dari mesin lain, gunakan URL yang bisa dijangkau atau URL data lengkap.
+
+## Pilih cara media ditampilkan [#choose-how-the-media-appears]
+
+Opsi `type` menentukan tampilan media dan opsi lain yang berlaku. open-wa menolak kolom yang tidak dikenal dan kombinasi yang tidak valid sebelum mengirim apa pun. Paket `@open-wa/schema` mengekspor tipe `MediaSendOptions`.
+
+| `type` | Opsi | Perilaku |
+| --- | --- | --- |
+| Tanpa nilai atau `auto` | `caption`, `quotedMsgId`, `viewOnce` | Mendeteksi tipe MIME. Sekali lihat memerlukan gambar atau video. |
+| `image` | `caption`, `quotedMsgId`, `viewOnce` | Memerlukan gambar. |
+| `video` | `caption`, `quotedMsgId`, `viewOnce`, `isGif`, `videoNote` | Memerlukan video. GIF dan pesan video harus memakai MP4. |
+| `audio` | `quotedMsgId`, `ptt`, `viewOnce` | Memerlukan audio. Sekali lihat memerlukan `ptt: true`. |
+| `document` | `caption`, `quotedMsgId` | Mengirim file apa pun sebagai dokumen, termasuk gambar, video, dan audio. |
+
+open-wa mengunggah media apa adanya, tanpa mengonversi format, memotong gambar, atau mempersingkat durasinya. Hanya [pesan suara](#voice-notes) yang dikonversi jika perlu. Batas ukuran WhatsApp tetap berlaku. ID pesan menandakan bahwa pesan sudah dikirim. Gunakan `onAck` untuk memeriksa apakah pesan sudah sampai. Jika pengiriman belum jelas, periksa chat sebelum mencoba lagi.
+
+## Sekali lihat [#view-once]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'photo.jpg', {
+  type: 'image', viewOnce: true, quotedMsgId: messageId,
+});
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { type: 'video', viewOnce: true });
+await client.sendPtt(chatId, './voice.ogg', { viewOnce: true });
+```
+
+Untuk mengirim pesan suara sekali lihat dengan `sendFile`, gunakan `{ type: 'audio', ptt: true, viewOnce: true }`. Dokumen dan audio biasa tidak mendukung sekali lihat.
+
+## Pesan video dan GIF [#video-notes-and-gifs]
+
+```ts
+await client.sendFile(chatId, './square-note.mp4', 'note.mp4', { type: 'video', videoNote: true });
+await client.sendFile(chatId, './loop.mp4', 'loop.mp4', {
+  type: 'video', isGif: true, caption: 'Looping clip',
+});
+```
+
+Pesan video tampil dalam lingkaran. Gunakan MP4 persegi dengan durasi paling lama 60 detik. Pesan video tidak bisa diberi keterangan atau dijadikan GIF. GIF berupa MP4 yang diputar berulang dan tidak mendukung sekali lihat.
+
+## Pesan suara [#voice-notes]
+
+Gunakan [konverter pesan suara](/docs/tools/voice-note-converter) untuk menyiapkan file Ogg Opus mono di browser.
+
+```ts
+await client.sendPtt(chatId, './reply.mp3');
+await client.sendPtt(chatId, './voice.ogg', { quotedMsgId: messageId });
+```
+
+[`sendPtt`](/docs/reference/client/messages#sendptt) mengirim pesan suara dari audio apa pun yang bisa dibaca browser sesi, seperti MP3, M4A, WAV, atau Ogg. open-wa mengonversi audio ke Ogg Opus mono jika perlu agar pesan suara bisa diputar di semua ponsel. File Ogg Opus mono dikirim apa adanya. `sendFile` dengan `{ type: 'audio', ptt: true }` bekerja dengan cara yang sama.
+
+open-wa mengonversi file hingga 20 MB dengan durasi hingga 10 menit. Jika file melebihi salah satu batas, open-wa mengembalikan error yang menyebutkan batasnya dan tidak mengirim apa pun. Konversi sendiri file seperti itu ke Ogg Opus mono agar bisa dikirim apa adanya. Konversi memerlukan browser yang bisa melakukan encoding audio, seperti Chrome. Driver eksperimental Lightpanda belum bisa melakukannya, jadi gunakan Ogg Opus mono.
+
+[`sendAudio`](/docs/reference/client/messages#sendaudio) mengirim file apa adanya sebagai lampiran audio.
+
+## Kirim media sebagai dokumen [#send-media-as-a-document]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'original.jpg', {
+  type: 'document', caption: 'Original file', quotedMsgId: messageId,
+});
+```
+
+Dokumen mempertahankan tipe MIME dan nama file asli. Keterangan ditampilkan terpisah dari nama file.
+
+## Kirim dari URL yang memerlukan autentikasi [#send-from-a-url-that-needs-authentication]
+
+[`sendFileFromUrl(to, url, filename, options, headers)`](/docs/reference/client/messages#sendfilefromurl) mengunduh file dengan header yang Anda berikan, lalu mengirimnya dengan opsi tampilan media yang sama. URL harus langsung mengembalikan file.
+
+```ts
+await client.sendFileFromUrl(
+  chatId,
+  'https://files.example.com/invoices/123.pdf',
+  'invoice-123.pdf',
+  { type: 'document', caption: 'Invoice 123' },
+  { Authorization: `Bearer ${Bun.env.FILE_API_TOKEN}` },
+);
+```
+
+## URL data dan tipe MIME [#data-urls-and-mime-types]
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const buffer = await readFile('./photo.jpg');
+const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
+```
+
+Gunakan tipe MIME asli file. Untuk `application/octet-stream`, open-wa mencoba mengenali file dari ekstensi nama atau pola byte penandanya. File yang tidak dikenali dikirim sebagai dokumen. Base64 menambah ukuran file sekitar sepertiga dan menyimpan seluruhnya di memori. Untuk file besar, gunakan streaming dari URL.
+
+## Simpan media yang diterima [#save-incoming-media]
+
+[`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) mengembalikan media sebagai URL data yang siap dikirim kembali atau didekode.
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+  const dataUrl = await client.decryptMedia(message);
+  const buffer = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64');
+  console.log(message.mimetype, buffer.length);
+});
+```
+
+Untuk mendapatkan byte mentah secara langsung, gunakan `decryptMedia` dari `@open-wa/decrypt`. Fungsi ini mengembalikan `Buffer`. Contoh berikut menyimpan setiap file dengan ekstensi yang sesuai dengan tipe MIME-nya.
+
+```ts
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import mime from 'mime-types';
+import { decryptMedia } from '@open-wa/decrypt';
+
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+
+  const buffer = await decryptMedia(message);
+  const extension = mime.extension(message.mimetype) || 'bin';
+  await mkdir('media', { recursive: true });
+  await writeFile(path.join('media', `${message.id}.${extension}`), buffer);
+});
+```
+
+Jika menggunakan object storage, unggah byte yang sama dan simpan tipe MIME sebagai metadata. Anda juga bisa memakai [integrasi media S3](/docs/guides/s3-media) untuk melakukannya pada setiap pesan. Untuk percakapan dua arah lewat pesan suara, lihat [asisten suara Voxtral](/docs/guides/voxtral).
+
+Tautan media bisa kedaluwarsa, jadi simpan media saat diterima. Media dari pesan lama yang belum sempat diunduh mungkin sudah tidak bisa diambil.
+
+## Kirim stiker [#send-a-sticker]
+
+[`sendSticker(to, input, job?)`](/docs/reference/client/messages#sendsticker) mengubah gambar atau video menjadi stiker dan mengirimnya. Input bisa berupa path lokal, URL, URL data, atau byte.
+
+```ts
+await client.sendSticker(chatId, './muffin.png', {
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+`author` dan `pack` adalah label yang terlihat saat penerima membuka detail stiker. Setiap stiker juga memuat tautan ke Sticker Maker, aplikasi yang mensponsori dukungan stiker di open-wa. Tautan ini tidak bisa diubah atau dihapus. Gunakan `sendSticker` untuk mengirim stiker. open-wa menyesuaikan gambar ke ukuran stiker 512 × 512 piksel. Atur `fit: 'cover'` untuk memenuhi bidang persegi atau `circle: true` untuk memotong gambar menjadi lingkaran.
+
+### Buat stiker animasi dari video [#animated-stickers-from-video]
+
+open-wa mengubah video menjadi stiker animasi. Gunakan `trim` untuk memilih bagian video dalam milidetik.
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', {
+  trim: [0, 2000],
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+Durasi stiker maksimal 10 detik. Jika video lebih panjang dan Anda tidak mengatur `trim`, open-wa memakai 10 detik pertama. Hasilnya lebih baik dengan klip pendek karena ukuran seluruh animasi harus sekitar 500 KB. Jika klip terlalu detail untuk durasinya, pengiriman gagal dan Anda diminta memperpendek `trim` atau menurunkan `fps`.
+
+Video MP4 H.264 dan WebM berfungsi di semua browser. Browser sesi biasanya tidak bisa membaca video HEVC (H.265), format bawaan saat merekam di iPhone. open-wa mengonversinya dengan [ffmpeg](https://ffmpeg.org/download.html) jika ffmpeg terpasang di mesin yang menjalankan open-wa. ffmpeg tidak disertakan bersama open-wa. Jika ffmpeg belum terpasang, pengiriman gagal dan log meminta Anda memasangnya. Input GIF dan WebP animasi juga diubah menjadi stiker animasi.
+
+### Kirim stiker bersuara [#send-a-sound-sticker]
+
+Gunakan [Sound Sticker Studio](/docs/tools/sound-sticker-studio) untuk menyiapkan WebP dan klip audio. Gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector) untuk memeriksa animasi yang sudah ada.
+
+Atur `audio` untuk mengirim stiker dengan suara yang bisa diputar penerima. `audio: true` memakai suara asli video dari bagian yang sama dengan stikernya.
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
+```
+
+Untuk menambahkan suara pada gambar atau memakai suara lain pada video, berikan audio sebagai path lokal, URL, URL data, atau byte.
+
+```ts
+await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
+```
+
+open-wa mengirim suara stiker sebagai Ogg Opus mono, format yang dipakai pesan suara dan bisa diputar di semua ponsel. Klip Ogg Opus mono dan M4A berukuran hingga 1 MB dikirim apa adanya. open-wa mengonversi audio lain, seperti MP3, WAV, dan Ogg Opus stereo, serta suara asli video. Gunakan suara berdurasi beberapa detik saja. Sertakan `quotedMsgId` untuk mengirim stiker apa pun sebagai balasan.
+
+Untuk WebP animasi, biarkan `fps` kosong agar durasi tiap frame tetap seperti aslinya. Renderer memakai durasi hasil dekode setiap frame dengan minimum 10 ms. Mengatur `fps` membuat renderer mengambil sampel ulang animasi. Pemotongan dan efek waktu seperti `slow` dan `freeze` juga bisa mengubah durasinya. Klip Opus terpisah dilampirkan secara mandiri, jadi selaraskan awal dan durasinya dengan animasi sebelum mengirim.
+
+Stiker bersuara adalah fitur baru di WhatsApp. Penerima yang menggunakan versi aplikasi tanpa dukungan fitur ini akan melihat stiker biasa. Jika akun pengirim belum mendapat fitur ini, metode akan melempar error.
+
+Lewat HTTP, `input` dan `audio` berupa URL data atau URL HTTP(S).
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 2000], "audio": true, "author": "Muffin", "pack": "Bakery pack"}}'
+```
+
+## Uji konfigurasi yang akan Anda gunakan [#test-what-youll-run]
+
+Host open-wa harus bisa menjangkau URL jarak jauh. URL data menyimpan seluruh file di memori. Pengiriman video, GIF, stiker, dan pesan suara juga bergantung pada browser yang Anda pakai. Sebelum mengandalkan alur media, uji tipe file, ukuran, dan browser yang akan Anda gunakan saat deploy.

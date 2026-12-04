@@ -1,0 +1,121 @@
+---
+title: Logs e trilhas de auditoria
+description: Capture os logs do open-wa, configure a rotação dos logs da aplicação e mantenha um registro mínimo das mensagens processadas.
+sourceHash: 2bda9d50affb3d61d0699b60768d5e820f56eac0
+---
+
+# Logs e trilhas de auditoria
+
+O open-wa e seus plugins escrevem logs na saída padrão e na saída de erros do processo. Sua aplicação também pode manter seus próprios logs, em um fluxo separado. Redirecionar a saída padrão não captura os registros do logger da aplicação, e esse logger não captura a saída do open-wa. Determine em qual fluxo cada registro será gravado antes de definir a política de retenção.
+
+## Capture os logs do open-wa [#capture-open-was-logs]
+
+Cada plugin recebe um logger com escopo próprio. Os registros vão para a mesma saída.
+
+```ts
+init: async ({ logger }) => {
+  logger.info('Plugin initialized', { version: '1.0.0' });
+  logger.warn('API key is missing');
+  logger.error('Failed to connect', { code: 'ECONNREFUSED' });
+};
+```
+
+Capture essa saída com seu supervisor de processos ou redirecione-a no shell.
+
+```bash
+mkdir -p ./logs
+npx @open-wa/wa-automate --session-id sales >> ./logs/open-wa.log 2>&1
+```
+
+Ao investigar um problema, adicione `--log-level debug` ou `--verbose`. Use `--log-console` para incluir o console do navegador.
+
+## Configure a rotação dos logs da aplicação [#keep-rotating-application-logs]
+
+```bash
+npm install winston winston-daily-rotate-file
+```
+
+```ts
+import winston from 'winston';
+import DailyRotateFile from 'winston-daily-rotate-file';
+
+const rotate = new DailyRotateFile({
+  filename: './logs/app-%DATE%.log',
+  datePattern: 'YYYY-MM-DD',
+  maxFiles: '14d',
+  maxSize: '50m',
+  zippedArchive: true,
+});
+rotate.on('error', (error) => console.error('rotating log transport failed', error));
+
+const logger = winston.createLogger({ level: 'info', format: winston.format.json(), transports: [rotate] });
+
+client.onMessage((message) => {
+  logger.info('message.received', {
+    messageId: message.id,
+    chatId: message.chatId,
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+Essa configuração registra apenas IDs e campos de roteamento. Inclua o texto das mensagens apenas quando houver uma necessidade de negócio e uma política de acesso que o exijam. Com a saída em JSON, você pode filtrar os arquivos usando `jq`.
+
+```bash
+jq 'select(.message == "message.received")' ./logs/app-*.log
+```
+
+## Guarde um registro mínimo para auditoria [#store-a-minimal-audit-record]
+
+Use o SQLite para manter um histórico pequeno de identificadores e datas e horas sem copiar o texto das mensagens.
+
+```ts
+import Database from 'better-sqlite3';
+
+const db = new Database('./logs/audit.sqlite');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS message_audit (
+    session_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, message_id)
+  )
+`);
+const insertAudit = db.prepare(
+  'INSERT OR IGNORE INTO message_audit (session_id, message_id, chat_id, observed_at) VALUES (?, ?, ?, ?)',
+);
+
+client.onMessage((message) => {
+  insertAudit.run('sales', message.id, message.chatId, Date.now());
+});
+```
+
+Para instalar a dependência, execute `npm install better-sqlite3`. Uma tabela como essa serve de registro para a aplicação. Para comprovar conformidade regulatória, é necessário contar com outras evidências. Defina quem tem permissão para lê-la e apagá-la, por quanto tempo deve ser mantida e se você precisa detectar adulterações, preservar dados por obrigação legal ou armazená-los em uma região específica. Mantenha tokens, QR codes, credenciais da sessão e conteúdos completos de mensagens fora da tabela.
+
+## Apague registros antigos [#delete-old-records]
+
+Execute uma tarefa de retenção que siga sua política.
+
+```ts
+const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+const result = db.prepare('DELETE FROM message_audit WHERE observed_at < ?').run(cutoff);
+console.info('expired audit rows removed', result.changes);
+```
+
+O prazo de 90 dias é um exemplo. Escolha o período de acordo com seu inventário de dados, seus compromissos com os clientes e os pedidos de exclusão.
+
+## Solução de problemas [#troubleshooting]
+
+| Sintoma | O que verificar | Como corrigir |
+| --- | --- | --- |
+| O arquivo não contém logs do open-wa | Execute o comando de redirecionamento acima e consulte `./logs/open-wa.log`. | Verifique o diretório de trabalho, as permissões do arquivo e como seu supervisor captura a saída padrão. |
+| O arquivo de log com rotação está vazio | `ls -lh ./logs; tail -n 50 ./logs/app-*.log` | Confirme se `winston-daily-rotate-file` está instalado e se a aplicação realmente chama o logger. |
+| `rotating log transport failed` na saída de erros | A mensagem de erro informa o caminho ou o problema no sistema de arquivos. | Corrija o proprietário do diretório ou libere espaço em disco e reinicie o processo. |
+| `Webhook delivery failed (attempt 1/4), retrying…` | O receptor do webhook não retornou `2xx` a tempo. | Faça o receptor responder rapidamente. Consulte [Receber webhooks](/docs/guides/receive-webhooks). |
+
+## Veja também [#related]
+
+- [Segurança e deploy](/docs/operations/security-and-deployment)
+- [Armazenamento de mídia no S3](/docs/guides/s3-media)
+- [Receber webhooks](/docs/guides/receive-webhooks)
