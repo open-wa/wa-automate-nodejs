@@ -1,0 +1,53 @@
+---
+title: Eliminar mensajes
+description: Elimina un mensaje para todos o solo de esta cuenta y maneja los fallos de eliminación.
+sourceHash: 4c5f34dcd393e45d36051d0935d3c0d350cdcd19
+---
+
+# Eliminar mensajes
+
+`deleteMessage(chatId, messageId, onlyLocal?)` recibe el ID de un chat, uno o varios ID de mensaje y la opción `onlyLocal`. Devuelve una promesa que se resuelve con `true` cuando open-wa termina la eliminación y con `false` cuando no encuentra el chat. También se resuelve con `true` cuando ninguno de los ID coincide con un mensaje cargado. Por eso, `true` por sí solo no confirma que se eliminó un mensaje. Incluso si la eliminación para todos se completa, no puedes confirmar que desaparecieron todas las copias de los destinatarios.
+
+## Eliminar para todos o solo de esta cuenta [#delete-for-everyone-or-only-here]
+
+De forma predeterminada (`onlyLocal: false`), los mensajes que envió esta cuenta se eliminan para todos y los mensajes entrantes se eliminan solo de esta cuenta. La eliminación para todos está sujeta a las restricciones de WhatsApp sobre quién envió el mensaje, los permisos del grupo y la antigüedad del mensaje.
+
+```ts
+const messageId = await client.sendText('447700900000@c.us', 'This message may be removed shortly.');
+
+const deleted = await client.deleteMessage('447700900000@c.us', messageId);
+if (!deleted) console.error('The deletion did not complete; check the chat and message IDs');
+```
+
+`sendText` devuelve un ID de mensaje que puedes pasar directamente a `deleteMessage`. Usa los ID de los resultados de envío y de los eventos de mensaje.
+
+Configura `onlyLocal: true` para quitar un mensaje solo de la vista de esta cuenta. El mensaje permanece en otros dispositivos y en los chats de los destinatarios.
+
+```ts
+await client.deleteMessage('447700900000@c.us', 'false_447700900000@c.us_ABC123', true);
+```
+
+## Eliminar desde un manejador de mensajes [#delete-from-a-message-handler]
+
+Puedes eliminar un mensaje desde un manejador. WhatsApp puede rechazar la eliminación para todos de mensajes ajenos si la cuenta carece de permisos de administrador del grupo. También puede rechazar mensajes que superen el límite de tiempo. Maneja el fallo de forma explícita:
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.body.includes('[remove]')) return;
+
+  try {
+    const deleted = await client.deleteMessage(message.chatId, message.id, false);
+    if (!deleted) console.warn('Deletion was refused', { chatId: message.chatId, messageId: message.id });
+  } catch (error) {
+    console.error('Deletion failed', error);
+  }
+});
+```
+
+Eliminar un mensaje no deshace las acciones de quienes ya lo vieron, copiaron o guardaron. Si tu política exige retirar el contenido de inmediato, elimina tu copia guardada y detén los procesos posteriores sin esperar el resultado.
+
+## Temas relacionados [#related]
+
+- [`deleteMessage` en la referencia de la API](/docs/reference/client/messages#deletemessage)
+- [Tipos de mensaje y eventos](/docs/guides/messages)
+- [Grupos](/docs/guides/groups)

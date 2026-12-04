@@ -1,0 +1,142 @@
+---
+title: Keamanan dan deployment
+description: Lindungi Easy API dengan kunci dan HTTPS, jaga sesi dan webhook tetap privat, dan pilih susunan deployment.
+sourceHash: b91e2b6a4fd069a6850fff29cd9e8d6659072088
+---
+
+# Keamanan dan deployment
+
+Siapa pun yang bisa mengakses Easy API dapat menggunakan akun WhatsApp yang terhubung. Untuk produksi, gunakan kunci API, letakkan API di balik jaringan privat atau HTTPS, dan lindungi berkas sesi. Secara bawaan, Easy API menerima koneksi di `localhost:8080`. Artinya, API tidak dapat diakses dari jaringan sampai Anda mengubahnya dengan `--host` atau `WA_HOST`.
+
+## Kunci API [#api-keys]
+
+### Tetapkan kunci [#set-a-key]
+
+Tanpa kunci, semua rute API terbuka bagi siapa pun yang bisa mengakses port tersebut. Buat kunci acak:
+
+```bash
+openssl rand -hex 32
+# or
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Teruskan kunci melalui variabel lingkungan agar tidak masuk ke berkas yang di-commit:
+
+```bash
+export WA_API_KEY="your-generated-key"
+npx @open-wa/wa-automate
+```
+
+Easy API membaca `WA_API_KEY` secara otomatis. Anda juga bisa memakai `--api-key`. Klien kemudian mengirim kunci dalam header `X-API-Key`. Di produksi, simpan kunci di pengelola rahasia seperti AWS Secrets Manager, HashiCorp Vault, atau Doppler.
+
+### Rotasi kunci [#rotate-a-key]
+
+Easy API membaca kunci saat mulai berjalan. Untuk merotasi kunci, mulai ulang dengan nilai baru. Pertahankan berkas sesi karena pergantian kunci tidak memerlukan penautan ulang WhatsApp.
+
+### Jika kunci bocor [#if-a-key-leaks]
+
+1. Hentikan sesi yang sedang berjalan.
+2. Buat kunci baru dan gunakan saat memulai ulang.
+3. Tinjau aktivitas yang menggunakan kunci lama.
+4. Jika Anda mencurigai akun sudah dipakai orang lain, keluarkan perangkat tertaut dari ponsel, lalu tautkan kembali.
+
+## Jaringan [#network]
+
+### Hindari membuka port secara langsung [#dont-expose-the-port-directly]
+
+Jangan pernah membuka Easy API ke internet tanpa kunci. `/health` tetap publik meski kunci sudah diatur. Endpoint ini dapat memuat QR code dan informasi diagnostik, jadi jauhkan dari rute publik. Setidaknya, tetapkan kunci API dan letakkan HTTPS di depan API dengan reverse proxy. Batasi juga akses ke alamat IP yang dikenal jika memungkinkan.
+
+### Reverse proxy [#reverse-proxy]
+
+**nginx:**
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name whatsapp-api.example.com;
+
+    location /health { return 404; }
+
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+**Caddy:**
+
+```
+whatsapp-api.example.com {
+    respond /health 404
+    reverse_proxy localhost:8080
+}
+```
+
+Easy API membatasi setiap klien hingga 100 request per menit berdasarkan `X-Forwarded-For` atau `X-Real-IP`. Pastikan proxy Anda menetapkan salah satunya.
+
+### Cloudflare Tunnel [#cloudflare-tunnel]
+
+Cloudflare Tunnel dapat menjangkau API lokal tanpa membuka port masuk:
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+
+Konfigurasi ini tetap membuat rute publik. Pertahankan kunci API dan blokir `/health`. Untuk akses jarak jauh tanpa rute publik, gunakan [proxy sesi Cloudflare](/docs/guides/cf-proxy).
+
+### Firewall [#firewall]
+
+Jika port harus dibuka, izinkan akses hanya dari alamat yang memerlukannya:
+
+```bash
+ufw allow from 1.2.3.4 to any port 8080
+```
+
+## Webhook [#webhooks]
+
+Saat open-wa mengirim webhook ke layanan Anda, gunakan URL HTTPS. Tambahkan header rahasia bersama melalui pengaturan `headers` pada plugin webhook dan tolak request tanpa header tersebut. Plugin ini tidak menandatangani payload. Siapkan kapasitas penerima sesuai nilai bawaan plugin: 10 pengiriman serentak, 3 percobaan ulang dengan jeda eksponensial mulai dari 1 detik, dan waktu tunggu 30 detik. Lihat [menerima webhook](/docs/guides/receive-webhooks).
+
+## MCP [#mcp]
+
+MCP memerlukan kunci API dan tidak akan berjalan tanpa kunci. Setiap request MCP harus mengirim kunci dalam header `X-API-Key`. Header `api_key` dan `key` juga dapat digunakan. MCP menolak kunci yang dikirim dalam query string.
+
+MCP menyediakan setiap metode Easy API sebagai tool tanpa izin per tool. Agen mana pun yang memiliki kunci dapat membaca semua chat, mengirim pesan ke kontak mana pun, dan melihat detail sesi. Rahasiakan kunci dan berikan hanya kepada agen yang Anda percayai. Letakkan endpoint di balik reverse proxy. Pantau penggunaan melalui log akses proxy dan halaman MCP di dashboard.
+
+## Token proxy sesi Cloudflare [#cloudflare-session-proxy-tokens]
+
+[Proxy sesi Cloudflare](/docs/guides/cf-proxy) mengautentikasi konsumen dengan token. Rotasi token secara berkala. Perbarui token di Worker, perbarui string koneksi konsumen, lalu uji koneksi baru sebelum menghapus token lama.
+
+## Susunan deployment [#deployment-layouts]
+
+### Satu server [#single-server]
+
+```
+[Your app] ←→ [open-wa Easy API] ←→ WhatsApp
+```
+
+Jalankan `npx @open-wa/wa-automate` dengan `WA_API_KEY` yang sudah ditetapkan. Gunakan PM2, systemd, atau pengelola proses lain.
+
+### Docker [#docker]
+
+Ikuti [panduan Docker](/docs/getting-started/docker) agar berkas sesi tersimpan secara persisten dan kunci ditetapkan. Panduan ini juga membatasi port ke alamat loopback karena `/health` bersifat publik.
+
+### Proxy Cloudflare dan sesi lokal [#cloudflare-proxy-and-a-local-session]
+
+```
+[Your app] ←→ [Cloudflare session proxy] ←→ [open-wa Easy API, local] ←→ WhatsApp
+```
+
+Konfigurasi ini tidak membuka port masuk di server Anda. Lihat [proxy sesi Cloudflare](/docs/guides/cf-proxy).
+
+### Kubernetes [#kubernetes]
+
+Jalankan satu pod per sesi karena sesi tidak berbagi state. Berikan setiap pod volume persisten untuk berkas sesinya. Tambahkan sesi untuk menambah kapasitas. Dua proses tidak boleh berbagi profil, sehingga satu sesi tidak boleh direplikasi.
+
+## Topik terkait [#related]
+
+- [Masuk ke produksi](/docs/operations/go-to-production)
+- [Docker](/docs/getting-started/docker)
+- [Jauhkan rahasia dari konfigurasi](/docs/guides/config-secrets)
+- [Praktik terbaik](/docs/operations/best-practices)

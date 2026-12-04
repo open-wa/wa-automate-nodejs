@@ -1,0 +1,65 @@
+---
+title: Encuestas y mensajes fijados
+description: Haz una encuesta en un chat, cuenta los votos y fija mensajes importantes para todas las personas que participan en la conversación.
+sourceHash: d0f38af34b5d1169971e882c15b70e7197e16e72
+---
+
+# Encuestas y mensajes fijados
+
+Puedes hacer encuestas y fijar mensajes sin licencia. Los ejemplos usan un `client` de `create()`.
+
+## Crear una encuesta [#create-a-poll]
+
+```ts
+const pollId = await client.sendPoll(chatId, 'Which day?', ['Friday', 'Saturday', 'Sunday'], {
+  selectableCount: 1,
+  endTime: Date.now() + 60 * 60 * 1000,
+  hideVoterNames: true,
+  quotedMsgId: messageId,
+});
+```
+
+El valor predeterminado de `selectableCount` es 1. `0` permite elegir todas las opciones. Cada opción debe ser única y contener texto. Se aplican los límites de WhatsApp sobre la cantidad de opciones y la longitud del texto. `endTime` debe ser un valor futuro en **milisegundos de Unix**. Los [eventos del calendario](/docs/guides/whatsapp-events) se expresan en segundos.
+
+El cierre programado y la opción de ocultar los nombres de los votantes solo funcionan si WhatsApp los permite para la cuenta y el chat. Si WhatsApp no los permite, `sendPoll` lanza una excepción. `hideVoterNames` controla lo que muestra WhatsApp, pero los votos no son anónimos. Para estas encuestas, open-wa omite los votos individuales en los resultados.
+
+## Consultar resultados y votar [#read-results-and-vote]
+
+```ts
+if (typeof pollId === 'string') {
+  const results = await client.getPollResults(pollId);
+  console.log(results.options); // [{ id, name, count }, ...]
+  await client.voteOnPoll(pollId, [results.options[0].id]);
+  await client.voteOnPoll(pollId, []); // Remove this account's vote.
+}
+```
+
+Para votar, usa los ID de las opciones que aparecen en los resultados. `voteOnPoll` rechaza las opciones duplicadas o desconocidas, las selecciones que superan el límite y las encuestas cerradas. `true` indica que se envió el voto. La entrega se confirma por separado.
+
+Los resultados se calculan con los votos que esta sesión sincronizó (`scope: 'synced'`). Es posible que aún falten votos por llegar. Las encuestas funcionan en chats directos y en grupos. Estos métodos no admiten encuestas de canales.
+
+## Escuchar los votos [#listen-for-votes]
+
+```ts
+const listener = client.onPollVote(async (vote) => {
+  console.log(vote.pollId, vote.selectedOptionIds);
+  const results = await client.getPollResults(vote.pollId);
+  console.log(results.voterCount, results.options);
+});
+
+// When you no longer need it:
+listener.off();
+```
+
+El listener también informa de los votos de esta cuenta y puede volver a emitir votos mientras carga el historial del chat. Elimina los duplicados por `id` y `timestamp` y usa `getPollResults` para consultar los totales actuales. Si la encuesta oculta a los votantes, los votos no incluyen `id` ni `senderId`. Si alguien retira su voto, el arreglo `selectedOptionIds` queda vacío.
+
+## Fijar un mensaje [#pin-a-message]
+
+```ts
+await client.pinMessage(messageId); // Seven days by default.
+await client.pinMessage(messageId, 'OneDay');
+await client.pinMessage(messageId, 'ThirtyDays');
+await client.unpinMessage(messageId);
+```
+
+Un mensaje fijado aparece en la parte superior de la conversación para todos. La cuenta necesita permisos para fijar mensajes en ese chat. `pinChat(chatId)` y `unpinChat(chatId)` solo cambian la posición de un chat en la lista de esta cuenta.

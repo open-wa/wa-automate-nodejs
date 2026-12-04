@@ -1,0 +1,57 @@
+---
+title: Praktik terbaik
+description: Jaga sesi produksi tetap stabil dengan satu proses per sesi, antrean pekerjaan, pemantauan, dan cadangan.
+sourceHash: e6ad4f65f81e33b8158864279dc8a75789a37f64
+---
+
+# Praktik terbaik
+
+Jalankan tepat satu proses untuk setiap sesi dan simpan berkas sesinya di penyimpanan persisten. Pindahkan pekerjaan bisnis yang lambat ke antrean agar penanganan pesan tidak terhambat. [Daftar periksa untuk produksi](/docs/operations/go-to-production) memuat langkah-langkahnya. Halaman ini menjelaskan alasan di balik langkah tersebut.
+
+## Atur laju pengiriman [#pace-sending]
+
+WhatsApp tidak menerbitkan batas tetap untuk otomatisasi dan dapat mengubahnya tanpa pemberitahuan. Kirim pesan dengan jeda. Hindari pengiriman massal pesan yang sama. Perpanjang jeda setelah terjadi kegagalan dan utamakan membalas orang yang menghubungi Anda. Lihat [batas laju](/docs/operations/rate-limits) untuk nilai bawaan yang aman dan pola penggunaan yang dapat membuat akun dibatasi.
+
+## Masukkan pekerjaan ke antrean [#queue-your-work]
+
+Antrean mencegah lonjakan pesan masuk memicu lonjakan pekerjaan yang tidak terkendali. Antrean membatasi jumlah pekerjaan yang berjalan bersamaan, memberi jeda antar pengiriman, dan memungkinkan Anda mengulangi pekerjaan yang gagal. Gunakan antrean saat pesan dapat masuk lebih cepat daripada yang bisa Anda tangani atau saat pengiriman memerlukan jeda yang ketat. Gunakan juga saat pekerjaan memanggil layanan lambat, seperti CRM, basis data, atau LLM, atau saat pekerjaan yang gagal perlu dicoba ulang.
+
+Listener menerima opsi antrean secara langsung, sehingga versi paling sederhana tidak memerlukan pustaka tambahan:
+
+```ts
+client.onMessage(handleMessage, {
+  concurrency: 4,   // at most four handlers at once
+  intervalCap: 1,   // start at most one handler...
+  interval: 1000,   // ...per second
+});
+```
+
+Untuk pekerjaan yang harus bertahan saat proses dimulai ulang, teruskan pesan ke antrean persisten seperti BullMQ atau basis data Anda. Proses pesan itu di worker terpisah.
+
+## Pantau sesi [#monitor-the-session]
+
+- **Log** mencatat proses mulai berjalan, login, kesiapan, koneksi terputus dan tersambung kembali, serta kegagalan webhook dan pengiriman. Sertakan ID sesi, ID chat, ID pesan, dan jenis galat jika aman. Lihat [pencatatan log](/docs/operations/logging-and-audit).
+- **Metrik** melacak sesi yang terhubung, pesan masuk dan keluar, panjang dan latensi antrean, kegagalan pengiriman dan webhook, serta mulai ulang proses.
+- **Tracing** menggunakan satu ID request atau pekerjaan di semua webhook, antrean, logika bisnis, dan pengiriman. Dengan begitu, Anda dapat menelusuri satu pesan dari awal hingga akhir.
+
+Jangan masukkan teks pesan, media, nomor telepon, atau kredensial ke log kecuali kebijakan privasi dan retensi Anda mencakupnya. Untuk menerima pemberitahuan saat sesi terputus, lihat [deteksi logout](/docs/sessions/detect-logouts).
+
+## Buat cadangan [#back-up]
+
+Cadangkan semua yang Anda perlukan untuk membangun ulang sesi tanpa mengandalkan ingatan. Ini mencakup berkas sesi (`<sessionId>.data.json`), konfigurasi tanpa rahasia dalam teks biasa, berkas deployment seperti berkas Compose, unit systemd atau manifes Kubernetes, serta pengaturan webhook dan integrasi. Jika Anda memakai satu server, cadangkan berkas sesi setiap hari. Jika Anda memakai Docker, cadangkan volume yang terpasang. Uji pemulihan di lingkungan staging sebelum mengandalkan rencana itu. Jangan pernah memasukkan data sesi atau kunci API ke dalam commit.
+
+## Pilih susunan deployment [#lay-out-the-deployment]
+
+- **Satu server** menjalankan open-wa, aplikasi Anda, dan pengawas proses pada satu mesin. Ini opsi paling sederhana dan cocok untuk satu atau beberapa sesi.
+- **Docker** menjalankan open-wa dalam kontainer dengan volume sesi yang terpasang dan kebijakan mulai ulang. Dengan begitu, proses upgrade dan rollback lebih mudah diprediksi.
+- **Layanan terpisah** menjalankan open-wa sebagai layanan tersendiri. Aplikasi web, worker, antrean, dan basis data berjalan di tempat lain. Susunan ini cocok untuk sistem besar dengan banyak sesi.
+
+Berikan setiap sesi `sessionId`, berkas sesi, kunci API, dan port atau rutenya sendiri.
+
+## Tingkatkan kapasitas di sekitar sesi [#scale-around-the-session]
+
+Tambahkan CPU dan memori jika satu sesi yang sibuk mulai kewalahan. Tambahkan sesi atau worker jika Anda memiliki lebih banyak akun atau pekerjaan lanjutan. Jangan pernah menjalankan satu sesi dari dua proses pada profil yang sama. Pertahankan satu proses per sesi, lalu tingkatkan kapasitas konsumen antrean, antrean, dan worker di sekitarnya. Lihat [beberapa sesi](/docs/sessions/multiple-sessions) untuk caranya.
+
+## Agen AI [#ai-agents]
+
+Agen menghasilkan keluaran yang bervariasi dan dapat memanggil alat berulang kali. Karena itu, agen memerlukan batas yang lebih ketat daripada bot biasa. Tanggapi hanya pesan yang memang ditujukan untuk memulai agen. Lewati pesan Anda sendiri, pembaruan Status, dan media yang tidak didukung. Batasi laju setiap balasan dan batasi ukuran konteks percakapan. Catat pemanggilan alat tanpa menyimpan isi pesan yang tidak Anda perlukan. Lihat [pola agen AI](/docs/guides/ai-agent-patterns) untuk pembahasan lebih lengkap.

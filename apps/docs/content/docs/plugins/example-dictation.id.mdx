@@ -1,0 +1,263 @@
+---
+title: "Contoh transkripsi pesan suara"
+description: Buat plugin yang mendeteksi pesan suara, mengirim audio ke layanan konversi suara ke teks, lalu membalas dengan teksnya.
+sourceHash: f49019f6441fa3c1ecf02d5a5617a840989cd51b
+---
+
+# Contoh transkripsi pesan suara
+
+Contoh ini membuat plugin yang mendengarkan pesan suara WhatsApp. Plugin mengirim audio yang sudah didekripsi ke API transkripsi OpenAI. Setelah itu, plugin mengirim hasil transkripsi kepada pengirim pesan.
+
+## Deteksi pesan suara [#detect-voice-notes]
+
+Pesan suara diterima sebagai pesan dengan properti khusus berikut.
+
+```ts
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+'message.received': async ({ message, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  logger.info('Voice note received');
+}
+```
+
+## Dekripsi media [#decrypt-media]
+
+`client.decryptMedia` mengembalikan media yang sudah didekripsi sebagai URL data. Dekode konten base64 sebelum mengunggah audio.
+
+```ts
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+'message.received': async ({ message, client, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  try {
+    const mediaData = await client.decryptMedia(message);
+    // mediaData is a data:audio/ogg;base64,... URL.
+    logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+  } catch (error) {
+    logger.error('Failed to decrypt media', { error: errorMessage(error) });
+  }
+}
+```
+
+## Panggil API transkripsi [#call-the-transcription-api]
+
+Kirim audio ke layanan konversi suara ke teks. Contoh ini menggunakan endpoint transkripsi audio OpenAI.
+
+```ts
+async function transcribe(audioDataUrl: string, apiKey: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+```
+
+## Plugin lengkap [#complete-plugin]
+
+```ts
+// src/voice-transcriber.ts
+import { createPlugin, z } from '@open-wa/plugin-sdk';
+
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'STT API key is required'),
+  language: z.string().default('en'),
+  enabled: z.boolean().default(true),
+});
+
+async function transcribe(audioDataUrl: string, apiKey: string, language: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+  formData.append('language', language);
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status} ${response.statusText}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+
+export default createPlugin({
+  meta: { name: 'voice-transcriber' },
+  configSchema,
+  init: async ({ events, logger, config, client }) => {
+    if (!config.enabled) {
+      logger.info('Voice transcriber disabled');
+      return;
+    }
+
+    logger.info('Voice transcriber loaded');
+
+    events.on('message.received', async ({ message }) => {
+      const voiceNote = getVoiceNote(message);
+
+      if (!voiceNote) return;
+
+      try {
+        const mediaData = await client.decryptMedia(message);
+        logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+
+        const transcription = await transcribe(mediaData, config.apiKey, config.language);
+        logger.info('Transcription complete', { length: transcription.length });
+
+        await client.reply(voiceNote.from, transcription, voiceNote.id);
+      } catch (error) {
+        logger.error('Transcription failed', { error: errorMessage(error) });
+      }
+    });
+  },
+});
+```
+
+## Kompilasi dan muat plugin [#compile-and-load-it]
+
+Gunakan konfigurasi TypeScript dari [Publikasikan plugin](/docs/plugins/publishing) untuk mengompilasi `src/voice-transcriber.ts` menjadi `dist/voice-transcriber.js`. Simpan konfigurasi berikut sebagai `wa.config.mjs` di folder yang sama dengan `src` dan `dist`.
+
+```js
+export default {
+  plugins: [
+    new URL('./dist/voice-transcriber.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'voice-transcriber': {
+      apiKey: process.env.STT_API_KEY,
+      language: 'en',
+      enabled: true,
+    },
+  },
+};
+```
+
+Mulai sesi bernama dengan konfigurasi ini.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id dictation-test
+```
+
+Kirim pesan suara OGG ke akun yang tertaut. Plugin akan membalas dengan transkripsi. Jika balasan tidak muncul, periksa log Easy API dan pastikan `STT_API_KEY` sudah ditetapkan.
+
+## Kemungkinan kegagalan [#what-can-go-wrong]
+
+Contoh ini mencatat kegagalan per pesan dan tetap memproses event berikutnya.
+
+- **Dekripsi gagal** — Plugin mencatat galat dan melewati pesan.
+- **Panggilan API gagal** — Plugin mencatat galat dan melewati pesan.
+- **Transkripsi kosong** — Plugin tetap mengirim teks kosong dari API sebagai balasan.
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[Referensi PluginClient](/docs/plugins/plugin-client)** — Metode klien yang tersedia
+- **[Pola penggunaan API eksternal](/docs/plugins/external-api-patterns)** — Memanggil layanan eksternal

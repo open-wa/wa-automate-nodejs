@@ -1,0 +1,87 @@
+---
+title: Funciones con licencia
+description: Consulta qué métodos de open-wa requieren licencia, cómo aplicar una clave y cómo comprobar que funciona.
+sourceHash: d77251fb6f0fe804d7d2bb8c7a2c6d0b3c5beb9f
+---
+
+# Funciones con licencia
+
+La mayoría de las funciones de open-wa se pueden usar sin licencia. Una licencia habilita las funciones de abajo para el número de WhatsApp al que está asignada. Consulta [precios](/docs/licensing/pricing) para conocer el costo.
+
+## Qué habilita una licencia [#what-a-license-unlocks]
+
+Una licencia comprada en [openwa.cloud](https://openwa.cloud) habilita todas las funciones de esta tabla.
+
+| Función | Qué permite hacer | Métodos |
+| --- | --- | --- |
+| Mensajes a números nuevos | Iniciar un chat con un número con el que la cuenta aún no se ha comunicado | `sendText` y otros envíos a chats nuevos |
+| Historias y Estados | Publicar, leer y eliminar actualizaciones de Estados | `postTextStatus`, `postImageStatus`, `postVideoStatus`, `getStories`, `getStatus`, `deleteStatus`, `deleteAllStatus` |
+| Métodos de Insiders | Buscar números y perfiles, consultar mensajes destacados y pedidos, cambiar la foto de perfil | `checkNumberStatus`, `getNumberProfile`, `getStarredMessages`, `getOrder`, `setProfilePicture` |
+| Mensajes interactivos | Enviar botones, listas, formularios, carruseles y tarjetas de reserva | `sendInteractive`, `sendRawMessage` y los métodos anteriores `sendButtons`, `sendAdvancedButtons` y `sendListMessage` |
+| Llamadas de audio (versión preliminar) | Contestar, hacer y finalizar llamadas de voz de WhatsApp. Las videollamadas aún no están disponibles | Consulta [llamadas](/docs/guides/calls) |
+
+`createGroup` y `joinGroupViaLink` aparecen con la marca `restricted` en la referencia de la API. La licencia también los incluye. Puedes usar los demás métodos sin costo y enviar mensajes a un chat existente sin licencia. En la referencia de la API, cada método restringido tiene una insignia de licencia.
+
+### Claves compradas en Gumroad [#keys-bought-on-gumroad]
+
+Las claves compradas en Gumroad siguen funcionando y habilitan las funciones que incluía su plan:
+
+| Plan de Gumroad | Funciones que habilita |
+| --- | --- |
+| Clave de licencia Restricted o Premium | Todas las anteriores |
+| Insiders Program | Métodos de Insiders, mensajes interactivos y llamadas de audio |
+| Clave para historias de texto, imagen o video (incluida Early Bird para historias de imagen) | Historias y Estados, métodos de Insiders, mensajes interactivos y llamadas de audio |
+
+## Aplicar una clave [#apply-a-key]
+
+En el SDK, pasa la clave a `create()`:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+```
+
+En la Easy API, usa la opción `--license-key`, la variable de entorno `WA_LICENSE_KEY` o `licenseKey` en `wa.config.js`:
+
+```bash
+WA_LICENSE_KEY='YOUR-LICENSE-KEY' npx @open-wa/wa-automate --session-id sales
+```
+
+También puedes aplicar una clave a una sesión activa de la Easy API desde la insignia de licencia del panel. Consulta [actualizar una sesión](/docs/sessions/refresh). Maneja la clave como un secreto y guárdala fuera del control de versiones.
+
+## Comprobar que la clave funciona [#check-that-it-worked]
+
+Lee el objeto `license` de `/health`:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Una sesión que se inicia sin clave informa lo siguiente:
+
+```json
+{
+  "license": {
+    "status": "missing",
+    "source": "none",
+    "keyType": "none",
+    "detail": "No license is applied."
+  }
+}
+```
+
+Con una clave válida, `status` es `valid`. En el SDK, `await client.getLicenseFeatures()` devuelve el mismo `status`.
+
+| Estado | Significado |
+| --- | --- |
+| `valid` | El sistema aceptó la clave para este número y habilitó las funciones con licencia. |
+| `missing` | La sesión no recibió ninguna clave. Los métodos sin licencia funcionan con normalidad. |
+| `invalid` | El sistema rechazó la clave, normalmente porque está asignada a otro número o porque terminó la suscripción. |
+| `expired` | El período de la licencia terminó. |
+| `metadata_only` | El sistema no pudo confirmar la clave. Las funciones con licencia permanecen deshabilitadas hasta que la confirme. |
+
+Aunque haya un problema con la clave, la sesión llega al estado listo. Solo quedan deshabilitadas las funciones con licencia. Si falla un método con licencia mientras el estado es `valid`, comprueba que lo llamas en la sesión a la que aplicaste la clave. Si pides ayuda, incluye el objeto `license` con la clave y el número ocultos.

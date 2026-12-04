@@ -1,0 +1,234 @@
+---
+title: Nama dan payload event
+description: Dengarkan event klien berdasarkan nama dan lihat contoh payload serta urutan pemicunya.
+sourceHash: 313936b1415f09eda70cc83059bf918ae2033460
+---
+
+[Lihat kontrak event yang dihasilkan](/docs/reference/event-contracts) atau
+[unduh AsyncAPI 3.1](/asyncapi.json) untuk SSE, webhook, dan MCP Events.
+
+# Nama dan payload event
+
+Setiap klien open-wa memiliki stream event `HyperEmitter` sendiri. Fungsi bantuan bersama `ev`
+meneruskan event native dari klien tersebut dan mendukung subscription wildcard
+v4 melalui HyperEmitter hibrida yang menggunakan Effect. Effect mengelola setiap
+koneksi penerusan dan menghapusnya saat sesi ditutup.
+
+Mode hibrida Effect dan API PubSub opsional tersedia mulai open-wa 5.6.0.
+Lihat [event sesi](/docs/sessions/session-events) untuk alias dan payload,
+[referensi HyperEmitter](/docs/reference/hyperemitter) untuk metode emitter,
+dan [Proses event dengan Effect](/docs/guides/effect-event-streams) untuk
+contoh lengkap dengan callback dan antrean.
+
+## Contoh listener [#listener-examples]
+
+Impor emitter bersama jika Anda memerlukan event siklus hidup tingkat proses.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+```
+
+Dengarkan event runtime dan aktivitas WhatsApp yang umum berdasarkan nama.
+
+```ts
+ev.on('client.ready', ({ sessionId }) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+ev.on('message.received', async ({ message, ctx }) => {
+  console.log('Message received', ctx.correlationId, message);
+});
+
+ev.on('session.connection.disconnected', ({ details }) => {
+  console.warn('Session disconnected', details?.reason);
+});
+
+ev.on('error', ({ scope, error, fatal }) => {
+  console.error(`open-wa error in ${scope}`, { fatal, error });
+});
+```
+
+Gunakan fungsi bantuan tingkat klien, seperti `client.onMessage`, untuk perilaku bot sehari-hari setelah klien siap. Gunakan `ev` ketika memerlukan event startup, autentikasi, pemutusan koneksi, webhook, penyimpanan persisten, atau runtime internal.
+
+## Contoh wildcard [#wildcard-example]
+
+Emitter bersama mendukung listener wildcard. Gunakan untuk debugging atau untuk mengirim data audit setelah menyamarkan informasi sensitif. Beberapa emitter kompatibilitas dan tingkat sesi juga meneruskan data sesi melalui segmen wildcard.
+
+```ts
+ev.on('**', (payload, sessionId, namespace) => {
+  auditEvent({
+    namespace,
+    sessionId,
+    receivedAt: Date.now(),
+  });
+});
+```
+
+Batasi cakupan listener wildcard di produksi. QR code, kode tautan, artefak sesi, dan event penyimpanan persisten dapat berisi data sensitif.
+
+## Daftar lengkap nama event [#full-event-names]
+
+Tabel berikut mencantumkan nama event yang dapat Anda dengarkan, dikelompokkan menurut namespace. Tipe payload berasal dari `OpenWAEventMap` yang diekspor oleh `@open-wa/core`. Proses startup juga memancarkan event langkah internal di luar daftar ini. Hindari menjadikannya dependensi karena event tersebut dapat berubah antar rilis.
+
+| Namespace | Event |
+| --- | --- |
+| `launch.create` | `launch.create.start`, `launch.create.retry`, `launch.create.ready` |
+| `launch.config.setup` | `launch.config.setup.before`, `launch.config.setup.after` |
+| `launch.logging.setup` | `launch.logging.setup.before`, `launch.logging.setup.after` |
+| `launch.update.check` | `launch.update.check.before`, `launch.update.check.after` |
+| `launch.browser.init` | `launch.browser.init.before`, `launch.browser.init.after` |
+| `launch.page.init` | `launch.page.init.before`, `launch.page.init.after` |
+| `launch.navigation.gotoWaWeb` | `launch.navigation.gotoWaWeb.before`, `launch.navigation.gotoWaWeb.after` |
+| `launch.auth` | `launch.auth.check.before`, `launch.auth.check.after`, `launch.auth.nuke.detected`, `launch.auth.timeout`, `launch.auth.phoneOutOfReach`, `launch.auth.qr.requested`, `launch.auth.qr.generated`, `launch.auth.qr.scanned`, `launch.auth.qr.expired`, `launch.auth.linkCode.requested`, `launch.auth.linkCode.generated`, `launch.auth.pairing`, `launch.auth.syncing` |
+| `launch.session` | `launch.session.validityCheck.before`, `launch.session.validityCheck.after`, `launch.session.invalid.retry` |
+| `launch.license.check` | `launch.license.check.before`, `launch.license.check.after` |
+| `launch.client.finalize` | `launch.client.finalize.before`, `launch.client.finalize.after` |
+| `session.state` | `session.state.changed` |
+| `session.connection` | `session.connection.disconnected`, `session.connection.reconnecting`, `session.connection.reconnected` |
+| `session.frame` | `session.frame.navigated` |
+| `session.stale` | `session.stale.detected` |
+| `session` | `session.logout`, `session.data` |
+| `message` | `message.received`, `message.any`, `message.deleted` |
+| `event` | `event.changed`, `event.response` |
+| `ack` | `ack.changed` |
+| `group` | `group.addedToGroup`, `group.removedFromGroup`, `group.participants.changed.global`, `group.approval.request`, `group.changed` |
+| `chat` | `chat.deleted`, `chat.opened`, `chat.state` |
+| `device` | `device.battery`, `device.plugged` |
+| `call` | `call.incoming`, `call.state` |
+| `auth` | `auth.logout` |
+| `ui` | `ui.button`, `ui.poll.vote` |
+| `broadcast` | `broadcast.received` |
+| `label` | `label.changed` |
+| `story` | `story.received` |
+| `commerce` | `commerce.order`, `commerce.product.new` |
+| `reaction` | `reaction.added` |
+| `media.preprocess` | `media.preprocess.before`, `media.preprocess.after` |
+| `webhook` | `webhook.registered`, `webhook.unregistered`, `webhook.trigger.before`, `webhook.trigger.after`, `webhook.queue.enqueued`, `webhook.queue.dequeued`, `webhook.deliver.before`, `webhook.deliver.after` |
+| `persistence.session.save` | `persistence.session.save.before`, `persistence.session.save.after` |
+| `persistence.compress.zstd` | `persistence.compress.zstd.before`, `persistence.compress.zstd.after` |
+| `persistence.archive.zip` | `persistence.archive.zip.before`, `persistence.archive.zip.after` |
+| `persistence.upload.s3` | `persistence.upload.s3.before`, `persistence.upload.s3.after` |
+| `license.check` | `license.check.before`, `license.check.after` |
+| `cli` | `cli.launched` |
+| `server.start` | `server.start.before`, `server.start.after` |
+| `server.port` | `server.port.live` |
+| `core` | `core.starting`, `core.started`, `core.stopping`, `core.stopped` |
+| `client` | `client.ready` |
+
+## Contoh payload [#payload-samples]
+
+`OpenWAEventMap` adalah rujukan utama untuk struktur payload. Contoh berikut memperlihatkan struktur yang biasanya terlihat pada log atau listener.
+
+### `client.ready` [#clientready]
+
+```json
+{
+  "sessionId": "sales"
+}
+```
+
+### `message.received` [#messagereceived]
+
+```json
+{
+  "ctx": {
+    "correlationId": "evt_01HX9Q8K7V3P",
+    "ts": 1715683200000
+  },
+  "message": {
+    "id": "true_447700900123@c.us_3EB0F",
+    "from": "447700900123@c.us",
+    "body": "Hi"
+  }
+}
+```
+
+### `launch.auth.qr.generated` [#launchauthqrgenerated]
+
+```json
+{
+  "correlationId": "launch_01HX9Q8K7V3P",
+  "attempt": 1,
+  "ts": 1715683200000,
+  "step": "launch.auth.qr.generated",
+  "details": {
+    "qr": "2@abc...",
+    "ascii": "████ QR ████",
+    "attemptInThisCycle": 1
+  }
+}
+```
+
+### `session.connection.disconnected` [#sessionconnectiondisconnected]
+
+```json
+{
+  "correlationId": "session_01HX9Q8K7V3P",
+  "ts": 1715683300000,
+  "step": "session.connection.disconnected",
+  "details": {
+    "reason": "browser_closed",
+    "wasLoggedIn": true
+  }
+}
+```
+
+### `webhook.trigger.after` [#webhooktriggerafter]
+
+```json
+{
+  "ctx": {
+    "correlationId": "webhook_01HX9Q8K7V3P",
+    "ts": 1715683400000
+  },
+  "webhookId": "primary-crm",
+  "event": "message.received",
+  "enqueued": true
+}
+```
+
+## Urutan siklus hidup [#lifecycle-ordering]
+
+Login pertama biasanya mengikuti urutan berikut.
+
+1. `core.starting`
+2. `launch.create.start`
+3. `launch.config.setup.before`
+4. `launch.config.setup.after`
+5. `launch.browser.init.before`
+6. `launch.browser.init.after`
+7. `launch.page.init.before`
+8. `launch.page.init.after`
+9. `launch.navigation.gotoWaWeb.before`
+10. `launch.navigation.gotoWaWeb.after`
+11. `launch.auth.check.before`
+12. `launch.auth.qr.generated`, saat login baru memerlukan QR
+13. `launch.auth.qr.scanned`, setelah QR dipindai
+14. `launch.auth.check.after`, saat status autentikasi diketahui
+15. `launch.session.validityCheck.before`
+16. `launch.session.validityCheck.after`
+17. `launch.client.finalize.before`
+18. `launch.client.finalize.after`
+19. `session.state.changed`, biasanya menjadi `READY`
+20. `client.ready`
+21. `core.started`
+
+Startup yang memakai sesi sebelumnya bisa melewati event QR. Startup yang gagal dapat memancarkan event percobaan ulang, batas waktu, sesi tidak valid, atau galat sebelum siklus hidup mencapai `client.ready`.
+
+## Hubungan dengan panduan event sesi [#mapping-to-session-events-guide]
+
+Referensi ini mencantumkan nama dan payload event bertipe dari peta event inti. Baca **[Event sesi](/docs/sessions/session-events)** untuk panduan menangkap QR, menangani data sesi, memahami waktu pemicu dalam siklus hidup, dan memakai pola wildcard.
+
+## Payload umum [#common-payloads]
+
+### StepEvent [#stepevent]
+
+Sebagian besar event peluncuran internal dan siklus hidup memakai wrapper `StepEvent`.
+
+<AutoTypeTable path="../../../../../packages/core/src/events/eventMap.ts" name="StepEvent" />
+
+### EventContext [#eventcontext]
+
+Metadata standar yang disertakan dalam hampir semua event.
+
+<AutoTypeTable path="../../../../../packages/core/src/events/eventMap.ts" name="EventContext" />

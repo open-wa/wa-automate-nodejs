@@ -1,0 +1,150 @@
+---
+title: "Integración con Chatwoot"
+seoTitle: "Chatwoot WhatsApp integration with the open-wa API"
+description: "Dirige las conversaciones de WhatsApp a una bandeja de entrada de Chatwoot y permite que los agentes respondan desde Chatwoot."
+sourceHash: 41aef531f570f2e6f0f8c41611291704af499262
+---
+
+# Integración con Chatwoot
+
+Usa esta integración para que los agentes de soporte atiendan conversaciones de WhatsApp desde una bandeja de entrada de Chatwoot. Los mensajes entrantes de WhatsApp crean o reabren conversaciones en Chatwoot. Las respuestas de Chatwoot se envían a través de la sesión conectada de open-wa.
+
+Chatwoot se integra como un plugin de la Easy API. Para recibir los callbacks de Chatwoot, mantén la Easy API en ejecución. Las versiones autoalojadas de Chatwoot pueden diferir. Comprueba qué permisos necesita el token en la versión que usas.
+
+## Configura Chatwoot [#set-up-chatwoot]
+
+Empieza en Chatwoot antes de iniciar open-wa. La integración puede crear la bandeja de entrada de API por ti. Para configurarla, identifica los siguientes datos en Chatwoot.
+
+1. Abre la cuenta de Chatwoot donde quieres recibir las conversaciones de WhatsApp.
+2. Crea un token de acceso de usuario desde la configuración de tu perfil de Chatwoot. El token debe permitir crear contactos, conversaciones, mensajes y bandejas de entrada en la cuenta de destino.
+3. Decide si open-wa o un administrador va a crear la bandeja de entrada.
+4. Si vas a crearla tú, crea una bandeja de entrada de tipo API. Usa la URL pública del webhook de open-wa como URL del webhook de la bandeja.
+5. Ten a mano el ID de la cuenta y el ID de la bandeja. Puedes copiarlos de la URL de Chatwoot al abrir la cuenta o la bandeja.
+
+Lo más sencillo es pasar la URL de la cuenta, por ejemplo, `https://app.chatwoot.com/api/v1/accounts/123`, y dejar que el plugin cree o encuentre la bandeja de API correspondiente. Si ya tienes una bandeja de entrada, pasa su URL, por ejemplo, `https://app.chatwoot.com/api/v1/accounts/123/inboxes/456`.
+
+## Configuración de la bandeja de entrada y el webhook [#inbox-and-webhook-settings]
+
+Usa una bandeja de entrada de tipo **API** en Chatwoot. La URL del webhook debe apuntar a la ruta del plugin de open-wa.
+
+```text
+https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key
+```
+
+Configura estos valores en la bandeja de entrada de Chatwoot.
+
+| Campo | Valor |
+| --- | --- |
+| Tipo de canal | API |
+| Nombre de la bandeja | `open-wa-<your-whatsapp-number>` or any clear name |
+| Número de teléfono | El número de WhatsApp conectado a open-wa |
+| URL del webhook | `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key` |
+
+Si `forceUpdateCwWebhook` es `true`, open-wa actualiza la URL del webhook de la bandeja al iniciar. Usa esta opción cuando cambie el host público de la API o cuando quieras que la configuración determine el valor.
+
+## Configura open-wa [#configure-open-wa]
+
+Carga Chatwoot como plugin y define su configuración en `pluginConfig.chatwoot`.
+
+Primero, instala el plugin en el proyecto de la Easy API.
+
+```bash
+npm install @open-wa/integration-chatwoot
+export CHATWOOT_CALLBACK_KEY='replace-with-a-long-random-value'
+export CHATWOOT_API_ACCESS_TOKEN='replace-with-a-Chatwoot-user-token'
+```
+
+```js
+const callbackKey = process.env.CHATWOOT_CALLBACK_KEY?.trim();
+const chatwootToken = process.env.CHATWOOT_API_ACCESS_TOKEN;
+if (!callbackKey || !chatwootToken) throw new Error('Set the Chatwoot and callback secrets');
+
+export default {
+  sessionId: 'sales',
+  port: 8080,
+  host: '0.0.0.0',
+  apiKey: callbackKey,
+  plugins: ['@open-wa/integration-chatwoot'],
+  pluginConfig: {
+    chatwoot: {
+      chatwootUrl: 'https://app.chatwoot.com/api/v1/accounts/123',
+      chatwootApiAccessToken: chatwootToken,
+      apiHost: 'https://wa.example.com',
+      apiKey: callbackKey,
+      forceUpdateCwWebhook: true,
+    },
+  },
+};
+```
+
+`CHATWOOT_CALLBACK_KEY` es una variable de esta configuración. Su valor se usa como clave de la Easy API y como `apiKey` del plugin. El plugin la agrega como `api_key` en la URL del webhook de Chatwoot. Configura tu proxy inverso o puerta de enlace para que valide el parámetro de consulta antes de reenviar los callbacks. La ruta de Chatwoot delega ese control al proxy o a la puerta de enlace.
+
+Guarda la configuración como `wa.config.mjs` e inicia la sesión correspondiente.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs
+```
+
+Si quieres vincular el plugin a una bandeja de Chatwoot existente, incluye el ID de la bandeja en `chatwootUrl`.
+
+```ts
+chatwootUrl: 'https://app.chatwoot.com/api/v1/accounts/123/inboxes/456'
+```
+
+`apiHost` debe ser el origen público al que Chatwoot puede acceder. Indica solo el origen. El plugin agrega la ruta `/plugins/chatwoot/webhook`.
+
+## Equivalencias de contenido multimedia [#media-mapping]
+
+Los mensajes de WhatsApp se convierten en mensajes de una conversación de Chatwoot. Los mensajes de texto se envían como mensajes normales de Chatwoot. Cuando open-wa puede descifrar un archivo multimedia, lo envía como adjunto.
+
+De WhatsApp a Chatwoot
+
+- Si los datos multimedia están disponibles, el plugin descifra los mensajes `image`, `audio`, `ptt`, `video` y `document` y los carga como adjuntos en Chatwoot.
+- Si el mensaje de WhatsApp ya tiene un `cloudUrl`, Chatwoot recibe un mensaje de texto con la URL del archivo y el texto del mensaje.
+- Los mensajes de ubicación se convierten en mensajes de texto con el nombre de la ubicación y un enlace a Google Maps.
+- Las respuestas a botones usan el ID del botón seleccionado como texto del mensaje.
+
+De Chatwoot a WhatsApp
+
+- El plugin envía las respuestas de texto de Chatwoot con `sendText`.
+- Las respuestas que contienen una URL admiten una vista previa del enlace.
+- Si una respuesta comienza con un indicador de ubicación como `@51.5072,-0.1276 Meeting point`, el plugin la envía como ubicación de WhatsApp.
+- Los adjuntos de Chatwoot se envían a WhatsApp como imágenes. El texto del mensaje de Chatwoot acompaña la primera imagen.
+
+El plugin marca los IDs de los mensajes salientes de WhatsApp para ignorarlos. Así evita que el mismo mensaje regrese a Chatwoot como mensaje entrante.
+
+## Sincronización de contactos [#contact-sync]
+
+Cuando llega un mensaje de WhatsApp, el plugin busca en Chatwoot un contacto con el número de teléfono de WhatsApp. Si el contacto aún no existe y el mensaje incluye sus metadatos, lo crea.
+
+Cada contacto creado usa estos datos.
+
+- El ID de WhatsApp como identificador en Chatwoot.
+- El nombre visible más adecuado de los metadatos del contacto en WhatsApp.
+- El número de teléfono en formato `+<number>`.
+- La URL de la miniatura del perfil de WhatsApp como `avatar_url`, si está disponible.
+- Un atributo personalizado llamado `wa:number`.
+
+Mientras se ejecuta el proceso, el plugin mantiene en memoria un registro de contactos y otro de conversaciones. Para cada contacto, reutiliza una conversación abierta en la bandeja configurada cuando es posible. Si hace falta, reabre una conversación existente o crea una nueva.
+
+## Comprueba la integración [#verify-the-integration]
+
+Haz estas comprobaciones después de configurar la integración. Cada una indica qué resultado esperar.
+
+1. **Comprueba el token y la cuenta de Chatwoot.** Ejecuta `curl -i -H "api_access_token: $CHATWOOT_API_ACCESS_TOKEN" "$CHATWOOT_ORIGIN/api/v1/profile"`. Espera un `200` y un `account_id` en el JSON. Si recibes `401`, crea un token de acceso de usuario nuevo o corrige `chatwootUrl`. open-wa necesita que esta solicitud funcione para poder crear o encontrar la bandeja.
+2. **Comprueba que open-wa inició la integración.** Inicia open-wa y busca `Chatwoot integration initialized`. Si el registro contiene `CW REQ ERROR` o un `CW REQUEST` con un estado que no pertenece a la serie 2xx, coteja `chatwootUrl`, el encabezado del token y los IDs de cuenta y bandeja extraídos de la URL. El plugin usa `api_access_token` en las solicitudes a Chatwoot.
+3. **Comprueba la bandeja y la URL del callback.** En Chatwoot, abre la bandeja de API y revisa la URL del webhook del canal. Si configuraste `apiHost` y `apiKey`, debe ser `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key`. `forceUpdateCwWebhook: true` hace que open-wa actualice el valor al iniciar. De lo contrario, una bandeja existente conserva su URL.
+4. **Protege el callback.** Pon un proxy inverso o una puerta de enlace delante de `/plugins/chatwoot/webhook` para validar `api_key` antes de reenviar el callback. La ruta de Chatwoot recibe la solicitud sin comprobar ese parámetro. Un `200` de Chatwoot solo confirma que respondió correctamente.
+5. **Comprueba el flujo de WhatsApp a Chatwoot.** Envía un mensaje directo de WhatsApp al número conectado y revisa Chatwoot. Debes encontrar un contacto, una conversación abierta o reabierta y un mensaje entrante. El plugin ignora los mensajes de grupos y de difusión. Si no aparece nada, revisa `message.from`, el estado de conexión de la sesión y los permisos de contactos y conversaciones del token.
+6. **Comprueba el flujo de Chatwoot a WhatsApp.** Envía una respuesta de texto desde esa conversación. Chatwoot debe enviar por POST un evento con `event: "message_created"`, un mensaje que no sea privado y el número de teléfono del remitente. La respuesta del plugin debe incluir un ID de mensaje de WhatsApp y el destinatario debe recibir el texto. El plugin ignora las notas privadas, los ecos de mensajes entrantes, los mensajes sin número de teléfono y otros eventos.
+7. **Comprueba el contenido multimedia y los formatos especiales si los usas.** Envía un adjunto, una URL y una respuesta con el formato de ubicación. Los adjuntos deben usar `sendImage` y las URL deben usar la vista previa del enlace. Un indicador al comienzo como `@51.5072,-0.1276 Meeting point` debe usar `sendLocation`. Si de un mensaje multimedia entrante solo está disponible `cloudUrl`, en Chatwoot debe aparecer un enlace al archivo.
+
+## Solución de problemas [#troubleshooting]
+
+- **No aparece la bandeja.** Comprueba que `chatwootUrl` incluya el ID de cuenta correcto y que el token de Chatwoot pueda gestionar bandejas de entrada.
+- **La URL del webhook es incorrecta.** Configura `apiHost` con el origen público de open-wa y establece `forceUpdateCwWebhook: true` para un inicio.
+- **Las respuestas de Chatwoot no llegan a WhatsApp.** Comprueba que Chatwoot pueda hacer un POST a `https://wa.example.com/plugins/chatwoot/webhook?api_key=your-secure-key`. Busca `Webhook processing error` en el registro de open-wa. El plugin requiere `message_created`, un mensaje que no sea privado, el número del remitente y una sesión conectada. Si un proxy inverso valida la clave de consulta, asegúrate de que coincida con su configuración. Esa validación se hace en el proxy.
+- **Los mensajes de WhatsApp no aparecen en Chatwoot.** Comprueba que la sesión de WhatsApp esté conectada. Asegúrate de que el mensaje sea de un chat directo y que el token de Chatwoot permita crear contactos y conversaciones.
+- **El contenido multimedia no aparece como adjunto.** Comprueba que open-wa pueda descifrarlo. Si el mensaje solo tiene un `cloudUrl`, Chatwoot recibe un enlace al archivo.
+- **Aparecen mensajes duplicados.** Comprueba si hay varios procesos de open-wa conectados a la misma cuenta de WhatsApp o varias bandejas de Chatwoot que apuntan al mismo webhook.
+- **Las respuestas de ubicación se envían como texto.** Usa el formato de ubicación al inicio de la respuesta en Chatwoot, por ejemplo, `@51.5072,-0.1276 Meeting point`.

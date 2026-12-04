@@ -1,0 +1,59 @@
+---
+title: "Muat ulang sesi"
+description: "Muat ulang sesi WhatsApp yang sedang berjalan atau terapkan kunci lisensi tanpa memulai ulang proses atau menautkan kembali akun."
+sourceHash: c014ea8b7a18120abf97ea033da5811f7e800e66
+---
+
+# Muat ulang sesi
+
+Pemuatan ulang memuat kembali WhatsApp di dalam sesi yang berjalan. Proses Node.js, browser, server Easy API, objek client beserta listener-nya, dan data login tetap tersedia. Anda tidak perlu memulai ulang proses atau menautkan kembali akun. Gunakan tindakan ini setelah menerapkan kunci lisensi atau saat sesi bermasalah dan memuatnya ulang lebih ringan daripada memulai ulang proses.
+
+<Callout type="warning" title="Pesan bisa terlewat saat sesi dimuat ulang">
+Saat WhatsApp dimuat ulang, pemanggilan yang sedang berlangsung berhenti. Operasi yang terputus tidak diulang. Pemuatan ulang langsung berjalan meskipun ada pengiriman yang tertunda. Jika pengiriman perlu tetap terjaga, jeda pekerjaan keluar terlebih dahulu.
+</Callout>
+
+## Dari dasbor [#from-the-dashboard]
+
+- Untuk memuat ulang sesi, gunakan tindakan muat ulang di halaman **Health** pada Neo. **Refresh status** hanya memuat ulang informasi kesehatan yang ditampilkan.
+- Untuk menerapkan lisensi, buka indikator lisensi, masukkan kunci, lalu pilih **Apply license**. open-wa memeriksa kunci untuk nomor yang tersambung dan memuat ulang sesi di latar belakang.
+
+Jika kunci ditolak, dasbor menampilkan penolakan dan sesi tetap berjalan dengan fitur yang tidak memerlukan lisensi. Kunci yang dimasukkan lewat dasbor hanya berlaku sampai proses berhenti. Agar tetap tersedia setelah restart, tetapkan `licenseKey` di konfigurasi, `WA_LICENSE_KEY`, atau `--license-key`.
+
+## Dari kode [#from-code]
+
+Client SDK dan SocketClient menyediakan kontrol yang sama:
+
+```ts
+// Reload and wait for the result.
+const result = await client.refresh();
+
+// Apply a key through the same operation.
+const activation = await client.refresh({ licenseKey: Bun.env.WA_LICENSE_KEY });
+
+// Start a refresh without waiting, then poll.
+const { operationId } = await client.requestRefresh();
+const status = await client.getRefreshStatus();
+```
+
+Status memuat `phase`, `running`, `runtimeUsable`, `restored`, dan `error`:
+
+| Hasil | Arti |
+| --- | --- |
+| `phase: 'ready'` | Pemuatan ulang selesai dan sesi dapat digunakan. |
+| `phase: 'failed'`, `error.code: 'SESSION_REFRESH_LICENSE_REJECTED'`, `runtimeUsable: true` | Kunci ditolak. Sesi tetap berjalan tanpa fitur berlisensi. |
+| `phase: 'failed'`, `restored: true` | Pemuatan ulang gagal dan open-wa berhasil memulihkan keadaan sesi sebelumnya. |
+| `runtimeUsable: false` | Sesi tidak tersedia. Periksa log dan mulai ulang sesi. |
+| `phase: 'needs_auth'` | WhatsApp perlu menautkan kembali akun. Pindai QR code. Pemuatan ulang berlanjut setelah penautan. |
+
+## Melalui HTTP [#over-http]
+
+Kedua rute mengikuti pengaturan kunci API Anda. Kirim `X-API-Key` jika kunci sudah dikonfigurasi.
+
+| Metode | Rute | Isi request | Response |
+| --- | --- | --- | --- |
+| `POST` | `/api/session/refresh` | `{}` atau `{ "licenseKey": "YOUR_KEY" }` | `202 { "operationId": "…" }` |
+| `GET` | `/api/session/refresh` | Tanpa isi | Status saat ini, seperti di atas |
+
+Kode `202` berarti pemuatan ulang sudah dimulai. Periksa hasilnya dengan memanggil rute `GET` secara berkala atau mendengarkan `session.refresh.progress` di [stream event](/docs/guides/receive-messages). Pemuatan ulang tetap berjalan jika dasbor atau client yang memintanya ditutup.
+
+Jika Anda mengirim permintaan yang sama saat pemuatan ulang berjalan, API mengembalikan ID operasi yang sama. Jika Anda mengirim kunci berbeda selama operasi berjalan, API mengembalikan `409`. Kunci kosong menghasilkan `400`. Kode `503` berarti sesi tidak tersedia untuk dimuat ulang.

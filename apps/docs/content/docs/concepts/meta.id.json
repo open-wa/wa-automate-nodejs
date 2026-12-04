@@ -1,0 +1,11 @@
+{
+  "title": "Konsep",
+  "icon": "BookOpen",
+  "pages": [
+    "how-it-works",
+    "packages",
+    "data-models",
+    "create-client-and-drivers",
+    "glossary"
+  ]
+}

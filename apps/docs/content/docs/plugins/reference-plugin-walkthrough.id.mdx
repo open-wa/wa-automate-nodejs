@@ -1,0 +1,176 @@
+---
+title: Anatomi plugin
+description: Pelajari pola pengembangan plugin dari implementasi plugin webhook dan Chatwoot.
+sourceHash: cc3dfa5c45c174fba40a1b10fccc9306fb6b7b51
+---
+
+# Anatomi plugin
+
+Halaman ini menjelaskan pola event dan siklus hidup yang dipakai oleh integrasi webhook dan Chatwoot dalam checkout ini. Gunakan file sumber sebagai rujukan utama jika integrasi menambahkan perilaku khusus penyedia.
+
+## Plugin webhook [#the-webhook-plugin]
+
+Plugin webhook meneruskan event publik WhatsApp ke endpoint HTTP eksternal. Plugin ini menunjukkan cara meneruskan event dengan hook penangkap semua event, mengatur konfigurasi, membatasi pengiriman, melakukan percobaan ulang, dan membersihkan sumber daya.
+
+### Lokasi file [#file-location]
+
+```
+integrations/webhook/src/plugin.ts
+```
+
+### Rincian struktur [#structure-breakdown]
+
+```ts
+export default createPlugin({
+  meta: { name: 'webhook' },
+  configSchema: webhookConfigSchema,
+  init: async ({ logger, config, sessionId }) => ({
+    event: async ({ event, payload }) => {
+      // The integration's deliverer applies filtering, queueing and retries.
+      await deliver(event, payload, config, sessionId);
+    },
+    dispose: async () => {
+      // Drain and close the delivery runtime.
+    },
+  }),
+});
+```
+
+### Pola utama [#key-patterns]
+
+- **`meta.name`** — Digunakan untuk awalan log dan pemetaan kunci konfigurasi.
+- **`configSchema`** — Skema Zod yang memvalidasi `pluginConfig.webhook` dari `wa.config.js`.
+- **`init`** — Membuat runtime pengiriman dan mengembalikan objek `Hooks` milik plugin.
+- **`event`** — Menerima event publik. Integrasi menyaring dan memasukkan event yang dipilih oleh konfigurasi ke antrean.
+- **`dispose`** — Membebaskan runtime pengiriman dan menghabiskan antreannya saat proses ditutup.
+
+### Pola penerusan event [#event-forwarding-pattern]
+
+```ts
+event: async ({ event, payload }) => {
+  await fetch(config.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      event,
+      data: payload,
+      timestamp: Date.now(),
+    }),
+  });
+});
+```
+
+Contoh ini memperlihatkan bentuk penerima sederhana. Integrasi yang disediakan melengkapi panggilan HTTP dengan filter event, kapasitas antrean, kebijakan percobaan ulang, batas waktu request, dan opsi pengiriman dengan penyimpanan persisten.
+
+## Plugin Chatwoot [#the-chatwoot-plugin]
+
+Plugin Chatwoot menghubungkan WhatsApp dengan percakapan Chatwoot. Plugin ini menunjukkan penanganan pesan dua arah, pengelolaan kontak, dan pemetaan media.
+
+### Lokasi file [#file-location-1]
+
+```
+integrations/chatwoot/src/plugin.ts
+```
+
+### Rincian struktur [#structure-breakdown-1]
+
+```ts
+export default createPlugin({
+  meta: { name: 'chatwoot' },
+  configSchema: chatwootConfigSchema,
+  init: async ({ events, logger, config, client }) => { ... },
+});
+```
+
+### Pola utama [#key-patterns-1]
+
+- **Sinkronisasi dua arah** — Pesan WhatsApp masuk ke Chatwoot, dan balasan agen Chatwoot kembali ke WhatsApp.
+- **Pemetaan kontak** — Plugin memetakan nomor telepon ke kontak Chatwoot.
+- **Penanganan media** — Plugin mengunggah pesan media sebagai lampiran ke Chatwoot.
+
+### Pola sinkronisasi kontak [#contact-sync-pattern]
+
+```ts
+async function getOrCreateContact(phoneNumber: string) {
+  // Check if contact exists in Chatwoot
+  // If not, create a new contact
+  // Return the contact ID
+}
+```
+
+### Pola perutean pesan [#message-routing-pattern]
+
+```ts
+events.on('message.received', async ({ message }) => {
+  const contactId = await getOrCreateContact(message.from);
+  await createChatwootMessage(contactId, message.body);
+});
+```
+
+## Pola yang dapat digunakan kembali [#patterns-to-reuse]
+
+### 1. Validasi konfigurasi [#1-config-validation]
+
+Selalu sediakan `configSchema`.
+
+```ts
+const configSchema = z.object({
+  url: z.string().url(),
+  apiKey: z.string().optional(),
+  enabled: z.boolean().default(true),
+});
+```
+
+### 2. Subscription event [#2-event-subscription]
+
+Buat subscription untuk event yang Anda perlukan secara spesifik.
+
+```ts
+events.on('message.received', handler);
+events.on('client.ready', handler);
+events.on('core.stopping', handler);
+```
+
+### 3. Penanganan galat [#3-error-handling]
+
+Bungkus panggilan eksternal dengan try-catch dan catat galat.
+
+```ts
+try {
+  await fetchExternalAPI(data);
+} catch (error) {
+  logger.error('External API failed', { error: error.message });
+}
+```
+
+### 4. Tetap berjalan saat layanan gagal [#4-graceful-degradation]
+
+Jaga agar host tetap berjalan saat layanan eksternal gagal dan tetapkan secara eksplisit kebijakan percobaan ulang atau penyimpanan persisten.
+
+```ts
+events.on('message.received', async ({ message }) => {
+  try {
+    await processMessage(message);
+  } catch (error) {
+    logger.error('Processing failed', { error: error.message });
+    // Add an explicit retry or durable queue if the event must not be lost.
+  }
+});
+```
+
+### 5. Penanganan siklus hidup [#5-lifecycle-awareness]
+
+Tangani perubahan status sesi.
+
+```ts
+events.on('core.stopping', async () => {
+  // Flush queues, save state, close connections
+  logger.info('Plugin shutting down');
+});
+```
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[Referensi hook](/docs/plugins/hooks-reference)** — Daftar hook yang tersedia
+- **[Model keamanan plugin](/docs/plugins/security-model)** — Batas keamanan

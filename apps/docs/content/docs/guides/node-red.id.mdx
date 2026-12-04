@@ -1,0 +1,160 @@
+---
+title: Integrasi Node-RED
+description: Buat flow WhatsApp tanpa kode di Node-RED untuk memanggil metode Easy API dan menangani pesan masuk.
+sourceHash: f72416a099d0c028b97cb41326512957fd047661
+---
+
+# Integrasi Node-RED
+
+`@open-wa/node-red` menghubungkan Node-RED ke Easy API yang sedang berjalan. Anda bisa membuat flow WhatsApp tanpa menulis layanan sendiri. Paket ini memiliki tiga tipe node, yaitu node konfigurasi `owa-server`, `Command`, dan `Listen`. Gunakan `Command` untuk memanggil metode apa pun dan `Listen` untuk memasang listener apa pun. Semua pengiriman, penerimaan, sesi, dan media ditangani lewat node-node tersebut.
+
+## Prasyarat [#prerequisites]
+
+- Node-RED 5.x dan Node.js tersedia di mesin yang menjalankan flow.
+- Easy API sedang berjalan dan sudah tertaut ke akun WhatsApp.
+- URL dasar Easy API, misalnya `http://localhost:8080`.
+- Kunci Easy API jika sesi dimulai dengan `--api-key`.
+
+## Pasang paket [#install-the-package]
+
+Pasang paket di direktori pengguna Node-RED agar bisa dimuat dari palet.
+
+```bash
+cd ~/.node-red
+npm install @open-wa/node-red
+node-red
+```
+
+Buka `http://127.0.0.1:1880`, pilih **Manage palette**, dan pastikan paket `@open-wa/node-red` sudah terpasang. Nama paketnya `@open-wa/node-red`. Panduan lama `@open-wa/node-red-contrib-wa-automate` membahas paket dan palet yang berbeda.
+
+## Hubungkan ke Easy API [#connect-to-easy-api]
+
+Jalankan sesi Easy API secara terpisah. Contoh loopback ini mengharuskan Node-RED dan Easy API berjalan di mesin yang sama. Ganti placeholder kunci API dengan secret lokal sebelum menjalankannya. Untuk akses jarak jauh, ikuti [panduan jaringan dan keamanan](/docs/operations/security-and-deployment) dan gunakan alamat API yang bisa dijangkau dari host Node-RED.
+
+```bash
+export WA_API_KEY="replace-with-your-api-key"
+npx @open-wa/wa-automate --session-id sales --api-key "$WA_API_KEY"
+```
+
+Di Node-RED, tambahkan node konfigurasi **owa-server** dan isi kolom berikut.
+
+| Kolom | Nilai |
+| --- | --- |
+| Name | Label seperti `sales Easy API`. |
+| URL | URL dasar Easy API, seperti `http://localhost:8080`. |
+| Key | Nilai yang sama dengan yang diberikan ke `--api-key`. Biarkan kosong hanya jika API tidak memakai kunci. |
+
+Node menghubungkan [SocketClient](/docs/guides/socket-client) ke URL tersebut. Abaikan teks bantuan node yang menyebut `--socket` karena v5 tidak menggunakannya.
+
+## Tipe node [#the-nodes]
+
+### Node konfigurasi `owa-server` [#owa-server-configuration-node]
+
+Menyimpan `name`, `url`, dan `key` yang bersifat opsional. Node menampilkan status tersambung, terputus, atau error koneksi, serta menyediakan klien untuk flow.
+
+### `Command` [#command]
+
+Label di palet adalah **Command** dan tipe runtime-nya `cmd`. Node memuat nama perintah dari `/meta/basic/commands`, lalu memanggil metode yang dipilih lewat server yang sudah dikonfigurasi. Atur `method` dan JSON `args` di node, atau berikan `msg.method` dan `msg.args` saat runtime. Perintah menunggu koneksi server dan memiliki timeout default 30 detik. Atur `timeout` ke `-1` hanya jika Anda memang ingin pemanggilan tanpa batas waktu.
+
+Untuk `sendText`, objek argumennya seperti berikut.
+
+```json
+{
+  "to": "1234567890@c.us",
+  "content": "Hello from Node-RED"
+}
+```
+
+### `Listen` [#listen]
+
+Label di palet adalah **Listen** dan tipe runtime-nya `listen`. Node memuat nama listener dari `/meta/basic/listeners`, mendaftarkan satu listener ke server, lalu mengeluarkan data yang diterima sebagai `msg.payload`. Gunakan `onMessage` untuk event pesan masuk. Listener berhenti saat node ditutup.
+
+## Flow balasan otomatis yang bisa diimpor [#importable-echo-flow]
+
+Impor JSON ini dari menu Node-RED (**Import** → **Clipboard**). Edit `url` dan `key` di node konfigurasi `owa-server` sebelum deploy. Flow mendengarkan `onMessage` dan hanya mengirim `pong` jika teks pesan masuk persis `ping` setelah mengabaikan kapitalisasi serta spasi awal dan akhir. Flow ini mengirim balasan WhatsApp, jadi deploy hanya jika Anda memang ingin membalas pesan yang cocok.
+
+```json
+[
+  {
+    "id": "openwa-tab",
+    "type": "tab",
+    "label": "open-wa echo",
+    "disabled": false,
+    "info": "Echo inbound messages through the v5 Easy API client"
+  },
+  {
+    "id": "openwa-server",
+    "type": "owa-server",
+    "name": "sales Easy API",
+    "url": "http://localhost:8080",
+    "key": "REPLACE_WITH_API_KEY"
+  },
+  {
+    "id": "openwa-listen",
+    "type": "listen",
+    "z": "openwa-tab",
+    "name": "incoming messages",
+    "server": "openwa-server",
+    "listener": "onMessage",
+    "x": 170,
+    "y": 120,
+    "wires": [["openwa-format"]]
+  },
+  {
+    "id": "openwa-format",
+    "type": "function",
+    "z": "openwa-tab",
+    "name": "make echo command",
+    "func": "const message = msg.payload || {};\nif (!message.from || typeof message.body !== 'string' || message.body.trim().toLowerCase() !== 'ping') return null;\nmsg.method = 'sendText';\nmsg.args = { to: message.from, content: 'pong' };\nreturn msg;",
+    "outputs": 1,
+    "x": 390,
+    "y": 120,
+    "wires": [["openwa-command"]]
+  },
+  {
+    "id": "openwa-command",
+    "type": "cmd",
+    "z": "openwa-tab",
+    "name": "sendText",
+    "server": "openwa-server",
+    "method": "sendText",
+    "args": "{}",
+    "timeout": "30",
+    "x": 610,
+    "y": 120,
+    "wires": [["openwa-debug"]]
+  },
+  {
+    "id": "openwa-debug",
+    "type": "debug",
+    "z": "openwa-tab",
+    "name": "send result",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "x": 820,
+    "y": 120,
+    "wires": []
+  }
+]
+```
+
+Nilai `REPLACE_WITH_API_KEY` adalah placeholder. Jangan commit kunci asli. Node ini menyimpan `key` sebagai properti flow biasa, di luar penyimpanan kredensial Node-RED. Jangan commit atau bagikan ekspor flow yang memuat kunci asli. Batasi akses ke editor Node-RED dan ekspor flow. Pastikan URL dan kunci `owa-server` sesuai dengan Easy API yang berjalan.
+
+## Pemecahan masalah [#troubleshooting]
+
+Untuk memeriksa kesiapan, baca [cara memastikan sesi siap](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+| Gejala | Perintah atau hal yang diamati | Hasil yang diharapkan | Tindakan berikutnya |
+| --- | --- | --- | --- |
+| `owa-server` tetap terputus | `curl -sS http://localhost:8080/health` | HTTP `200` berarti API dapat dijangkau. Periksa `connected` dan `session.ready` untuk melihat status sesi WhatsApp. `/health` bersifat publik dan tidak memeriksa kunci API. | Jika koneksi ditolak, jalankan Easy API atau perbaiki URL dan port. Jika sesi belum siap, selesaikan autentikasi sebelum menyelidiki Node-RED. Gunakan request metadata di bawah untuk memeriksa kunci yang dikonfigurasi. |
+| Request metadata menghasilkan `401` | `curl -i -H "X-API-Key: $WA_API_KEY" http://localhost:8080/meta/basic/commands` | Response memuat metadata perintah. | Masukkan kunci yang sama di **owa-server → Key**. Kunci kosong atau berbeda akan ditolak. |
+| `Command` menampilkan “Waiting for socket connection” | Periksa status `owa-server` dan request metadata di atas. | Node server tersambung dan daftar perintah dimuat. | Perbaiki URL atau kunci node, lalu deploy ulang. Jika Easy API bisa dijangkau tetapi sesi belum siap, selesaikan autentikasi WhatsApp terlebih dahulu. |
+| Pesan `ping` yang cocok tidak mendapat balasan | Periksa status node `Listen` dan response `/meta/basic/listeners`. | Node semestinya menampilkan `listening` dan daftar semestinya memuat `onMessage`. | Pastikan isi pesan adalah `ping`, sesi sudah siap, dan node **Command** memakai `sendText`. Flow ini sengaja mengabaikan pesan lain. |
+| `sendText` mengalami timeout | Periksa status `Command`. | Node melaporkan timeout setelah durasi yang diatur. | Periksa ID chat (`@c.us` atau `@g.us`), kesiapan sesi, dan log Easy API. Naikkan timeout hanya untuk operasi yang memang lambat. |
+
+## Panduan terkait [#related]
+
+- [Memulai dengan Easy API](/docs/getting-started/easy-api)
+- [SocketClient](/docs/guides/socket-client)
+- [Terima webhook](/docs/guides/receive-webhooks)

@@ -1,0 +1,59 @@
+---
+title: Recarga una sesión
+description: Recarga una sesión de WhatsApp en ejecución o aplica una clave de licencia sin reiniciar el proceso ni volver a vincular la cuenta.
+sourceHash: c014ea8b7a18120abf97ea033da5811f7e800e66
+---
+
+# Recarga una sesión
+
+La recarga vuelve a cargar WhatsApp dentro de la sesión en ejecución. Conserva el proceso de Node.js, el navegador, el servidor de la Easy API, el objeto cliente y sus listeners, y el inicio de sesión guardado. Así puedes prescindir de reiniciar el proceso o volver a vincular la cuenta. Recarga la sesión después de aplicar una clave de licencia o si la sesión falla y recargarla requiere menos trabajo que reiniciarla.
+
+<Callout type="warning" title="Puedes perder mensajes durante una recarga">
+Al recargarse WhatsApp, las llamadas en curso terminan y las operaciones interrumpidas no se repiten. La recarga no espera a que salgan los mensajes pendientes. Si necesitas completar esos envíos, pausa primero el trabajo de envío.
+</Callout>
+
+## Desde el panel [#from-the-dashboard]
+
+- Para recargar la sesión, usa la acción de recarga en la página **Health** del panel Neo. **Refresh status** solo actualiza la información de estado que ves en pantalla.
+- Para aplicar una licencia, abre el indicador de licencia e introduce tu clave. Luego elige **Apply license**. open-wa verifica la clave para el número conectado y recarga la sesión en segundo plano.
+
+Si se rechaza la clave, el panel lo indica y la sesión sigue funcionando con las funciones sin licencia. La clave que introduces en el panel dura hasta que se detiene el proceso. Para conservarla tras un reinicio, define `licenseKey` en la configuración o usa `WA_LICENSE_KEY` o `--license-key`.
+
+## Desde el código [#from-code]
+
+El cliente del SDK y SocketClient ofrecen los mismos controles:
+
+```ts
+// Reload and wait for the result.
+const result = await client.refresh();
+
+// Apply a key through the same operation.
+const activation = await client.refresh({ licenseKey: Bun.env.WA_LICENSE_KEY });
+
+// Start a refresh without waiting, then poll.
+const { operationId } = await client.requestRefresh();
+const status = await client.getRefreshStatus();
+```
+
+El estado incluye `phase`, `running`, `runtimeUsable`, `restored` y `error`:
+
+| Resultado | Significado |
+| --- | --- |
+| `phase: 'ready'` | La recarga terminó y puedes usar la sesión. |
+| `phase: 'failed'`, `error.code: 'SESSION_REFRESH_LICENSE_REJECTED'`, `runtimeUsable: true` | Se rechazó la clave. La sesión sigue funcionando sin las funciones con licencia. |
+| `phase: 'failed'`, `restored: true` | La recarga falló y open-wa restauró el estado anterior en el que la sesión funcionaba. |
+| `runtimeUsable: false` | La sesión no está disponible. Revisa los logs y reiníciala. |
+| `phase: 'needs_auth'` | WhatsApp necesita que vuelvas a vincular la cuenta. Escanea el QR code. La recarga continuará después de la vinculación. |
+
+## Por HTTP [#over-http]
+
+Ambas rutas respetan la configuración de la clave de API. Si configuraste una clave, envía `X-API-Key`.
+
+| Método | Ruta | Cuerpo | Respuesta |
+| --- | --- | --- | --- |
+| `POST` | `/api/session/refresh` | `{}` o `{ "licenseKey": "YOUR_KEY" }` | `202 { "operationId": "…" }` |
+| `GET` | `/api/session/refresh` | Ninguno | El estado actual, como se describe arriba |
+
+Un `202` indica que empezó la recarga. Para conocer el resultado, consulta periódicamente la ruta `GET` o escucha `session.refresh.progress` en el [flujo de eventos](/docs/guides/receive-messages). Cerrar el panel o el cliente que solicitó la recarga no la cancela.
+
+Si solicitas otra recarga con la misma intención mientras hay una en curso, obtienes el mismo ID de operación. Si envías una clave diferente durante una recarga, recibes `409`. Una clave vacía devuelve `400`. Un `503` indica que la sesión no está disponible para recargar.

@@ -1,0 +1,71 @@
+---
+title: Descripción general
+seoTitle: WhatsApp API documentation for Node.js | open-wa
+description: Configura open-wa, una API de WhatsApp autoalojada. Envía mensajes desde Node.js o por HTTP, recibe webhooks, conecta integraciones y consulta la referencia de la API.
+sourceHash: f8dc00ea4a83cb449cfea998d890afae265a37c6
+---
+
+# open-wa
+
+open-wa es una API de WhatsApp autoalojada y una biblioteca de Node.js. Vincula una cuenta
+normal de WhatsApp y envía o recibe mensajes desde tu código, por HTTP o dentro
+del mismo proceso. El paquete de npm es
+[`@open-wa/wa-automate`](https://www.npmjs.com/package/@open-wa/wa-automate).
+Visita el [sitio del proyecto](https://openwa.dev) o consulta el
+[código fuente en GitHub](https://github.com/open-wa/wa-automate-nodejs).
+
+```bash
+npm init @open-wa@latest my-bot
+```
+
+Elige **Easy API** para enviar solicitudes HTTP desde cualquier lenguaje o **SDK** para
+escribir el bot en Node.js. El [inicio rápido](/docs/getting-started/quickstart) te guía
+desde ese comando hasta tu primer mensaje. Necesitas Node.js 22.21.1 o una versión posterior
+y un teléfono con WhatsApp.
+
+## Qué puedes crear [#what-you-can-build]
+
+- [Envía códigos de un solo uso](/docs/build/send-otp) a los clientes que los soliciten.
+- [Confirma reservas con botones](/docs/build/booking-confirmation), actúa según la
+  respuesta y envía un recordatorio antes de la cita.
+- [Ejecuta un bot de soporte](/docs/build/support-bot) que responda a preguntas comunes
+  y transfiera la conversación a una persona.
+- [Responde mensajes desde Python](/docs/build/whatsapp-bot-python) con un receptor
+  de webhooks en Flask.
+- [Reenvía mensajes a tu backend](/docs/guides/receive-webhooks), CRM o
+  sistema de soporte.
+
+## Cómo se organiza la documentación [#how-these-docs-are-organised]
+
+- **[Crear](/docs/build)** reúne recetas completas para tareas comunes.
+- **Primeros pasos** incluye el inicio rápido, la Easy API, el SDK, Docker y el inicio de sesión con un código de vinculación.
+- **Guías** cubre el envío, la recepción, las integraciones y la configuración.
+- **Sesiones e inicio de sesión** incluye los QR code, los códigos de vinculación, los eventos de sesión y la recuperación.
+- **Conceptos** explica cómo funciona una sesión, los paquetes y los términos.
+- **Plugins** explica cómo ampliar una sesión en ejecución con tu código.
+- **Referencia de la API** reúne todos los métodos con ejemplos de SDK, SocketClient y HTTP.
+- **Operaciones** incluye la lista de verificación para producción, seguridad, límites y errores.
+- **Licencias** explica qué funciones requieren una clave de licencia.
+- **Actualización** explica cómo migrar desde la versión 4 e incluye las
+  [notas de la versión en GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+
+¿Ya tienes una sesión en otro equipo? Usa [SocketClient](/docs/guides/socket-client)
+desde Node.js o conéctate sin abrir un puerto mediante el
+[proxy de sesión de Cloudflare](/docs/guides/cf-proxy).
+
+## Antes de empezar [#before-you-start]
+
+<Callout type="danger">
+open-wa es una API no oficial e independiente de WhatsApp y Meta. Automatizar una cuenta
+de WhatsApp puede causar su restricción o bloqueo. Al usar open-wa, aceptas
+ese riesgo.
+</Callout>
+
+open-wa se publica bajo la
+[licencia Hippocratic + Do Not Harm](https://github.com/open-wa/wa-automate-nodejs/blob/master/LICENSE.md).
+Consulta las leyes locales sobre software criptográfico antes de usarlo.
+
+## Ayuda [#help]
+
+Haz tus preguntas en [Discord](https://discord.gg/dnpp72a). Para las funciones con licencia,
+consulta [precios](/docs/licensing/pricing).

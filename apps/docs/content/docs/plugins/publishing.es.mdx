@@ -1,0 +1,238 @@
+---
+title: Publica un plugin
+description: Empaqueta un plugin, asígnale una versión y publícalo en npm para que otras personas puedan cargarlo.
+sourceHash: 725d78f54de8d12b55dcf66c31df784278fc2b93
+---
+
+# Publica un plugin
+
+Empaqueta tu plugin como módulo de npm para que los usuarios puedan instalarlo y cargarlo desde su configuración de open-wa.
+
+## Cómo compartir un plugin [#how-to-share-a-plugin]
+
+<Callout type="info">
+**No hay un catálogo público de plugins.** Para compartir un plugin, publícalo como un paquete de npm que los usuarios puedan instalar y cargar.
+</Callout>
+
+Sigue este flujo de trabajo:
+
+1. Empaqueta tu plugin como paquete de npm.
+2. Publícalo en npm o en un registro privado.
+3. Los usuarios lo instalan con `npm install` o `pnpm add`.
+4. Los usuarios lo cargan mediante el arreglo `plugins` de `wa.config.js`.
+
+## Estructura del paquete [#package-structure]
+
+### package.json [#packagejson]
+
+```json
+{
+  "name": "@myorg/my-plugin",
+  "version": "1.0.0",
+  "description": "A plugin that does X",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  }
+}
+```
+
+### Campos principales [#key-fields]
+
+- **`name`**. Usa un nombre con ámbito como `@myorg/my-plugin` para reducir los conflictos de nombres.
+- **`main`**. Define el punto de entrada del paquete para las herramientas que leen este campo heredado.
+- **`exports`**. Declara el punto de entrada de ESM y las declaraciones de tipos. Agrega una entrada `require` si admites consumidores de CommonJS.
+- **`types`**. Indica a los usuarios de TypeScript dónde encontrar las declaraciones generadas.
+- **`files`**. Publica solo los archivos que necesitan los usuarios, como `dist`.
+- **`peerDependencies`**. Declara las versiones del SDK que admite tu plugin.
+
+### Compilación de TypeScript [#typescript-compilation]
+
+Compila tu plugin antes de publicarlo:
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true
+  },
+  "include": ["src"]
+}
+```
+
+## Versionado [#versioning]
+
+### Versionado semántico [#semantic-versioning]
+
+Sigue semver (`MAJOR.MINOR.PATCH`):
+
+- **MAJOR**. Cambios incompatibles, como eliminar un hook o cambiar un campo obligatorio de configuración.
+- **MINOR**. Funciones compatibles con versiones anteriores, como agregar un campo opcional de configuración.
+- **PATCH**. Correcciones compatibles con versiones anteriores.
+
+### Compatibilidad con versiones de open-wa [#compatibility-with-open-wa-versions]
+
+Indica con qué versiones de open-wa es compatible tu plugin:
+
+```json
+{
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "engines": {
+    "node": ">=22.21.1"
+  }
+}
+```
+
+### Cómo comunicar cambios incompatibles [#communicating-breaking-changes]
+
+En una versión mayor, incluye instrucciones de migración en el README y el registro de cambios. Si planeas eliminar una función, márcala como obsoleta durante un período antes de retirarla, cuando sea viable.
+
+## Explica a los usuarios cómo cargar el plugin [#telling-users-how-to-load-it]
+
+### Instalación [#installation]
+
+```bash
+npm install @myorg/my-plugin
+# or
+pnpm add @myorg/my-plugin
+```
+
+### Configuración [#configuration]
+
+Documenta las entradas exactas que los usuarios necesitan en `wa.config.mjs`:
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    '@myorg/my-plugin',
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // Document each field here
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      enabled: true,
+    },
+  },
+};
+```
+
+Usa el nombre del paquete en `plugins`. La clave de `pluginConfig` debe coincidir con `meta.name` del plugin.
+
+## Documenta tu plugin [#documenting-your-plugin]
+
+### Plantilla de README [#readme-template]
+
+El README del plugin debe incluir lo siguiente:
+
+````markdown
+# @myorg/my-plugin
+
+Brief description of what the plugin does.
+
+## Installation
+
+```bash
+npm install @myorg/my-plugin
+```
+
+## Configuration
+
+Add to your `wa.config.mjs`:
+
+```js
+export default {
+  plugins: ['@myorg/my-plugin'],
+  pluginConfig: {
+    'my-plugin': {
+      // necessary: Description
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      // optional: Description (default: value)
+      optionName: 'default',
+    },
+  },
+};
+```
+
+### Configuration Options
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| apiKey | string | Yes | - | Your API key |
+| optionName | string | No | "default" | Description |
+
+## Features
+
+- Feature 1
+- Feature 2
+
+## Troubleshooting
+
+### Common issue 1
+Solution...
+
+### Common issue 2
+Solution...
+````
+
+## Comprueba el paquete publicado de forma local [#check-the-published-package-locally]
+
+### Carga una compilación local del paquete [#load-a-local-package-build]
+
+Antes de publicar en npm, prueba el paquete de forma local:
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    new URL('./path/to/my-plugin/dist/index.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // test config
+    },
+  },
+};
+```
+
+### Usa una sesión con nombre [#use-a-named-session]
+
+Usa una sesión con nombre mientras pruebas el plugin:
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id plugin-test
+```
+
+### Compatibilidad con múltiples sesiones [#multi-session-compatibility]
+
+Si tu plugin guarda datos de cada sesión por separado, ejecuta dos sesiones con nombre. Verifica que cada instancia del plugin lea y escriba los datos de su propia sesión.
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)**, pasos para crear tu primer plugin
+- **[Referencia de hooks](/docs/plugins/hooks-reference)**, hooks disponibles
+- **[Modelo de seguridad de los plugins](/docs/plugins/security-model)**, permisos y aislamiento de plugins

@@ -1,0 +1,48 @@
+---
+title: Gunakan proxy untuk koneksi keluar
+description: Lewatkan trafik browser sesi melalui proxy HTTP atau SOCKS jika jaringan atau penyedia Anda mewajibkannya.
+sourceHash: 2fbb83a1131bfdcee26a00548cc208c9a205dab9
+---
+
+# Gunakan proxy untuk koneksi keluar
+
+Untuk melewatkan trafik browser sesi melalui proxy, teruskan opsi Chromium `--proxy-server` di `chromiumArgs`. open-wa belum menerapkan nama pengguna dan kata sandi proxy. Gunakan proxy yang mengautentikasi berdasarkan IP sumber atau berjalan di jaringan yang terlindungi.
+
+## Konfigurasikan proxy [#configure-the-proxy]
+
+Buat `wa.config.mjs` dengan alamat dari penyedia Anda.
+
+```js title="wa.config.mjs"
+export default {
+  sessionId: 'sales',
+  chromiumArgs: ['--proxy-server=http://proxy.example:1234'],
+};
+```
+
+Jalankan Easy API dengan konfigurasi tersebut.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs
+```
+
+Di SDK, teruskan `chromiumArgs` yang sama ke `create()`. Untuk proxy SOCKS, gunakan skema yang didukung penyedia Anda, seperti `--proxy-server=socks5://proxy.example:1080`. Proxy harus bisa dijangkau dari mesin atau container yang menjalankan browser.
+
+## Periksa koneksi [#check-the-connection]
+
+Dari host open-wa, periksa apakah proxy menerima request.
+
+```bash
+curl -x 'http://proxy.example:1234' https://api.ipify.org
+```
+
+Pemeriksaan itu hanya menguji rute dari shell. Setelah sesi berjalan, tautkan sesi dan coba fungsi yang diandalkan aplikasi, termasuk menyambung ulang dan mengirim media. Periksa apakah ada error jaringan di log.
+
+## Kredensial proxy [#proxy-credentials]
+
+Pengaturan `proxyServerCredentials` tersedia dalam skema konfigurasi, tetapi open-wa belum meneruskan nama pengguna atau kata sandi ke browser. Jangan simpan kredensial dalam URL `--proxy-server` atau konfigurasi yang akan di-commit. Gunakan penyedia yang mengizinkan IP server Anda, proxy di jaringan privat, atau autentikasi yang ditangani di luar open-wa.
+
+## Panduan terkait [#related]
+
+- [Konfigurasi dan CLI](/docs/guides/configuration-and-cli)
+- [Proxy sesi Cloudflare](/docs/guides/cf-proxy) untuk mengakses sesi dari jarak jauh tanpa membuka port masuk
+- [Keamanan dan deployment](/docs/operations/security-and-deployment)

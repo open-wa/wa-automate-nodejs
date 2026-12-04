@@ -1,0 +1,153 @@
+---
+title: Buat bot chat
+seoTitle: "WhatsApp bot and automation with Node.js, self-hosted | open-wa"
+description: Buat bot WhatsApp di Node.js yang membalas perintah, mencari data Anda sendiri, dan meneruskan event ke backend.
+sourceHash: 5cddddf11486677b037999694cc2f89651731e02
+---
+
+# Buat bot WhatsApp
+
+Panduan ini menunjukkan cara membuat bot WhatsApp yang berjalan di server Anda sendiri. Bot membaca pesan masuk, membalas perintah, dan mengirim event ke sistem lain. Semua contoh memakai library open-wa untuk Node.js.
+
+open-wa menautkan akun WhatsApp biasa lewat WhatsApp Web. Anda bisa menggunakannya tanpa akun bisnis Meta, persetujuan templat, atau penyedia cloud. Anda bertanggung jawab atas server dan akun tersebut.
+
+## Cara kerja bot [#how-a-bot-works]
+
+Bot WhatsApp memiliki tiga bagian.
+
+1. **Sesi yang tersambung.** open-wa mempertahankan sesi WhatsApp Web untuk akun Anda.
+2. **Handler event.** Kode Anda memasang listener untuk event seperti `onMessage` dan menentukan tindakan berikutnya.
+3. **Tindakan.** Kode Anda memanggil metode klien seperti `sendText` dan `reply` atau menghubungi sistem lain.
+
+Proses bot harus terus berjalan agar bisa menerima pesan. Jalankan sebagai layanan, di Docker, atau dengan pengelola proses.
+
+## Buat proyek [#create-the-project]
+
+Buat proyek SDK yang menyertakan library dan skrip untuk menjalankannya.
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+```
+
+Jika sudah memiliki proyek Node.js, pasang library.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+Baca [opsi generator](/docs/getting-started/quickstart/generator-options) untuk mengetahui file yang dihasilkan.
+
+## Balas perintah [#reply-to-commands]
+
+Ganti isi `index.js` atau `index.ts` dengan contoh ini. Bot membalas tiga perintah dan mengabaikan pesan lainnya.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bot' });
+
+const commands: Record<string, string> = {
+  '!help': 'Commands: !help, !hours, !price',
+  '!hours': 'We are open Monday to Friday, 09:00 to 17:00.',
+  '!price': 'See our current prices at https://example.com/prices',
+};
+
+client.onMessage(async (message) => {
+  const reply = commands[message.body?.trim().toLowerCase() ?? ''];
+  if (!reply) return;
+
+  try {
+    await client.reply(message.from, reply, message.id);
+  } catch (error) {
+    console.error('Reply failed. Check the chat before you send again:', error);
+  }
+});
+```
+
+Jalankan bot. Saat pertama kali dijalankan, pindai QR code dengan WhatsApp di ponsel. Lalu kirim `!help` ke akun tertaut dari ponsel lain.
+
+## Abaikan pesan grup dan pesan Anda sendiri [#ignore-groups-and-your-own-messages]
+
+`onMessage` menerima pesan masuk. Gunakan `onAnyMessage` jika Anda juga memerlukan pesan yang dikirim akun Anda. Untuk mengabaikan chat grup, periksa `isGroupMsg`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  // Handle direct messages here.
+});
+```
+
+Untuk menangani pesan grup, baca [panduan grup](/docs/guides/groups) dan [panduan penyaringan grup](/docs/guides/group-filtering).
+
+## Otomatiskan balasan dengan data Anda sendiri [#automate-replies-with-your-own-data]
+
+Handler bot bisa menghubungi sistem apa pun yang dapat diakses server Anda. Contoh ini mencari status pesanan dan mengirim hasilnya.
+
+```ts
+client.onMessage(async (message) => {
+  const match = message.body?.match(/^order\s+(\d+)$/i);
+  if (!match) return;
+
+  const response = await fetch(`https://shop.example/api/orders/${match[1]}`);
+  if (!response.ok) {
+    await client.reply(message.from, 'I cannot find that order.', message.id);
+    return;
+  }
+
+  const order = (await response.json()) as { status: string };
+  await client.reply(message.from, `Order ${match[1]}: ${order.status}`, message.id);
+});
+```
+
+Usahakan tiap handler selesai dengan cepat. Untuk pekerjaan yang lambat, masukkan pesan ke antrean dan balas setelah pekerjaan selesai.
+
+## Kirim event ke backend lain [#send-events-to-another-backend]
+
+Logika bot bisa berjalan di luar proses sesi. Integrasi webhook mengirim setiap event WhatsApp ke endpoint HTTP. Backend Anda kemudian memanggil Easy API untuk membalas. Dengan pola ini, Anda bisa menulis logika bot dalam bahasa pemrograman apa pun.
+
+```text
+WhatsApp -> open-wa Easy API -> webhook -> your backend -> POST /api/messages/sendText
+```
+
+Baca panduan berikut untuk menyiapkan pola ini.
+
+- [Terima webhook](/docs/guides/receive-webhooks) menunjukkan cara menyiapkan webhook, payload, dan penerima dengan autentikasi.
+- [Buat bot WhatsApp dengan Python](/docs/build/whatsapp-bot-python) menunjukkan contoh penerima lengkap dalam Python.
+
+## Tambahkan tombol, daftar, dan polling [#add-buttons-lists-and-polls]
+
+Pesan interaktif mempercepat interaksi dengan bot. Baca [pesan interaktif](/docs/guides/interactive-messages) dan [polling dan pesan yang disematkan](/docs/guides/polls-and-pins) untuk melihat tipe pesan yang didukung.
+
+## Hubungkan agen AI [#connect-an-ai-agent]
+
+Agar model AI bisa membaca dan mengirim pesan WhatsApp, gunakan server MCP bawaan Easy API. Baca [panduan MCP](/docs/guides/mcp) dan [pola agen AI](/docs/guides/ai-agent-patterns).
+
+Untuk menambahkan asisten suara percakapan lewat plugin Easy API, ikuti panduan
+[asisten suara Voxtral](/docs/guides/voxtral) untuk bertukar pesan suara dan menangani panggilan dua arah.
+
+## Hentikan bot dengan aman [#stop-the-bot-safely]
+
+Hentikan klien saat proses menerima sinyal berhenti. Tindakan ini menutup browser dan mempertahankan login yang sudah disimpan.
+
+```ts
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+```
+
+<Callout type="warning">
+WhatsApp bisa membatasi akun yang mengirim pesan yang tidak diinginkan. Untuk mengurangi risikonya, balas hanya pengguna yang menghubungi bot dan patuhi [batas laju](/docs/operations/rate-limits).
+</Callout>
+
+## Panduan terkait [#related]
+
+- [Kirim pesan WhatsApp lewat API](/docs/guides/send-message-api)
+- [Tipe pesan dan event](/docs/guides/messages)
+- [Terima pesan](/docs/guides/receive-messages)
+- [Jalankan bot dukungan](/docs/build/support-bot)
+- [Praktik terbaik](/docs/operations/best-practices)

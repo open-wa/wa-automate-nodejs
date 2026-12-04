@@ -1,0 +1,12 @@
+{
+  "title": "Sessões e login",
+  "icon": "KeyRound",
+  "pages": [
+    "authentication",
+    "link-code",
+    "session-events",
+    "detect-logouts",
+    "refresh",
+    "multiple-sessions"
+  ]
+}

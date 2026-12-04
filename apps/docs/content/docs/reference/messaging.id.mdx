@@ -1,0 +1,246 @@
+---
+title: Objek pesan, chat, dan kontak
+description: Properti pada objek pesan, chat, dan kontak yang dikembalikan oleh metode dan event.
+sourceHash: b074fd9a84e0b37ecd37570699447fad30b4da8d
+---
+
+# Objek pesan, chat, dan kontak
+
+Objek `Message` adalah struktur data yang paling umum di open-wa. Objek ini memuat semua informasi tentang pesan WhatsApp, termasuk isi, pengirim, dan metadata media.
+
+## Message [#message]
+
+Struktur pesan utama yang dipakai pada event dan nilai kembalian metode.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Message" />
+
+## Chat [#chat]
+
+Mewakili sesi chat WhatsApp, baik pribadi maupun grup.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Chat" />
+
+## Contact [#contact]
+
+Mewakili kontak WhatsApp, baik pengguna perorangan maupun peserta grup.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Contact" />
+
+## Contoh nyata Message, Chat, dan Contact [#real-examples-of-messagechatcontact]
+
+Contoh berikut menunjukkan struktur yang umum pada runtime. WhatsApp dapat menambahkan properti,
+jadi simpan properti yang diperlukan dan perlakukan payload sebagai struktur yang dapat diperluas.
+
+### Contoh Message [#message-example]
+
+Pesan teks memuat properti perutean, detail pengirim, detail chat, arah pesan,
+timestamp, dan status pesan.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB0A1B2C3D4E5F67890",
+  "body": "Hi, is my order ready?",
+  "type": "chat",
+  "t": 1768848000,
+  "timestamp": 1768848000,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": false,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "sender": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha",
+    "isMyContact": true,
+    "isWAContact": true
+  },
+  "chat": {
+    "id": "447700900000@c.us",
+    "name": "Aisha",
+    "isGroup": false,
+    "unreadCount": 1,
+    "contact": {
+      "id": "447700900000@c.us",
+      "pushname": "Aisha",
+      "isWAContact": true
+    }
+  }
+}
+```
+
+### Contoh Chat [#chat-example]
+
+Chat pribadi biasanya merujuk ke ID chat kontak. Chat grup memakai ID
+`@g.us` dan dapat menyertakan `groupMetadata`.
+
+```json
+{
+  "id": "447700900000@c.us",
+  "name": "Aisha",
+  "formattedTitle": "Aisha",
+  "isGroup": false,
+  "unreadCount": 1,
+  "t": 1768848000,
+  "contact": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha",
+    "isMyContact": true,
+    "isWAContact": true
+  },
+  "msgs": []
+}
+```
+
+### Contoh Contact [#contact-example]
+
+Properti untuk menampilkan kontak bersifat opsional. Gunakan `id` sebagai identitas yang stabil
+untuk pencarian dan penentuan penerima pesan.
+
+```json
+{
+  "id": "447700900000@c.us",
+  "name": "Aisha Khan",
+  "shortName": "Aisha",
+  "pushname": "Aisha",
+  "formattedName": "Aisha Khan",
+  "isBusiness": false,
+  "isEnterprise": false,
+  "isMe": false,
+  "isMyContact": true,
+  "isUser": true,
+  "isWAContact": true,
+  "labels": [],
+  "profilePicThumbObj": {
+    "eurl": "https://mmg.whatsapp.net/...",
+    "img": "https://mmg.whatsapp.net/...",
+    "tag": "profile-thumb"
+  }
+}
+```
+
+## Jenis konten pesan [#message-content-types]
+
+### Pesan media [#media-message]
+
+Pesan media juga berbentuk objek `Message`. Properti `type` menunjukkan
+jenis media. Periksa `isMedia` terlebih dahulu sebagai cara teraman sebelum mengunduh atau
+mendekripsi konten.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB09988776655443322",
+  "body": null,
+  "caption": "Receipt from today",
+  "type": "image",
+  "mimetype": "image/jpeg",
+  "t": 1768848240,
+  "timestamp": 1768848240,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": true,
+  "isMMS": true,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "clientUrl": "https://mmg.whatsapp.net/...",
+  "deprecatedMms3Url": "https://mmg.whatsapp.net/...",
+  "mediaData": {
+    "type": "image",
+    "mediaStage": "RESOLVED",
+    "mimetype": "image/jpeg",
+    "filehash": "8f2b5f7b4c0a1d2e3f4a5b6c7d8e9f00",
+    "size": 248391
+  }
+}
+```
+
+Berikut beberapa properti media yang umum.
+
+| Properti | Arti |
+| --- | --- |
+| `type` | Jenis pesan, seperti `image`, `video`, `audio`, `ptt`, `document`, atau `sticker`. |
+| `isMedia` / `isMMS` | Penanda pesan dengan metadata media yang dapat diunduh. |
+| `mimetype` | Tipe MIME media terenkripsi, seperti `image/jpeg` atau `application/pdf`. |
+| `caption` | Teks opsional yang disertakan pada pesan gambar, video, atau dokumen. |
+| `mediaData` | Metadata runtime untuk menemukan dan mendekripsi media terenkripsi. |
+| `clientUrl` / `deprecatedMms3Url` | URL media yang dapat muncul pada beberapa payload. Perlakukan sebagai detail runtime. |
+
+Jangan membaca byte file dari `body`. Gunakan `caption` untuk teks yang disertakan dan teruskan
+pesan ke fungsi bantuan media saat memerlukan kontennya.
+
+### Lokasi [#location]
+
+Data geografis yang terkait dengan pesan lokasi.
+
+<AutoTypeTable path="../../../../../packages/schema/src/common-types.ts" name="Location" />
+
+### Pesan lokasi [#location-message]
+
+Pesan lokasi adalah objek `Message` dengan `type: "location"`. Bergantung pada
+versi runtime, koordinat dapat muncul langsung dalam pesan atau di dalam
+properti dengan struktur lokasi.
+
+```json
+{
+  "id": "false_447700900000@c.us_3EB01234ABCD5678EF90",
+  "body": "Shared location",
+  "type": "location",
+  "t": 1768848360,
+  "timestamp": 1768848360,
+  "from": "447700900000@c.us",
+  "to": "15551234567@c.us",
+  "chatId": "447700900000@c.us",
+  "fromMe": false,
+  "self": "in",
+  "ack": 1,
+  "isGroupMsg": false,
+  "isMedia": false,
+  "isNotification": false,
+  "isQuotedMsgAvailable": false,
+  "lat": 51.5074,
+  "lng": -0.1278,
+  "loc": "London",
+  "clientUrl": "https://maps.google.com/?q=51.5074,-0.1278",
+  "sender": {
+    "id": "447700900000@c.us",
+    "pushname": "Aisha"
+  }
+}
+```
+
+Struktur `Location` yang dinormalisasi memakai properti berikut.
+
+```json
+{
+  "lat": 51.5074,
+  "lng": -0.1278,
+  "name": "London",
+  "address": "London, UK",
+  "url": "https://maps.google.com/?q=51.5074,-0.1278"
+}
+```
+
+## Catatan tentang properti [#field-caveats]
+
+Tabel yang dihasilkan menjelaskan kontrak umum. Payload WhatsApp yang sebenarnya
+dapat berbeda menurut jenis pesan, status akun, dan versi runtime.
+
+| Properti | Catatan |
+| --- | --- |
+| `body` | Biasanya berisi teks untuk pesan `chat`. Nilainya bisa kosong atau null untuk pesan media, lokasi, notifikasi, pesan yang ditarik kembali, atau pesan sistem. |
+| `caption` | Hanya muncul jika pengirim menyertakan teks pada jenis media yang mendukungnya. |
+| `sender`, `chat`, `quotedMsg`, `quotedMsgObj` | Objek bertingkat dapat berisi snapshot parsial. Properti kutipan hanya muncul selama WhatsApp masih menyediakan pesan yang dikutip. |
+| `author` / `senderId` | Paling berguna dalam grup. Keduanya mungkin tidak tersedia pada pesan pribadi atau payload lama. |
+| `notifyName`, `name`, `pushname`, `formattedName` | Nama tampilan bergantung pada informasi kontak yang diketahui sesi. Hindari menggunakannya sebagai ID stabil. |
+| `mimetype`, `mediaData`, `clientUrl`, `deprecatedMms3Url` | Properti runtime khusus media. Beberapa versi menyediakan satu, dua, atau tidak satu pun properti URL tersebut. |
+| `lat`, `lng`, `loc`, `name`, `address`, `url` | Properti lokasi berbeda antara payload pesan mentah dan objek lokasi yang dinormalisasi. Untuk payload lama, periksa properti langsung pada pesan dan data dengan struktur lokasi. |
+| Properti tambahan | Skema mengizinkan properti tambahan, sehingga properti lain dari WhatsApp atau driver dapat muncul. Pertahankan properti yang tidak dikenal jika alur kerja Anda perlu mempertahankan seluruh data asli. |

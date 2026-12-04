@@ -1,0 +1,227 @@
+---
+title: Manejo de errores
+description: Distingue los fallos de arranque, del navegador, de la API y de la cuenta, y resuelve cada uno sin empeorar el problema.
+sourceHash: e6cf7d8b9e75f9ba575158ee5c68bf63382ef482
+---
+
+# Manejo de errores
+
+Los fallos pueden venir de tres lugares: tu proceso y su navegador, la capa HTTP de Easy API y WhatsApp. Identifica primero la capa afectada. Cada una requiere una respuesta distinta y un reintento que soluciona un fallo puede agravar otro.
+
+## Maneja los fallos de envío [#handle-send-failures]
+
+Captura los errores de envío e identifica el tipo de fallo:
+
+```ts
+import { create, SendTextError } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sales' });
+
+client.onMessage(async (message) => {
+  try {
+    await client.sendText(message.from, 'Hi!');
+  } catch (error) {
+    if (error instanceof SendTextError && error.outcome === 'unknown') {
+      console.error('The message may have been sent; check the chat before retrying', error);
+    } else {
+      console.error('sendText failed', error);
+    }
+  }
+});
+```
+
+En [Mensajes](/docs/guides/messages#send-text-and-replies) se enumeran todos los códigos de `SendTextError`. Si el cliente se conecta a una instancia remota de Easy API, usa [SocketClient](/docs/guides/socket-client) y maneja los fallos de la misma manera.
+
+## Maneja los fallos de arranque [#handle-startup-failures]
+
+`create()` solo resuelve la promesa cuando la sesión está lista para enviar y lanza un error si falla el inicio de sesión o el arranque. Un solo `try` cubre el arranque:
+
+```ts
+async function launch() {
+  try {
+    return await create({ sessionId: 'sales', authTimeout: 120 });
+  } catch (error) {
+    console.error('open-wa failed to start', error);
+    throw error;
+  }
+}
+```
+
+## Fallos comunes [#common-failures]
+
+| Fallo | Señal | Causa probable | Qué hacer |
+| --- | --- | --- | --- |
+| Tiempo de espera agotado al iniciar sesión | El QR caduca repetidamente o se alcanza `qrTimeout` o `authTimeout` | No se usó el QR code o el código de vinculación a tiempo, el teléfono estaba sin conexión o el inicio de sesión guardado dejó de ser válido. | Reinicia y mantén el teléfono conectado. Aumenta el tiempo de espera si alguien necesita más tiempo. Elimina los archivos de sesión solo cuando esté claro que el inicio de sesión guardado ya no es válido. |
+| El navegador no arranca | `ENOENT`, `EACCES`, errores del sandbox o bibliotecas compartidas ausentes | Chrome no puede iniciarse, `executablePath` es incorrecto, faltan bibliotecas del navegador en el contenedor o faltan permisos. | Revisa la ruta del navegador y prueba con `headless: false`. Instala los paquetes que falten y usa una configuración de contenedor adecuada para tu host. |
+| Cuenta en riesgo | Bucles de inicio de sesión, cierres de sesión forzados, avisos de actividad inusual o fallos de envío tras un volumen alto | WhatsApp está limitando o revisando la cuenta. | Detén la automatización, revisa el tráfico reciente y reduce el ritmo. Conserva las sesiones mientras la cuenta esté restringida. |
+| `401` | `Unauthorized` | Falta la clave de API o es incorrecta. | Envía la clave configurada en `X-API-Key` o pásala a `SocketClient.connect()`. |
+| `429` | `Too Many Requests` | Un solo cliente supera las 100 solicitudes por minuto. | Aumenta la espera entre reintentos, agrega una variación aleatoria, pon el trabajo en cola y reduce la concurrencia. |
+| `503` | `API not available until the session is truly ready` | La sesión aún no está lista. | Espera a que `/health` devuelva `session.ready: true` y vuelve a intentarlo. |
+| `500` | Un mensaje de `error` | La solicitud falló durante la ejecución. Por ejemplo, se intentó enviar un mensaje a un número nuevo sin licencia o hubo un problema de navegador o sesión. | Lee el mensaje y revisa si la sesión está lista y qué dicen los registros. Reintenta una vez tras una pausa breve. Si la sesión sigue atascada, reiníciala. |
+
+## Tiempos de espera al iniciar sesión [#login-timeouts]
+
+El tiempo de espera para iniciar sesión se agota antes de que la sesión esté lista. open-wa espera que se escanee un QR code, que se ingrese un código de vinculación o que se reconecte una sesión guardada. Entre las causas comunes están un QR code caducado, un código de vinculación que no se ingresó a tiempo y un teléfono sin conexión. También puede ocurrir si los archivos de sesión guardados faltan o están dañados, o si quitaron el dispositivo de **Dispositivos vinculados** en WhatsApp.
+
+1. Reinicia el proceso y espera a que aparezca un nuevo QR code o código de vinculación.
+2. Mantén el teléfono conectado y WhatsApp abierto durante la vinculación.
+3. Aumenta `qrTimeout` o `authTimeout`, ambos en segundos, si alguien necesita más tiempo.
+4. Si el mismo inicio de sesión guardado sigue fallando, quita el dispositivo vinculado desde el teléfono. Elimina solo los archivos de esa sesión y vuelve a vincularla.
+
+```ts
+const client = await create({ sessionId: 'sales', qrTimeout: 0, authTimeout: 120 });
+```
+
+Con `qrTimeout: 0`, el proceso espera indefinidamente a que escanees el QR code. En producción, combina los tiempos de espera largos con un supervisor de procesos para poder reiniciar un arranque atascado.
+
+## Fallos del navegador [#browser-failures]
+
+Los fallos del navegador ocurren durante el arranque o poco después. Node sigue en ejecución, pero el navegador no puede iniciarse, conectarse o mantener WhatsApp abierto. Revisa primero lo siguiente:
+
+- Si configuraste `useChrome` o `executablePath`, Chrome o Chromium debe estar instalado.
+- Si quitas un `executablePath` personalizado, open-wa elige su navegador predeterminado.
+- Una ejecución con `headless: false` en un equipo de escritorio te permite ver qué hace el navegador.
+- En contenedores Linux, instala las bibliotecas compartidas del navegador y asegúrate de que los permisos del sandbox le permitan arrancar.
+- Un solo proceso a la vez debe usar el directorio de la sesión.
+- Los registros de la consola del navegador muestran errores que ocurren dentro de la página.
+
+```ts
+const client = await create({
+  sessionId: 'sales',
+  useChrome: true,
+  headless: false,
+  logConsole: true,
+  logConsoleErrors: true,
+});
+```
+
+Si el navegador se cierra después de que la sesión quedó lista, reinicia con el mismo `sessionId`. El inicio de sesión guardado suele reconectarse sin un QR code nuevo.
+
+### `Navigating frame was detached` o `Attempted to use detached Frame` [#navigating-frame-was-detached-or-attempted-to-use-detached-frame]
+
+Estos errores suelen tener una de tres causas, sobre todo si el navegador entra en un ciclo de fallos poco después de cargar la página:
+
+1. **`--single-process` o `--no-zygote` en `chromiumArgs`.** Estos argumentos provocan fallos con WhatsApp en las versiones actuales de Chrome. open-wa los elimina y registra `Removed browser args known to crash WhatsApp Web`. Si usaste `allowDangerousBrowserArgs: true` para volver a aplicarlos, quita esa opción. Es la causa más común en hosts con poca memoria.
+2. **El navegador se quedó sin memoria.** Revisa los límites de memoria del contenedor y los eventos de memoria agotada. Consulta la [guía de Docker](/docs/getting-started/docker) para dimensionar los recursos.
+3. **`/dev/shm` es demasiado pequeño.** Asigna más memoria compartida al contenedor (`--shm-size=1gb`) o conserva `--disable-dev-shm-usage`.
+
+Quitar argumentos y agregar memoria suele resolver el problema. Evita agregar más argumentos al navegador.
+
+## Restricciones de la cuenta [#account-restrictions]
+
+Algunos fallos se originan en WhatsApp. Trátalos como advertencias sobre la cuenta y detén los reintentos automáticos. Presta atención a los cierres repetidos de una sesión válida, los avisos o las solicitudes de verificación en el teléfono y los fallos de envío tras una ráfaga de mensajes. Los envíos a contactos nuevos también pueden fallar más que los envíos a chats existentes. Otra señal es que la cuenta funcione en el teléfono y se vuelva inestable al reanudar la automatización.
+
+1. Detén la automatización de envíos para esa cuenta.
+2. Revisa el teléfono y sigue las indicaciones que aparezcan.
+3. Reduce el volumen y la concurrencia. Deja de enviar mensajes idénticos.
+4. Da prioridad a las respuestas y las conversaciones esperadas sobre los mensajes sin contacto previo.
+5. Mantén el mismo dispositivo, la misma sesión y la misma red.
+6. Reanuda los envíos poco a poco cuando la cuenta vuelva a funcionar con normalidad en la app de WhatsApp.
+
+Evita eliminar y recrear sesiones en un ciclo. Las vinculaciones repetidas hacen que la cuenta parezca menos estable. Consulta [Límites de frecuencia](/docs/operations/rate-limits).
+
+## Comprueba si la sesión está lista y si la clave es válida [#check-readiness-and-the-key]
+
+Ejecuta estos comandos desde la máquina que llama a Easy API:
+
+```bash
+curl -sS http://localhost:8080/health
+
+curl -sS -D - http://localhost:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"to":"447123456789@c.us","content":"readiness check"}'
+```
+
+- La sesión está lista cuando `/health` devuelve `connected: true` y `session.ready: true`. `/health` es público y nunca comprueba la clave.
+- Si obtienes `connected: false` o `session.ready: false`, el proceso está en ejecución, pero el arranque o el inicio de sesión sigue pendiente. Completa el paso del QR code o del código de vinculación y luego consulta `session.pending` y `session.blockers`.
+- Un `401` al enviar indica que la clave no coincide con la que se usó para iniciar Easy API. Compárala con `--api-key` o `WA_API_KEY` antes de hacer otro intento.
+- Un `503` indica que la clave es correcta y que la sesión aún no está lista.
+- Una conexión rechazada o un tiempo de espera agotado indica un problema con la dirección, el puerto o el proceso. Corrígelo antes de investigar WhatsApp.
+
+## Reintenta según el tipo de fallo [#retry-by-failure-type]
+
+| Fallo | Estrategia de reintento |
+| --- | --- |
+| Tiempo de espera agotado al iniciar sesión | Reinicia el inicio de sesión después de revisar el teléfono. Nunca inicies sesión en paralelo para una misma cuenta. |
+| El navegador no arranca | Revisa primero la ruta, las bibliotecas, los permisos o la configuración del contenedor. |
+| El navegador falla después de que la sesión queda lista | Reinicia con el mismo `sessionId` y deja que la sesión guardada se reconecte antes de eliminar archivos. |
+| `401` | Corrige la clave antes de reintentar. |
+| `429` o `503` | Reintenta con una espera exponencial y variación aleatoria. Reduce la concurrencia. |
+| `500` | Reintenta una o dos veces tras una pausa corta. Si el fallo se repite, revisa los registros y reinicia la sesión. |
+| `SendTextError` con `outcome: 'unknown'` | Revisa primero el chat, porque es posible que el mensaje ya esté ahí. |
+| Cuenta restringida | Detén los reintentos automáticos y revisa la cuenta en el teléfono. |
+
+```ts
+async function retryTransient(task: () => Promise<void>) {
+  for (const delay of [1000, 3000, 8000]) {
+    try {
+      return await task();
+    } catch (error) {
+      console.error('Transient failure', error);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw new Error('Failed after retries');
+}
+```
+
+Registra lo que vas a enviar antes de hacerlo para que un tiempo de espera agotado no provoque un mensaje duplicado.
+
+## Activa los registros [#turn-on-logging]
+
+Registra los datos necesarios para identificar en qué capa ocurrió el fallo:
+
+```bash
+npx @open-wa/wa-automate --session-id sales --log-console --verbose > open-wa.log 2>&1
+```
+
+En el SDK, pasa `logConsole: true` y `logConsoleErrors: true` a `create()` durante el diagnóstico. Si ocurre un fallo, registra el ID de sesión, el nombre del método, el ID de tu solicitud o tarea y el estado HTTP. Incluye si la sesión estaba lista y, cuando sea seguro, el ID del chat. Excluye las claves de API, los datos de sesión, el contenido completo de los mensajes y los datos personales, salvo que tu política exija registrarlos. Consulta [Registros y auditoría](/docs/operations/logging-and-audit).
+
+## Procedimientos de recuperación [#recovery-playbooks]
+
+<Accordions type="single">
+<Accordion title="La sesión no se inicia" id="session-will-not-authenticate">
+
+1. Inicia open-wa con los registros visibles.
+2. Comprueba que aparezca un QR code o un código de vinculación.
+3. Mantén el teléfono conectado y completa el inicio de sesión.
+4. Si se reutiliza un inicio de sesión guardado y sigue fallando, quita el dispositivo vinculado desde el teléfono.
+5. Elimina solo los archivos de esa sesión y vuelve a iniciar sesión.
+
+</Accordion>
+<Accordion title="El navegador no arranca" id="browser-will-not-launch">
+
+1. Quita la configuración personalizada del navegador y prueba la predeterminada.
+2. Revisa `executablePath` si necesitas una instalación específica de Chrome.
+3. Ejecuta con `headless: false` en un equipo de escritorio para ver el error.
+4. Si usas contenedores Linux, instala las bibliotecas del navegador que falten.
+5. Cuando puedas iniciar el navegador manualmente, vuelve a ejecutarlo bajo el supervisor de procesos.
+
+</Accordion>
+<Accordion title="Easy API devuelve 401" id="easy-api-returns-401">
+
+1. Confirma que Easy API arrancó con la clave esperada (`--api-key` o `WA_API_KEY`).
+2. Envía esa clave en el encabezado `X-API-Key`.
+3. Con SocketClient, pasa la clave como segundo argumento de `SocketClient.connect()`.
+4. Reemplaza la clave si alguna vez se copió a un registro, al código del navegador o a un chat.
+
+</Accordion>
+<Accordion title="Easy API devuelve 429" id="easy-api-returns-429">
+
+1. Detén los reintentos inmediatos.
+2. Pon en cola las tareas nuevas para la sesión.
+3. Reanuda con menor concurrencia y una variación aleatoria en la espera entre tareas.
+4. Antes de retomar el volumen habitual, comprueba si WhatsApp muestra advertencias.
+
+</Accordion>
+<Accordion title="La cuenta parece restringida" id="account-looks-restricted">
+
+1. Detén los envíos automatizados.
+2. Abre WhatsApp en el teléfono y sigue las indicaciones que aparezcan.
+3. Revisa los destinatarios recientes, la frecuencia de envío y los mensajes repetidos.
+4. Espera antes de volver a conectar la automatización.
+5. Reanuda los envíos a un ritmo más lento y presta atención a los fallos.
+
+</Accordion>
+</Accordions>

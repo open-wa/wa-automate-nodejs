@@ -1,0 +1,97 @@
+---
+title: create dan stop
+description: Mulai klien pesan yang siap digunakan dengan penyiapan browser otomatis, login QR, dan sesi privat.
+sourceHash: 0f2cacc5d341c28e28c6ac087ef08b180a21010c
+---
+
+# create dan stop
+
+`create(options?: CreateOptions): Promise<Client>` memulai WhatsApp dan menyelesaikan promise
+setelah autentikasi dan inisialisasi runtime selesai serta klien siap berkirim pesan.
+Fungsi ini memilih Puppeteer secara default dan membungkus runtime inti dalam
+`Client` untuk pengiriman pesan. Jika startup gagal, fungsi menutup klien yang sempat dimulai sebelum menolak promise.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const recipient = 'REPLACE_WITH_RECIPIENT_CHAT_ID';
+const client = await create();
+try {
+  const messageId = await client.sendText(recipient, 'Hello from open-wa!');
+  console.log('Submitted:', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+Gunakan chat yang sudah ada dan ganti `recipient` sebelum menjalankan contoh.
+[`sendText`](/docs/guides/messages#send-messages) mengembalikan ID pesan yang sudah divalidasi
+atau melempar `SendTextError`. Gunakan konfirmasi terpisah untuk mengetahui apakah pesan sudah diterima atau dibaca.
+
+## Opsi sesi dan login [#session-and-login-options]
+
+| Opsi | Nilai default dan perilaku |
+| --- | --- |
+| `sessionId` | `session`. Nama yang berbeda memakai profil default yang terpisah. |
+| `userDataDir` | Profil privat di bawah `~/.open-wa/sessions`, berdasarkan direktori proyek saat ini dan nama sesi. Path yang ditentukan secara eksplisit diprioritaskan. |
+| `sessionDataPath` | Path lama yang ditentukan secara eksplisit tetap dipertahankan, termasuk cara runtime inti menentukan profil. Utamakan `userDataDir` untuk aplikasi baru. |
+| `ephemeral` | `false`. Tetapkan ke `true` agar profil sementara dibuang saat proses ditutup. |
+| `headless` | `true`. Login dari terminal dapat dilakukan tanpa desktop. |
+| `qrTimeout` | `0` menunggu login QR tanpa batas waktu pemindaian. Nilai angka menetapkan batas waktu dalam detik. |
+| `qrLogSkip` | `false`. Tetapkan ke `true` jika aplikasi Anda menampilkan QR melalui penampung output kustom. |
+| `linkCode` | Nomor telepon opsional untuk autentikasi dengan kode tautan sebagai pengganti pemindaian QR. |
+| `driver` | Driver opsional yang bisa ditentukan secara eksplisit. Integrasi lanjutan juga dapat memakai [`createClient`](/docs/reference/core). |
+
+`create()` memakai opsi yang diberikan dan nilai default pustaka. File
+konfigurasi dan variabel `WA_*` tidak dimuat secara implisit. Pengaturan lingkungan untuk browser dan cache
+Puppeteer tetap berlaku. `createClient` tingkat rendah dan pembuatan
+`Client` secara langsung tetap tersedia jika Anda perlu mengendalikan startup.
+
+## Penyiapan browser [#browser-provisioning]
+
+Secara default, startup memakai ulang revisi Chrome yang sesuai persis dengan versi
+Puppeteer yang terpasang. Jika belum tersedia, open-wa mengunduhnya dan menampilkan progres.
+Cache dapat digunakan bersama oleh beberapa proyek, dan startup serentak mengoordinasikan pemasangan.
+Unduhan yang terputus dapat dicoba ulang pada startup berikutnya.
+
+```ts
+const client = await create({
+  browser: {
+    cacheDirectory: '/srv/open-wa/browser-cache',
+    download: 'never',
+  },
+});
+```
+
+`browser.download` bernilai `auto` secara default. Gunakan `never` untuk deployment yang harus
+berjalan tanpa unduhan saat startup. `browser.cacheDirectory` mengganti lokasi cache Puppeteer,
+sedangkan `browser.downloadBaseUrl` memilih mirror browser. Penyiapan browser
+mengikuti konfigurasi cache Puppeteer, pengaturan untuk melewati unduhan, dan variabel
+lingkungan proxy.
+
+Untuk menyiapkan browser yang sama sebelum memulai sesi, jalankan perintah berikut.
+
+```ts
+import { ensureBrowser } from '@open-wa/wa-automate';
+
+await ensureBrowser({
+  browser: { cacheDirectory: '/srv/open-wa/browser-cache' },
+});
+```
+
+`executablePath` yang ditentukan secara eksplisit diprioritaskan dan harus menunjuk ke browser
+yang dapat dijalankan. Path yang tidak valid menghasilkan galat yang bisa ditindaklanjuti.
+Pemilihan Chrome lokal tetap berlaku jika `useChrome` ditetapkan secara eksplisit.
+Penyiapan browser tidak memasang pustaka sistem operasi atau menonaktifkan
+sandbox browser. Galat peluncuran menunjukkan dependensi sistem yang belum tersedia.
+
+## stop [#stop]
+
+`client.stop(reason?: string): Promise<void>` menunggu pekerjaan listener klien selesai, membersihkan
+listener, menghentikan runtime, dan menutup browser. Letakkan panggilan ini di `finally` untuk
+skrip sekali jalan. Profil persisten tetap tersedia untuk eksekusi
+berikutnya dan akun tetap tertaut ke WhatsApp.
+
+Untuk bot yang terus terhubung, daftarkan handler penghentian dan panggil `stop()`
+saat proses akan berakhir. [Panduan pesan](/docs/guides/messages#full-bot-example)
+memuat contoh lengkap.

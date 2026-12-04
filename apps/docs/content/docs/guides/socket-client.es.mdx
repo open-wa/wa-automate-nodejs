@@ -1,0 +1,172 @@
+---
+title: SocketClient
+description: Llama a métodos tipados y escucha mensajes desde Bun o Node.js mediante una Easy API en otro equipo.
+sourceHash: aed871e50ba60a3c0fc13a4cbe41ccb01972676d
+---
+
+# SocketClient
+
+Usa `@open-wa/socket-client` si tu aplicación de Bun o Node.js necesita los métodos y listeners del SDK y la sesión de WhatsApp se ejecuta en otra instancia de la Easy API. Los comandos viajan como solicitudes HTTP y los eventos llegan mediante eventos enviados por el servidor (SSE). Los ejemplos usan Bun.
+
+## Instalar y conectar [#install-and-connect]
+
+Instala el cliente en la aplicación que va a usar la Easy API:
+
+```bash
+bun add @open-wa/socket-client
+```
+
+Inicia o localiza una sesión de la Easy API y conéctate mediante su URL base. Pasa la clave de API si el servidor la requiere:
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+```
+
+Guarda la clave en la configuración del servidor. El cliente la envía como `X-API-Key` en las solicitudes de comandos y como `api_key` en la URL de SSE, porque la API estándar `EventSource` no permite configurar encabezados personalizados.
+
+## Ejecutar un consumidor [#run-a-consumer]
+
+Guarda este ejemplo como `consumer.ts`. Registra los mensajes entrantes sin enviar mensajes por WhatsApp:
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  Bun.env.EASY_API_URL ?? 'http://localhost:8080',
+  Bun.env.WA_API_KEY,
+);
+
+console.log('Easy API connected');
+client.socket.on('connect', () => console.log('Easy API reconnected'));
+
+const chats = await client.getAllChats();
+console.log(`${chats.length} chats`);
+
+await client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+```
+
+Ejecútalo con la dirección de tu instancia de la Easy API:
+
+```bash
+EASY_API_URL='http://localhost:8080' bun consumer.ts
+```
+
+`EASY_API_URL` es una variable de este ejemplo. Si la Easy API tiene una clave de API, asigna el mismo valor a `WA_API_KEY`. En los ejemplos que llaman a `sendText`, sustituye el destino por un chat que controles y ejecútalos solo si quieres enviar ese mensaje.
+
+## Llamar a métodos [#call-methods]
+
+El cliente incluye todos los métodos de la Easy API. Los nombres y el orden de los argumentos coinciden con los del `Client` del SDK, así que `client.sendText(chatId, text)` funciona igual en ambos. TypeScript valida los argumentos. Tu editor muestra los parámetros y la descripción de cada método.
+
+Pasa los argumentos en orden o pasa un objeto con parámetros por nombre:
+
+```ts
+const chatId = '447700900123@c.us';
+
+const messageId = await client.sendText(chatId, 'Hello from SocketClient');
+await client.sendText({ to: chatId, content: 'Hello from SocketClient' });
+
+await client.sendImage(chatId, 'https://example.com/receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+const chats = await client.getAllChats();
+```
+
+`ask()` llama a un método por nombre. Acepta los mismos parámetros por nombre. Usa esta forma cuando tu código elija el nombre del método en tiempo de ejecución:
+
+```ts
+const sameMessageId = await client.ask('sendText', { to: chatId, content: 'Hello from SocketClient' });
+```
+
+Sustituye el ID de chat por uno que controles antes de ejecutar un ejemplo de envío. La [referencia de la API](/docs/reference/client) enumera cada método con sus parámetros.
+
+## Escuchar eventos [#listen-for-events]
+
+Cada listener del `Client` del SDK corresponde a un método del cliente. El callback recibe el mismo valor que entrega el listener del SDK con ese nombre. Por ejemplo, `onMessage` recibe el mensaje:
+
+```ts
+import { SocketClient, type Message } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+
+await client.onMessage((message) => console.log(message.from, message.body));
+await client.onStateChanged((state) => console.log('Session state:', state));
+```
+
+Cada método de listener devuelve un ID. Pasa ese ID a `stopListener()` para quitar el callback:
+
+```ts
+const listenerId = await client.onMessage(async (message: Message) => {
+  if (message.body === 'ping') await client.sendText(message.from, 'pong');
+});
+
+client.stopListener('onMessage', listenerId);
+```
+
+| Método del listener | Qué recibe el callback |
+| --- | --- |
+| `onMessage`, `onAnyMessage` | El mensaje |
+| `onAck` | El mensaje con el nuevo valor de `ack` |
+| `onStateChanged` | El nuevo estado de la sesión, por ejemplo, `READY` |
+| `onLogout` | `{ reason, timestamp }` |
+| `onGlobalParticipantsChanged` | El cambio de participante. `onParticipantsChanged(groupId, callback)` lo limita a un grupo |
+| `onPollVote` | El voto de la encuesta |
+| `onEvent`, `onEventResponse` | El evento de WhatsApp o una respuesta a ese evento |
+| `onInteractiveResponse`, `onFormResponse` | La respuesta interactiva |
+| `onIncomingCall`, `onCallState` | La llamada con sus controles |
+
+### Escuchar por nombre [#listen-by-name]
+
+`listen()` registra un listener por nombre, como cadena o como miembro de `SimpleListener`, por ejemplo, `SimpleListener.Message`. El callback recibe el evento tal como lo envía la Easy API, de modo que `listen('onMessage', ...)` recibe `{ ctx, message }`. `ctx` contiene el ID de correlación y la marca de tiempo del evento. El tipo del parámetro del callback se determina a partir del nombre:
+
+```ts
+await client.listen('onMessage', async ({ ctx, message }) => {
+  console.log(ctx.ts, message.from, message.body);
+});
+```
+
+Usa los métodos de listeners para recibir los mismos valores que el `Client` del SDK y `listen()` para recibir el evento completo.
+
+Los hooks de evento de `client.socket` informan sobre la conexión SSE. Para saber si un comando tuvo éxito, consulta su propio resultado.
+
+## Reconexión y cierre [#reconnect-and-shutdown]
+
+La promesa de `SocketClient.connect()` se resuelve cuando se abre la primera conexión SSE. Ejecuta el código de inicio después de `await` o usa `client.onConnected(callback)` en una función auxiliar que recibe un cliente existente. Si el flujo ya está abierto, el callback se ejecuta de inmediato. Un listener de `client.socket.on('connect', callback)` que agregas después de `await` se activa en las reconexiones posteriores.
+
+Si el flujo se interrumpe, la fuente de eventos intenta reconectarse y vuelve a registrar los listeners cuando se conecta. Las llamadas HTTP de comandos pueden fallar de forma independiente. Maneja los errores de cada comando donde lo llames.
+
+Si necesitas iniciar una reconexión, llama a `reconnect()`. Cuando detengas el consumidor, usa `close()` o `disconnect()`:
+
+```ts
+try {
+  await client.reconnect();
+} catch (error) {
+  console.error('Could not reconnect:', error);
+}
+
+client.close();
+```
+
+Si falla la primera conexión al flujo, la promesa de `connect()` se rechaza con `Unable to establish SSE connection`. El flujo de eventos puede detenerse aunque la sesión de WhatsApp siga activa. Comprueba el estado de la Easy API antes de reiniciar su entorno de ejecución.
+
+## Proxy de sesión de Cloudflare [#cloudflare-session-proxy]
+
+Para acceder de forma remota a la Easy API sin abrir un puerto de entrada, usa el [proxy de sesión de Cloudflare](/docs/guides/cf-proxy). `SocketClient.connect()` admite el formato de URL `cf-proxy://` del proxy.
+
+## Migrar desde la versión 4 [#move-from-v4]
+
+La versión 4 usaba socket.io y la versión 5 usa HTTP y SSE. Un cliente de socket de la versión 4 no puede conectarse a la Easy API de la versión 5. Instala `@open-wa/socket-client` de la versión 5 en la misma versión que la Easy API a la que te conectas.
+
+`SocketClient.connect(url, apiKey)`, `client.onMessage(callback)` y las llamadas directas como `client.sendText(chatId, text)` conservan la forma que tenían en la versión 4. Los métodos de listeners entregan los mismos valores. `client.listen('onMessage', callback)` recibe los mismos argumentos, pero en la versión 5 su callback recibe `{ ctx, message }`. Lee `message` de ese objeto o usa `client.onMessage(callback)`. TypeScript señala ese cambio y cualquier método que la versión 5 ya no incluya.
+
+## Seguridad [#security]
+
+El consumidor puede llamar a métodos de la Easy API y recibir eventos de sesión. El acceso al navegador queda fuera del alcance del consumidor. Guarda la clave de API como secreto del servidor y restringe el acceso de red a la API.
+
+## Temas relacionados [#related]
+
+- [Inicio rápido de la Easy API](/docs/getting-started/easy-api)
+- [Configuración y CLI](/docs/guides/configuration-and-cli)
+- [Recibir mensajes](/docs/guides/receive-messages)
+- [Recibir webhooks](/docs/guides/receive-webhooks)

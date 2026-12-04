@@ -1,0 +1,224 @@
+---
+title: Tipos de mensaje y eventos
+seoTitle: "WhatsApp message types, replies and delivery events in Node.js | open-wa"
+description: Conoce los campos de un mensaje de WhatsApp, los tipos que puedes enviar (respuestas, menciones, adjuntos, álbumes, encuestas y ubicaciones) y los eventos de seguimiento de entrega.
+sourceHash: 2091421e0368da3700dbbec06b75c0350f745d31
+---
+
+# Tipos de mensaje y eventos
+
+Esta guía cubre los tipos de mensaje que open-wa envía y recibe, y los eventos asociados. Describe el objeto de mensaje, las respuestas, el formato, las menciones, los adjuntos, los álbumes, las encuestas, las ubicaciones y el seguimiento de entrega. Para enviar tu primer mensaje de texto, consulta [enviar un mensaje de WhatsApp](/docs/guides/send-message-api). Los ejemplos usan un `client` de `create()`. La [introducción a los ID de chat`447700000000@c.us` explica los ID de chat como ](/docs/guides/chatid-primer), los ID de grupo y los LID.
+
+## Recibir mensajes [#receive-messages]
+
+```ts
+client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+
+client.onAnyMessage((message) => {
+  console.log(message.fromMe ? 'sent' : 'received', message.body);
+});
+```
+
+[`onMessage`](/docs/reference/client/events#message) se activa solo con mensajes entrantes. [`onAnyMessage`](/docs/reference/client/events#anymessage) también se activa con los mensajes que envía esta cuenta, así que úsalo para manejar ambas direcciones en un solo lugar. Cada listener devuelve un objeto de control. Llama a `handle.off()` para quitarlo. Para recibir mensajes por HTTP o en otro lenguaje, consulta [recibir mensajes](/docs/guides/receive-messages). El [payload del webhook de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) muestra el mensaje tal como lo recibe tu backend.
+
+## Objeto de mensaje [#message-object]
+
+Los mensajes son objetos simples. WhatsApp puede agregar campos, así que trata la estructura como extensible y lee solo los campos que necesites.
+
+| Campo | Descripción |
+| --- | --- |
+| `id` | ID del mensaje. Pásalo a `reply`, `forwardMessages` o a un método de búsqueda. |
+| `body` | Texto de un mensaje de texto. El cuerpo de los mensajes multimedia puede estar vacío. |
+| `type` | Tipo de mensaje, por ejemplo, `chat`, `image`, `video`, `album`, `document`, `ptt`, `location`, `buttons_response` o `list_response`. |
+| `event` | Detalles del evento en un mensaje de tipo `event_creation`. Consulta [eventos del calendario y confirmaciones de asistencia](/docs/guides/whatsapp-events). |
+| `from` | Chat que envió el mensaje. Es el contacto en un chat directo o el grupo en un chat grupal. |
+| `to` | Chat o cuenta que recibió el mensaje. |
+| `chatId` | ID de chat de la conversación. |
+| `sender` | Datos de contacto del remitente. |
+| `senderId` | ID de contacto del remitente, si está disponible. Es útil en grupos. |
+| `author` | Participante del grupo que envió el mensaje. |
+| `fromMe` | `true` cuando esta cuenta envió el mensaje. |
+| `timestamp` / `t` | Marcas de tiempo de Unix que proporciona WhatsApp. |
+| `isGroupMsg` | `true` cuando el mensaje es de un grupo. |
+| `isMedia` / `isMMS` | Indicadores de contenido multimedia. Revísalos antes de descargarlo. |
+| `caption` | Texto descriptivo de una imagen, un video o un documento. |
+| `expectedImageCount` / `expectedVideoCount` | Cantidades de elementos declaradas por un álbum. Comprueba por separado si todos los elementos llegaron. |
+| `parentMsgKey` / `associationType` | Mensaje principal y tipo de asociación de un elemento de álbum (`MEDIA_ALBUM`). |
+| `isGif` | Indica si un video se reproduce como GIF. |
+| `mentionedJidList` | ID de los contactos mencionados en el mensaje. |
+| `ack` | Estado de entrega de un mensaje saliente. Consulta las [confirmaciones](#acknowledgements). |
+| `quotedMsg` / `quotedMsgObj` | Mensaje citado, si está disponible. |
+
+## Enviar texto y respuestas [#send-text-and-replies]
+
+```ts
+await client.sendText(chatId, 'Hello');
+await client.reply(chatId, 'Thanks, got it.', messageId);
+```
+
+[`sendText(chatId, text)`](/docs/reference/client/messages#sendtext) devuelve el ID del mensaje o lanza un `SendTextError`. `reply` cita el mensaje con el ID que le pasas. Si recibes un ID, el envío se realizó. La entrega y la lectura se confirman por separado. Para iniciar un chat con un número nuevo, necesitas una [licencia](/docs/licensing/pricing).
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+try {
+  await client.sendText(chatId, 'Hello');
+} catch (error) {
+  if (!(error instanceof SendTextError)) throw error;
+  console.error(error.code, error.message);
+  if (error.outcome === 'unknown') console.error('Check the chat before sending again.');
+}
+```
+
+`INVALID_ARGUMENT`, `LICENSE_REQUIRED` y `SEND_REJECTED` tienen `outcome: 'not_sent'`, así que el mensaje no llegó al chat. `SEND_FAILED` y `INVALID_SEND_RESULT` tienen `outcome: 'unknown'`, lo que indica que el mensaje podría estar en el chat. El campo `cause` contiene el error original. open-wa nunca reintenta `sendText` de forma automática.
+
+## Formato [#formatting]
+
+WhatsApp aplica formato al texto mediante marcas que puedes incluir en el cuerpo del mensaje:
+
+```ts
+await client.sendText(chatId, 'Order *confirmed* for _today_.');
+await client.sendText(chatId, '~cancelled~ ```monospace```');
+```
+
+## Menciones [#mentions]
+
+[`sendTextWithMentions`](/docs/reference/client/messages#sendtextwithmentions) menciona a todas las personas que etiquetas en el texto. Escribe cada etiqueta con `@` seguido del número de la persona. WhatsApp la muestra con el nombre de esa persona:
+
+```ts
+await client.sendTextWithMentions(groupId, 'Hello @447700000000, can you check this?');
+```
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendTextWithMentions \
+  -H "Content-Type: application/json" -H "X-API-Key: $WA_API_KEY" \
+  -d '{"to":"120363000000000000@g.us","content":"Hello @447700000000, can you check this?"}'
+```
+
+Pasa `mentions`, una lista de ID de contacto, para mencionar a personas que no etiquetaste en el texto. Configura `hideTags` como `true` para quitar las etiquetas del texto y enviarles la notificación de todos modos. [`sendReplyWithMentions`](/docs/reference/client/messages#sendreplywithmentions) recibe los mismos argumentos y, después del contenido, recibe `replyMessageId`, que identifica el mensaje que quieres citar. Ambos métodos devuelven una promesa que se resuelve con el ID del mensaje enviado.
+
+## Archivos adjuntos [#attachments]
+
+Para enviar texto, necesitas un ID de chat y una cadena. Para adjuntar un archivo, pasa el archivo, un nombre y un objeto de opciones para el texto descriptivo:
+
+```ts
+await client.sendImage(chatId, './receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+```
+
+Los métodos multimedia aceptan una ruta local, una URL, una URL de datos, una cadena base64 o un `Buffer`. `sendFile` y `sendImage` detectan si deben mostrar una imagen, un video, un clip de audio o un documento. `sendAudio`, `sendPtt` y `sendVideoAsGif` cubren los demás casos. Consulta [enviar y recibir archivos multimedia](/docs/guides/media) para conocer los textos descriptivos, la visualización única, las notas de video y el envío como documento.
+
+## Álbumes [#albums]
+
+Un álbum entrante es un mensaje contenedor con `type: 'album'`, la cantidad declarada de imágenes y videos y un cuerpo vacío. Las imágenes y los videos llegan como mensajes independientes con `associationType: 'MEDIA_ALBUM'` y un `parentMsgKey` que coincide con el ID del contenedor. El texto descriptivo pertenece a cada elemento.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type === 'album') {
+    const loaded = await client.getAlbumMessages(message.id);
+    if (loaded !== false) console.log('Loaded items so far:', loaded.length);
+  }
+  if (message.associationType === 'MEDIA_ALBUM' && message.parentMsgKey) {
+    const dataUrl = await client.decryptMedia(message);
+    console.log('Album item', message.parentMsgKey, dataUrl.length);
+  }
+});
+```
+
+[`getAlbumMessages(albumId)`](/docs/reference/client/messages#getalbummessages) devuelve los elementos cargados hasta el momento o `false` si el ID no corresponde a un álbum cargado. El contenedor puede llegar antes que sus elementos. Procesa cada elemento cuando llegue, sin esperar a recibir la cantidad total.
+
+Para enviar un álbum con [`sendAlbum`](/docs/reference/client/messages#sendalbum), pasa dos o más imágenes o videos como URL de datos:
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const encode = async (path: string, mime: string) =>
+  `data:${mime};base64,${(await readFile(path)).toString('base64')}`;
+
+const result = await client.sendAlbum(chatId, [
+  { file: await encode('./photo.jpg', 'image/jpeg'), filename: 'photo.jpg' },
+  { file: await encode('./clip.mp4', 'video/mp4'), filename: 'clip.mp4' },
+  { file: await encode('./loop.mp4', 'video/mp4'), filename: 'loop.mp4', isGif: true },
+], 'One caption for the album');
+
+console.log(result.albumId, result.messageIds);
+```
+
+El texto descriptivo va en el primer elemento. Puedes citar un mensaje cargado con un cuarto argumento opcional. Para enviar un GIF, proporciona un MP4 con `isGif: true`. El método no convierte archivos GIF. El método rechaza documentos y audio, y el chat de destino ya debe estar cargado. El resultado indica el ID del álbum y los ID de los elementos en el orden en que los pasaste. Si el envío falla a mitad del proceso, el error incluye los ID enviados hasta ese momento. Revisa el chat antes de reintentar, pues es posible que se haya enviado parte del álbum.
+
+## Encuestas y mensajes interactivos [#polls-and-interactive-messages]
+
+Para usar botones, listas, formularios, carruseles y reservas, usa [`sendInteractive`](/docs/guides/interactive-messages) con una [licencia](/docs/licensing/pricing). `sendButtons`, `sendAdvancedButtons` y `sendListMessage` son métodos anteriores que siguen disponibles para integraciones existentes.
+
+Puedes enviar encuestas sin licencia:
+
+```ts
+await client.sendPoll(chatId, 'Which day works best?', ['Monday', 'Tuesday', 'Wednesday'], {
+  selectableCount: 1,
+});
+```
+
+Los votos llegan mediante [`onPollVote`](/docs/reference/client/events#pollvote) y [`getPollResults`](/docs/reference/client/messages#getpollresults) devuelve los totales. Consulta [encuestas y mensajes fijados](/docs/guides/polls-and-pins) para conocer los plazos de cierre, la votación y cómo fijar mensajes.
+
+## Reenviar mensajes [#forward-messages]
+
+```ts
+await client.forwardMessages('447700900123@c.us', [messageId], true);
+```
+
+Consulta los parámetros de [`forwardMessages`](/docs/reference/client/messages#forwardmessages).
+
+El tercer argumento omite los mensajes que envió esta cuenta.
+
+## Confirmaciones [#acknowledgements]
+
+Suscríbete antes de enviar un mensaje para seguir su progreso desde el envío hasta la lectura:
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack);
+});
+```
+
+La función de callback recibe el mensaje con el valor actual de `ack`. Algunos campos pueden faltar mientras WhatsApp termina de cargar el mensaje.
+
+| `message.ack` | Significado |
+| --- | --- |
+| `-1` | Error |
+| `0` | Pendiente |
+| `1` | Aceptado por el servidor |
+| `2` | Entregado en el dispositivo del destinatario |
+| `3` | Leído |
+| `4` | Reproducido |
+
+Llama a `subscription.off()` para dejar de escuchar. Por HTTP, las mismas actualizaciones llegan como eventos `ack.changed`. Consulta los payloads del [webhook](/docs/reference/event-contracts/generated/webhook_ack_changed) y del [flujo de eventos](/docs/reference/event-contracts/generated/sse_ack_changed).
+
+## Mensajes de ubicación [#location-messages]
+
+```ts
+await client.sendLocation(chatId, 51.5072, -0.1276, 'London');
+```
+
+[`sendLocation`](/docs/reference/client/messages#sendlocation) recibe la latitud, la longitud y una etiqueta opcional.
+
+Un mensaje de ubicación entrante contiene `lat`, `lng` y `loc`.
+
+## Qué hacer si falla un envío [#when-a-send-fails]
+
+| Problema | Qué revisar |
+| --- | --- |
+| ID de chat no válido | Comprueba que el valor tenga el formato de un contacto, un grupo o un LID. Consulta la [introducción a los ID de chat](/docs/guides/chatid-primer). |
+| Sesión sin preparar | Comprueba que la autenticación haya terminado y la sesión esté lista antes de enviar. |
+| Archivo multimedia rechazado | Revisa el tipo MIME, la URL de datos, el nombre del archivo y su tamaño. |
+| Mensaje sin entregar | Revisa las actualizaciones de `onAck`. Después de revisar el fallo, reintenta desde un solo lugar. |
+| Cuenta restringida | Reduce la velocidad de la cola o ponla en pausa. Conserva el error. |
+
+Controla la frecuencia de envío y evita los envíos masivos, el contenido repetido y los reintentos a intervalos cortos. Consulta los [límites de frecuencia](/docs/operations/rate-limits) antes de ejecutar la automatización en producción.
+
+## Temas relacionados [#related]
+
+- [Enviar un mensaje de WhatsApp](/docs/guides/send-message-api)
+- [Ejecutar un bot de soporte](/docs/build/support-bot)
+- [Enviar y recibir archivos multimedia](/docs/guides/media)
+- [Referencia de mensajes](/docs/reference/client/messages)

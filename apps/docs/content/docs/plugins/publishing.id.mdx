@@ -1,0 +1,237 @@
+---
+title: Publikasikan plugin
+description: Kemas plugin, tetapkan versinya, dan publikasikan ke npm agar pengguna lain dapat memuatnya.
+sourceHash: 725d78f54de8d12b55dcf66c31df784278fc2b93
+---
+
+# Publikasikan plugin
+
+Kemas plugin sebagai modul npm agar pengguna dapat memasang dan memuatnya melalui konfigurasi open-wa.
+
+## Cara membagikan plugin [#how-to-share-a-plugin]
+
+<Callout type="info">
+**Marketplace plugin publik belum tersedia.** Bagikan plugin dengan memublikasikannya sebagai paket npm yang dapat dipasang dan dimuat oleh pengguna.
+</Callout>
+
+Ikuti langkah berikut.
+1. Buat plugin sebagai paket npm.
+2. Publikasikan paket ke npm atau registry privat.
+3. Pengguna memasangnya dengan `npm install` atau `pnpm add`.
+4. Pengguna memuatnya melalui array `plugins` di `wa.config.js`.
+
+## Struktur paket [#package-structure]
+
+### package.json [#packagejson]
+
+```json
+{
+  "name": "@myorg/my-plugin",
+  "version": "1.0.0",
+  "description": "A plugin that does X",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  }
+}
+```
+
+### Properti utama [#key-fields]
+
+- **`name`** — Gunakan nama dengan scope, seperti `@myorg/my-plugin`, untuk mengurangi benturan nama.
+- **`main`** — Tetapkan titik masuk paket untuk alat yang membaca properti lama ini.
+- **`exports`** — Deklarasikan titik masuk ESM dan deklarasi tipe. Tambahkan entri `require` jika Anda mendukung pengguna CommonJS.
+- **`types`** — Arahkan pengguna TypeScript ke deklarasi yang dihasilkan.
+- **`files`** — Publikasikan hanya file yang dibutuhkan pengguna, seperti `dist`.
+- **`peerDependencies`** — Deklarasikan versi SDK yang didukung plugin Anda.
+
+### Kompilasi TypeScript [#typescript-compilation]
+
+Kompilasi plugin sebelum memublikasikannya.
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true
+  },
+  "include": ["src"]
+}
+```
+
+## Pengelolaan versi [#versioning]
+
+### Versi semantik [#semantic-versioning]
+
+Ikuti semver (`MAJOR.MINOR.PATCH`).
+
+- **MAJOR** — Perubahan yang memutus kompatibilitas, misalnya menghapus hook atau mengubah properti konfigurasi wajib.
+- **MINOR** — Fitur yang kompatibel dengan versi sebelumnya, misalnya menambahkan properti konfigurasi opsional.
+- **PATCH** — Perbaikan yang kompatibel dengan versi sebelumnya.
+
+### Kompatibilitas dengan versi open-wa [#compatibility-with-open-wa-versions]
+
+Catat versi open-wa yang kompatibel dengan plugin Anda.
+
+```json
+{
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "engines": {
+    "node": ">=22.21.1"
+  }
+}
+```
+
+### Sampaikan perubahan yang memutus kompatibilitas [#communicating-breaking-changes]
+
+Untuk rilis mayor, sertakan petunjuk migrasi di README dan changelog. Jika berencana menghapus fitur, beri pengguna waktu untuk beralih jika memungkinkan.
+
+## Beri petunjuk cara memuat plugin [#telling-users-how-to-load-it]
+
+### Pemasangan [#installation]
+
+```bash
+npm install @myorg/my-plugin
+# or
+pnpm add @myorg/my-plugin
+```
+
+### Konfigurasi [#configuration]
+
+Dokumentasikan entri `wa.config.mjs` yang harus ditambahkan pengguna.
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    '@myorg/my-plugin',
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // Document each field here
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      enabled: true,
+    },
+  },
+};
+```
+
+Gunakan nama paket di `plugins`. Kunci `pluginConfig` harus cocok dengan `meta.name` plugin.
+
+## Dokumentasikan plugin [#documenting-your-plugin]
+
+### Templat README [#readme-template]
+
+README plugin harus memuat informasi berikut.
+
+````markdown
+# @myorg/my-plugin
+
+Brief description of what the plugin does.
+
+## Installation
+
+```bash
+npm install @myorg/my-plugin
+```
+
+## Configuration
+
+Add to your `wa.config.mjs`:
+
+```js
+export default {
+  plugins: ['@myorg/my-plugin'],
+  pluginConfig: {
+    'my-plugin': {
+      // necessary: Description
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      // optional: Description (default: value)
+      optionName: 'default',
+    },
+  },
+};
+```
+
+### Configuration Options
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| apiKey | string | Yes | - | Your API key |
+| optionName | string | No | "default" | Description |
+
+## Features
+
+- Feature 1
+- Feature 2
+
+## Troubleshooting
+
+### Common issue 1
+Solution...
+
+### Common issue 2
+Solution...
+````
+
+## Periksa paket publikasi secara lokal [#check-the-published-package-locally]
+
+### Muat paket hasil build lokal [#load-a-local-package-build]
+
+Uji secara lokal sebelum memublikasikan ke npm.
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    new URL('./path/to/my-plugin/dist/index.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // test config
+    },
+  },
+};
+```
+
+### Gunakan sesi bernama [#use-a-named-session]
+
+Gunakan sesi bernama saat mencoba plugin.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id plugin-test
+```
+
+### Kompatibilitas antarsesi [#multi-session-compatibility]
+
+Jika plugin menyimpan data khusus sesi, jalankan dua sesi bernama dan pastikan setiap instance plugin membaca dan menulis data untuk sesinya sendiri.
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[Referensi hook](/docs/plugins/hooks-reference)** — Daftar hook yang tersedia
+- **[Model keamanan plugin](/docs/plugins/security-model)** — Izin dan isolasi plugin

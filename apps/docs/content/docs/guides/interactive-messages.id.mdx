@@ -1,0 +1,204 @@
+---
+title: Pesan interaktif
+description: Kirim tombol, daftar, formulir, carousel, dan kartu pemesanan, lalu tangani pilihan penerima.
+sourceHash: f807e8ff6ee5224b73fda55adb7d4acc22888065
+---
+
+# Pesan interaktif
+
+Gunakan [Message Studio](/docs/tools/message-studio) untuk membuat tombol, daftar, formulir, dan kartu di browser. Coba pratinjaunya, lalu salin kode OpenWA. Editor bisa dibuka tanpa sesi WhatsApp atau kunci API.
+
+Mulai dengan salah satu [templat pesan interaktif](/docs/tools/message-templates) untuk pemesanan, pembaruan pesanan, dukungan, atau pengumpulan data calon pelanggan.
+
+Pesan interaktif memerlukan [lisensi](/docs/licensing/pricing) yang sudah diterapkan. Susun setiap pesan sebagai satu dokumen JSON, lalu kirim dari SDK, Easy API, atau pembuat pesan. `sendInteractive` mengembalikan ID pesan sebagai konfirmasi bahwa pesan dikirim. ID itu tidak menunjukkan apakah penerima melihat atau mengetuk pesan. Contoh ini mengasumsikan adanya `client` dari `create()`.
+
+```ts
+import { defineInteractiveMessage } from '@open-wa/wa-automate';
+
+const message = defineInteractiveMessage({
+  type: 'buttons',
+  body: 'How can we help?',
+  actions: [
+    { type: 'reply', id: 'sales', label: 'Talk to sales' },
+    { type: 'reply', id: 'support', label: 'Get support' },
+  ],
+});
+client.onInteractiveResponse(response => {
+  if (response.type === 'reply') console.log(response.id, response.originalMessageId);
+});
+const messageId = await client.sendInteractive('PHONE_NUMBER@c.us', message);
+```
+
+Lewat Easy API, kirim `POST /api/messages/sendInteractive` dengan `{ "to": "PHONE_NUMBER@c.us", "content": message }` dan header `X-API-Key` Anda. Kedua cara memvalidasi dokumen dengan aturan yang sama. [Contoh konfirmasi pemesanan](/docs/build/booking-confirmation) merangkai semua langkah dari awal hingga akhir.
+
+![Ilustrasi tombol balasan cepat dengan ID respons yang tetap](/images/interactive/quick-replies.png)
+
+*Contoh ini berupa ilustrasi. Tampilan sebenarnya bergantung pada versi WhatsApp penerima.*
+
+## Dokumen pesan [#the-message-document]
+
+`version: 1` bersifat opsional dan menentukan versi format dokumen. Dengan begitu, jenis konten baru dapat ditambahkan tanpa mengubah dokumen lama. Field yang tidak dikenal ditolak. Jika nama properti salah ketik, validasi gagal sehingga kesalahan tidak terlewat. `@open-wa/schema` mengekspor `InteractiveContentSchema` beserta skema konten dan aksi. `@open-wa/wa-automate` juga mengekspor `defineInteractiveMessage` dan `InteractiveContentSchema`. Pembuat pesan sebaiknya menyimpan dokumen ini apa adanya tanpa format tersendiri.
+
+Setiap varian konten memiliki `type`, `body`, dan `footer` opsional. Tetapkan ID yang tetap di aplikasi untuk balasan, baris daftar, pertanyaan, dan opsi. Label dapat berubah tanpa memengaruhi cara aplikasi mengenali respons. Jika `buttonLabel` tidak diisi, label default daftar adalah “Choose an option” dan label default pemesanan adalah “View booking”. `defineInteractiveMessage` mengisi nilai default dan mempertahankan tipe konten yang spesifik. Dengan begitu, daftar tetap dikenali sebagai daftar dalam saran otomatis TypeScript.
+
+| Tipe | Konten |
+| --- | --- |
+| `buttons` | `actions`, `header` opsional |
+| `list` | `sections`, serta `buttonLabel` dan `title` opsional |
+| `form` | `questions`, `title` opsional |
+| `carousel` | `cards`, masing-masing dengan `header` gambar, `body`, dan `actions` |
+| `booking` | `booking`, dengan `buttonLabel`, `title`, dan `actions` CTA tambahan yang opsional |
+| `native` | `actions` native serta `parameters`/`header` opsional untuk ekstensi lanjutan |
+
+### Aksi dan header [#actions-and-headers]
+
+![Ilustrasi aksi terpisah untuk membuka URL, menelepon, dan menyalin](/images/interactive/cta-actions.png)
+
+*Tawarkan tautan situs, tombol panggilan, atau kode yang bisa disalin. Pisahkan aksi ini dari tombol balasan.*
+
+```ts
+{ type: 'reply', id: 'yes', label: 'Yes' }
+{ type: 'url', label: 'Open website', url: 'https://openwa.dev' }
+{ type: 'call', label: 'Call us', phoneNumber: '+441234567890' }
+{ type: 'copy', label: 'Copy code', code: 'WELCOME' }
+```
+
+Kelompokkan aksi balasan sesamanya. Aksi URL, panggilan, dan salin bisa dikelompokkan bersama. Pesan yang mencampur aksi balasan dan CTA akan ditolak. Aksi URL bisa membuka tautan peta. Untuk mengirim kartu lokasi, gunakan operasi terpisah. Membuka URL, melakukan panggilan, atau menyalin teks tidak menjamin munculnya event respons.
+
+Pesan tombol dan pesan native menerima header teks, gambar, video, atau dokumen:
+
+```ts
+{ type: 'text', text: 'Welcome' }
+{ type: 'image', source: 'https://example.com/photo.jpg', title: 'A photo' }
+{ type: 'document', source: '/absolute/path/brochure.pdf', filename: 'brochure.pdf' }
+```
+
+Sumber media bisa berupa URL HTTP(S), path file pada host open-wa, atau URL data base64. open-wa mengunggah media sebelum mengirim pesan. Dokumen yang disimpan oleh pembuat situs web sebaiknya menggunakan URL atau URL data agar tidak bergantung pada path di komputer seseorang. Uji header video dan dokumen bersama penerima sebelum mengandalkannya. Pesan pemesanan tidak memiliki header.
+
+### Daftar [#lists]
+
+![Ilustrasi pesan daftar dan pemilih opsi yang dikelompokkan per bagian](/images/interactive/sectioned-list.png)
+
+*Bagi menu yang panjang menjadi beberapa bagian dan tangani ID baris yang dipilih.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'list', body: 'Choose a service', buttonLabel: 'View services',
+  sections: [{ title: 'Help', rows: [
+    { id: 'install', title: 'Installation', description: 'Get started' },
+    { id: 'account', title: 'Account help' },
+  ] }],
+});
+```
+
+ID baris harus unik di seluruh bagian. Baris yang dipilih diterima sebagai `type: 'list'` dengan `id` dan `label` opsional.
+
+### Formulir [#forms]
+
+![Ilustrasi formulir dengan pertanyaan pilihan tunggal](/images/interactive/form-single-select.png)
+
+*Minta satu pilihan dengan singleSelect.*
+
+![Ilustrasi formulir dengan beberapa opsi yang dicentang](/images/interactive/form-multi-select.png)
+
+*Kumpulkan beberapa pilihan dengan multiSelect.*
+
+```ts
+const subscription = client.onFormResponse(response => {
+  console.log(response.messageId, response.originalMessageId, response.answers);
+  // { size: 'small', extras: ['delivery', 'gift'] }
+});
+await client.sendInteractive(to, {
+  type: 'form', title: 'Your preferences', body: 'Tell us what you need',
+  questions: [
+    { type: 'singleSelect', id: 'size', label: 'Choose a size', options: [
+      { id: 'small', label: 'Small' }, { id: 'large', label: 'Large' },
+    ] },
+    { type: 'multiSelect', id: 'extras', label: 'Choose extras', options: [
+      { id: 'delivery', label: 'Delivery' }, { id: 'gift', label: 'Gift wrapping' },
+    ] },
+  ],
+});
+// Stop this subscription later:
+subscription.off();
+```
+
+ID pertanyaan harus unik dalam formulir, dan ID opsi harus unik dalam setiap pertanyaan. `allowCustomAnswer` bersifat opsional. Jika diaktifkan, aplikasi harus bisa menangani nilai lain di luar ID opsi yang telah ditentukan. Label seperti “pilih dua” tidak memberlakukan batas jumlah pilihan atau aturan field wajib di luar opsi yang disediakan.
+
+![Ilustrasi formulir dengan beberapa pertanyaan yang sudah diisi dan objek respons terstruktur](/images/interactive/form-response.png)
+
+*ID pertanyaan menghubungkan pilihan yang dilihat penerima dengan jawaban yang diterima kode Anda.*
+
+`onFormResponse` menyaring stream yang sama dengan `onInteractiveResponse`. Jika Anda mendaftarkan keduanya, kiriman formulir memang disampaikan ke kedua handler. Respons memuat `messageId`, `chatId`, `senderId`, `originalMessageId`/`timestamp` opsional, dan `raw`. `originalMessageId` bisa berupa ID stanza, bukan kunci lengkap yang diserialisasi. Format respons native yang tidak terduga tetap tersedia sebagai `type: 'native'` dengan `name`, `parameters`, dan `parseError` opsional.
+
+Integrasi HTTP bisa berlangganan respons yang sama sebelum mengirim pesan:
+
+```sh
+curl -N -H "X-API-Key: $WA_API_KEY" \
+  'http://localhost:8080/api/events?topics=interactive.response'
+```
+
+Setiap event `interactive.response` memuat respons di `payload.response`. Pakai `type` untuk memilih formulir, balasan, atau pilihan daftar, dan `messageId` untuk menghapus duplikat event di integrasi Anda. Stream tidak menyimpan event untuk klien yang sedang tidak terhubung. Respons yang sama bisa datang lebih dari sekali, misalnya setelah koneksi tersambung kembali. Gunakan `messageId` untuk menghapus duplikat dan `timestamp` untuk menolak kiriman yang sudah kedaluwarsa.
+
+### Carousel [#carousels]
+
+![Ilustrasi dua kartu bergambar dengan aksi balasan yang berbeda](/images/interactive/image-carousel.png)
+
+*Setiap kartu memiliki gambar dan aksinya sendiri.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'carousel', body: 'Choose a package', cards: [
+    { body: 'Starter', header: { type: 'image', source: starterImage },
+      actions: [{ type: 'reply', id: 'starter', label: 'Choose Starter' }] },
+    { body: 'Pro', header: { type: 'image', source: proImage },
+      actions: [{ type: 'reply', id: 'pro', label: 'Choose Pro' }] },
+  ],
+});
+```
+
+Gambar kartu diunggah bersama pesan. Gunakan ID aksi balasan yang berbeda antar kartu agar respons menunjukkan kartu yang dipilih.
+
+### Pemesanan [#bookings]
+
+![Ilustrasi kartu pemesanan dan detail janji temu](/images/interactive/booking-details.png)
+
+*Aplikasi penerima menentukan ikon kalender dan tata letak detail.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'booking', title: 'Consultation', body: 'Your booking details',
+  buttonLabel: 'View booking',
+  booking: {
+    startAt: '2026-10-15T10:00:00+01:00', endAt: '2026-10-15T10:30:00+01:00',
+    location: 'London', managementUrl: 'https://example.com/bookings/123',
+    description: 'Please arrive five minutes early.',
+  },
+  actions: [{ type: 'url', label: 'Our website', url: 'https://example.com' }],
+});
+```
+
+open-wa memvalidasi tanggal pemesanan dan mengonversinya ke UTC dengan presisi
+detik penuh agar aplikasi penerima menampilkan tanggal dan waktu yang benar.
+Misalnya, `2026-07-26T14:00:00.000+01:00` menjadi `2026-07-26T13:00:00Z`.
+Konversi berjalan otomatis di `defineInteractiveMessage`, SDK, Easy API, dan
+OpenUI, jadi Anda tidak perlu memformat tanggal sendiri. Tanggal kalender yang
+tidak valid ditolak. Begitu juga `endAt` yang tidak lebih akhir dari `startAt`
+setelah keduanya dinyatakan pada presisi detik penuh.
+
+Tanggal pemesanan yang sudah diproses menggunakan branded type `BookingTimestamp` di TypeScript. Dengan begitu, string yang belum diperiksa tidak bisa
+diberikan ke `DecodedInteractiveContent`. Gunakan
+`normalizeBookingTimestamp(value)` saat membuat sendiri timestamp bertipe.
+Sertakan setidaknya satu dari `location`, `url`, atau `phoneNumber`.
+
+Field pemesanan opsional mencakup `url`, `phoneNumber`, `email`, dan `labels` (`language`, `meetingType`, `detailsTitle`, `addToCalendar`, `viewOnMap`, `manageBooking`). Aplikasi penerima mengendalikan tampilan detail dan ikon. Logo kustom dan gambar header tidak didukung.
+
+## Payload lanjutan dan yang akan datang [#advanced-and-future-payloads]
+
+`type: 'native'` menerima aksi `{ name, parameters? }` dan `parameters` pesan yang opsional. Implementasi menyerialisasi objek, jadi pemanggil tidak perlu mengodekan JSON dua kali. Gunakan tipe ini untuk aksi yang belum tercakup oleh varian bertipe. Uji setiap aksi karena lolos validasi belum menjamin aksi tampil di aplikasi penerima.
+
+`client.sendRawMessage(to, payload)` mengirim objek protobuf **Message** WhatsApp yang Anda buat sendiri sebagai JSON. Route Easy API-nya adalah `POST /api/messages/sendRaw` dengan `{ to, payload }`. Teruskan objek pesan langsung, misalnya `{ interactiveMessage: ... }`, dan kodekan field byte sebagai base64. Metode ini tidak mengunggah media yang dirujuk dalam payload. Wrapper untuk sekali lihat dan pesan sementara tidak didukung. Field yang tidak dikenal dan payload yang tidak bisa dibaca WhatsApp akan ditolak. Untuk pesan rutin, gunakan varian konten bertipe.
+
+open-wa tidak mengulang pengiriman yang gagal karena pesan dengan hasil pengiriman yang belum pasti mungkin sudah sampai. `defineInteractiveMessage` hanya memvalidasi dokumen. Fungsi ini tidak memeriksa kemampuan aplikasi penerima, menyiapkan sumber media, atau mengirim pesan.
+
+Error validasi menunjukkan field JSON yang tidak valid. Error pemuatan media menunjukkan header atau kartu carousel, misalnya `content.cards[1].header.source`. Error pengiriman memuat pesan kegagalan, dan error SDK menyimpan error asal di `cause`.

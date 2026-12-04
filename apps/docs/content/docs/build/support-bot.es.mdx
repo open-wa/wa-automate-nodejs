@@ -1,0 +1,114 @@
+---
+title: Ejecuta un bot de soporte
+seoTitle: "Build a WhatsApp support bot with Bun and human hand-off | open-wa"
+description: Responde automáticamente preguntas frecuentes de clientes en WhatsApp, contesta fuera del horario de atención y deriva el chat a una persona cuando el bot no pueda ayudar.
+sourceHash: 4b033a5ee437771beeba172d8b7a3912210f46f5
+---
+
+# Ejecuta un bot de soporte
+
+Esta receta ejecuta un bot de soporte para WhatsApp con Bun. El bot responde preguntas frecuentes desde un menú, avisa cuando estás fuera del horario de atención y deriva el chat a una persona cuando se lo piden o no entiende el mensaje. Escucha con [`onMessage`](/docs/reference/client/events#message) y responde con [`sendText`](/docs/reference/client/messages#sendtext) y `reply`. Los tres métodos son gratuitos, así que puedes usarlos sin licencia si los clientes te escriben primero. Cuando el bot está en marcha, responde a cualquier mensaje enviado al número vinculado con el menú numerado. La opción `0` deriva el chat a tu equipo.
+
+## Antes de empezar [#before-you-start]
+
+- Bun y una cuenta de WhatsApp que puedas vincular.
+- Un grupo de WhatsApp en el que esté tu equipo de soporte para recibir avisos de derivación. El ID del chat termina en `@g.us`. Para averiguarlo, registra el valor de `message.from` de un mensaje enviado en el grupo.
+
+```bash
+mkdir support-bot && cd support-bot
+bun init -y
+bun add @open-wa/wa-automate
+```
+
+## El bot [#the-bot]
+
+```js title="bot.js"
+import { create } from '@open-wa/wa-automate';
+
+const STAFF_GROUP = Bun.env.STAFF_GROUP_ID; // for example '120363012345678901@g.us'
+const HANDOFF_MS = 4 * 60 * 60_000; // the bot stays quiet in a handed-off chat for 4 hours
+
+const answers = {
+  '1': 'Orders usually arrive in 2 to 4 working days. Reply with your order number and we will check it.',
+  '2': 'You can return anything within 30 days. Start a return at https://example.com/returns.',
+  '3': 'We are open Monday to Friday, 9am to 5pm UK time.',
+};
+const menu = [
+  'Hi! Reply with a number:',
+  '1. Where is my order?',
+  '2. Returns',
+  '3. Opening hours',
+  '0. Talk to a person',
+].join('\n');
+
+const handedOff = new Map(); // chat ID -> time the hand-off ends
+
+function isOpen(now = new Date()) {
+  const day = now.getUTCDay();
+  const hour = now.getUTCHours();
+  return day >= 1 && day <= 5 && hour >= 9 && hour < 17;
+}
+
+const client = await create({ sessionId: 'support' });
+console.log('Support bot is running.');
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return; // only answer direct chats
+  const chat = message.from;
+  if ((handedOff.get(chat) ?? 0) > Date.now()) return; // a person is handling it
+
+  const text = (message.body ?? '').trim().toLowerCase();
+
+  if (text === '0' || text.includes('human') || text.includes('agent')) {
+    handedOff.set(chat, Date.now() + HANDOFF_MS);
+    await client.sendText(chat, isOpen()
+      ? 'Thanks, a member of the team will reply here shortly.'
+      : 'Thanks. We are closed right now, and a member of the team will reply here when we open.');
+    await client.markAsUnread(chat);
+    if (STAFF_GROUP) {
+      const name = message.sender?.pushname ?? chat;
+      await client.sendText(STAFF_GROUP, `${name} asked for a person: "${message.body}"`);
+    }
+    return;
+  }
+
+  if (answers[text]) {
+    await client.reply(chat, answers[text], message.id);
+    return;
+  }
+
+  await client.sendText(chat, menu);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+STAFF_GROUP_ID='120363012345678901@g.us' bun bot.js
+```
+
+Escanea el QR code la primera vez que ejecutes el bot. El inicio de sesión se guarda para la próxima vez. Luego, envía un mensaje al número vinculado desde otro teléfono. El bot muestra el menú, responde según el número que envíes y deriva el chat si eliges `0`.
+
+## Cómo funciona la derivación [#how-the-hand-off-works]
+
+Si alguien pide hablar con una persona, el bot responde una vez. Luego marca el chat como no leído con [`markAsUnread`](/docs/reference/client/chats#markasunread) para que tu equipo lo vea en WhatsApp en el teléfono o en WhatsApp Web. También publica un aviso en el grupo del equipo. Durante las siguientes cuatro horas, el bot ignora ese chat para no interrumpir al equipo. Tu equipo responde desde el teléfono vinculado o desde WhatsApp Web como de costumbre.
+
+El mapa `handedOff` se guarda en memoria. Si el proceso se reinicia, el bot vuelve a responder en todos los chats. Si necesitas conservar las derivaciones, guarda el mapa en tu base de datos. Dale al equipo una forma de terminar una derivación antes de tiempo. Por ejemplo, agrega un comando `!bot` en el grupo del equipo para borrar el registro.
+
+## Cuándo conviene usar una bandeja de entrada compartida [#when-to-use-a-shared-inbox-instead]
+
+Si varias personas atienden consultas durante todo el día, conecta la sesión a [Chatwoot](/docs/guides/chatwoot). Cada chat de WhatsApp se convierte en una conversación de Chatwoot que los agentes pueden asignar, etiquetar y responder desde el navegador. Puedes seguir ejecutando la lógica del bot hasta que se asigne la conversación.
+
+## Amplía lo que puede hacer el bot [#make-it-smarter]
+
+- Reconoce más frases o envía a un modelo las preguntas que el bot no reconoce. Consulta [Patrones para agentes de IA](/docs/guides/ai-agent-patterns).
+- Cambia el menú numerado por una lista o botones con [mensajes interactivos](/docs/guides/interactive-messages), que requieren una licencia.
+- Procesa varios chats a la vez sin bloquearlos pasando opciones de cola a `onMessage`. Consulta las [buenas prácticas](/docs/operations/best-practices).
+
+## Siguientes pasos [#next-steps]
+
+- [Recibe mensajes](/docs/guides/receive-messages) explica `onMessage`, el flujo de eventos y los webhooks.
+- [Envía un mensaje de WhatsApp](/docs/guides/send-message-api) explica los IDs de chat y qué confirma el ID de mensaje devuelto.
+- [Pasa a producción](/docs/operations/go-to-production) antes de que tus clientes dependan del bot.

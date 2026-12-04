@@ -1,0 +1,29 @@
+---
+title: "Tipos de configuración"
+description: "Consulta los tipos de TypeScript de open-wa para tipar un objeto o un archivo de configuración."
+sourceHash: 96c5b774d72bac993cd88d1831252f4d420273f6
+---
+
+# Tipos de configuración
+
+Estas tablas provienen de `@open-wa/config`. Para saber cómo definir cada valor, empieza por [Configuración y CLI](/docs/guides/configuration-and-cli).
+
+## Config [#config]
+
+La configuración completa, con todos sus valores resueltos.
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
+
+## StrictConfig [#strictconfig]
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="StrictConfig" />
+
+## PartialConfig [#partialconfig]
+
+Objeto que acepta un archivo de configuración o una llamada a `create()`. Puede contener cualquier subconjunto de las opciones.
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="PartialConfig" />
+
+## DeepPartialConfig [#deeppartialconfig]
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="DeepPartialConfig" />

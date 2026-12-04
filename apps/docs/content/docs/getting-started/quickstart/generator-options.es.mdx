@@ -1,0 +1,87 @@
+---
+title: Opciones del generador
+description: Automatiza el generador de proyectos con opciones de línea de comandos y consulta qué archivos crea cada opción.
+sourceHash: 54d252f134a5c24c223cd409109eeb9fdc66f5f2
+---
+
+# Opciones del generador
+
+`npm init @open-wa@latest` te pide que elijas el tipo de proyecto, el lenguaje, el navegador y los plugins opcionales. Aquí encontrarás cada opción y su parámetro para que puedas ejecutar el generador sin preguntas en un script o en CI. El [creador de proyectos](/new/) ofrece las mismas opciones en este sitio y muestra una vista previa de cada archivo generado.
+
+## Tipo de proyecto [#project-type]
+
+| Opción | Qué obtienes |
+| --- | --- |
+| **Easy API** (`--mode easy-api`) | Un servidor HTTP con el panel Neo y el explorador de la API. `npm start` ejecuta `wa-automate`, que encuentra `wa.config.js` o `wa.config.ts` en la carpeta automáticamente. |
+| **SDK** (`--mode sdk`) | Un bot de Node.js en `index.js` o `index.ts` que pasa la configuración a `create()`. Responde `pong` a `!ping`. Se ejecuta sin servidor HTTP ni panel. |
+
+Los proyectos de JavaScript usan archivos `.js`. Los proyectos de TypeScript (`--language ts`) usan archivos `.ts`, un `tsconfig.json` y tipos para el editor. Node.js ejecuta esos archivos directamente, sin un paso de compilación.
+
+## Navegador [#browser]
+
+| Opción | Parámetro | Qué sucede |
+| --- | --- | --- |
+| Detectar al iniciar | `auto` | Reutiliza el Chrome instalado o un navegador en caché. Si no encuentra ninguno, pregunta cuál debe descargar. |
+| Usar el Chrome instalado | `system-chrome` | Usa el Chrome que ya está en el equipo. No realiza descargas. |
+| Descargar Chrome | `chrome` | Descarga Chrome for Testing la primera vez que lo necesita y después lo reutiliza. Se recomienda para llamadas y multimedia. |
+| Descargar Chromium | `chromium` | Descarga Chromium la primera vez que lo necesita. Pueden faltar algunos códecs de audio y video. |
+
+Las descargas se hacen la primera vez que ejecutas `npm start`, después de crear el proyecto. Elige `chrome` o `chromium` si el primer arranque debe ser desatendido. `auto` puede detenerse para hacer una pregunta.
+
+## Plugins [#plugins]
+
+| Plugin | Valor del parámetro | Notas |
+| --- | --- | --- |
+| Asistente de chat Jev | `jev` | Responde mensajes de texto y ofrece acciones de chat. Requiere `MISTRAL_API_KEY` y `JEV_API_KEY`. |
+| Voxtral | `voxtral` | Asistente de voz para notas de voz, llamadas o ambas (`--voxtral-mode`). Para llamadas, necesitas una licencia que las habilite. |
+| Webhooks | `webhook` | Envía los mensajes entrantes por HTTP a la URL de `WEBHOOK_URL`. |
+| Chatwoot | `chatwoot` | Conecta una bandeja de entrada de Chatwoot. Solo está disponible con la Easy API. |
+
+El generador escribe los ajustes de los plugins en el archivo de configuración y enumera las variables que necesitan en `.env.example`. Copia ese archivo a `.env` y completa los valores. La configuración generada carga `.env` si existe. Las variables que ya están definidas en tu terminal tienen prioridad. Los plugins se descargan en el primer `npm start` y quedan en la caché del proyecto.
+
+Consulta [Jev](/docs/guides/jev), [Voxtral](/docs/guides/voxtral), [Recibe webhooks](/docs/guides/receive-webhooks) y [Chatwoot](/docs/guides/chatwoot) para saber qué hace cada plugin una vez en ejecución.
+
+## Ejecuta el generador sin preguntas [#run-without-questions]
+
+Cada parámetro omite la pregunta correspondiente. `--yes` usa el valor predeterminado para las opciones que no indiques:
+
+```bash
+npm init @open-wa@latest my-api -- --mode easy-api --language js --browser chrome --plugins none --yes
+```
+
+Ejemplo de un asistente de voz con el SDK en TypeScript:
+
+```bash
+npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome --plugins voxtral --voxtral-mode both --yes
+```
+
+| Parámetro | Valores |
+| --- | --- |
+| `--mode` | `easy-api`, `sdk` |
+| `--language` | `js`, `ts` |
+| `--browser` | `auto`, `system-chrome`, `chrome`, `chromium` |
+| `--plugins` | `jev`, `voxtral`, `webhook` y `chatwoot`, separados por comas, o `none`. |
+| `--voxtral-mode` | `voice-notes`, `calls`, `both` |
+| `--no-install` | Escribe los archivos y omite `npm install`. |
+| `--yes` | Usa los valores predeterminados para las opciones que no indiques. |
+| `--help` | Muestra cómo usar el generador sin crear archivos. |
+
+De forma predeterminada, el generador usa Easy API, JavaScript y detección del navegador, no agrega plugins e instala las dependencias. Pasa `.` como carpeta para generar el proyecto en el directorio actual. `npx @open-wa/wa-automate init my-bot` abre el mismo generador.
+
+## Archivos generados [#generated-files]
+
+| Archivo | Cuándo se genera |
+| --- | --- |
+| `package.json` | Siempre. Requiere Node.js 22.21.1 o posterior y depende de `@open-wa/wa-automate`. |
+| `wa.config.js` o `wa.config.ts` | Siempre. Contiene el ID de sesión, el navegador elegido y los ajustes de los plugins. |
+| `index.js` o `index.ts` | En proyectos del SDK. |
+| `tsconfig.json` | En proyectos de TypeScript. |
+| `.env.example` | Si el proyecto necesita claves, como `WA_API_KEY` para la Easy API. |
+| `.gitignore` | Siempre. Ignora `.env`, `node_modules`, la caché del navegador y el archivo de sesión guardado. |
+| `README.md` | Siempre. |
+
+El generador no sobrescribe archivos existentes. Si `npm install` falla, conserva los archivos y corrige el error de npm. Luego ejecuta `npm install` en la carpeta.
+
+El inicio de sesión se guarda en un archivo con el nombre de la sesión, como `my-bot.data.json`, dentro de la carpeta del proyecto. Protege ese archivo y `.env` como credenciales.
+
+Vuelve a la [guía de inicio rápido](/docs/getting-started/quickstart).

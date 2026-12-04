@@ -1,0 +1,121 @@
+---
+title: Registros y auditoría
+description: Captura los registros de open-wa, rota los de tu aplicación y conserva un registro mínimo de los mensajes que procesaste.
+sourceHash: 2bda9d50affb3d61d0699b60768d5e820f56eac0
+---
+
+# Registros y auditoría
+
+open-wa y sus plugins escriben registros en stdout y stderr del proceso. Tu aplicación también puede llevar sus propios registros. Son flujos separados. Redirigir stdout no captura el sistema de registro de tu aplicación, y este no captura la salida de open-wa. Antes de definir la retención, decide a qué flujo pertenece cada registro.
+
+## Captura los registros de open-wa [#capture-open-was-logs]
+
+Los plugins reciben un sistema de registro con su propio ámbito, y sus entradas se escriben en la misma salida:
+
+```ts
+init: async ({ logger }) => {
+  logger.info('Plugin initialized', { version: '1.0.0' });
+  logger.warn('API key is missing');
+  logger.error('Failed to connect', { code: 'ECONNREFUSED' });
+};
+```
+
+Captura esa salida con tu supervisor de procesos o redirígela desde la terminal:
+
+```bash
+mkdir -p ./logs
+npx @open-wa/wa-automate --session-id sales >> ./logs/open-wa.log 2>&1
+```
+
+Mientras investigas un problema, agrega `--log-level debug` o `--verbose`. Agrega `--log-console` para incluir la consola del navegador.
+
+## Rota los registros de la aplicación [#keep-rotating-application-logs]
+
+```bash
+npm install winston winston-daily-rotate-file
+```
+
+```ts
+import winston from 'winston';
+import DailyRotateFile from 'winston-daily-rotate-file';
+
+const rotate = new DailyRotateFile({
+  filename: './logs/app-%DATE%.log',
+  datePattern: 'YYYY-MM-DD',
+  maxFiles: '14d',
+  maxSize: '50m',
+  zippedArchive: true,
+});
+rotate.on('error', (error) => console.error('rotating log transport failed', error));
+
+const logger = winston.createLogger({ level: 'info', format: winston.format.json(), transports: [rotate] });
+
+client.onMessage((message) => {
+  logger.info('message.received', {
+    messageId: message.id,
+    chatId: message.chatId,
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+Esta configuración solo registra IDs y campos de enrutamiento. Agrega el texto de los mensajes únicamente si lo requieren un fin concreto del negocio y una política de acceso. Con la salida en JSON puedes filtrar los archivos con `jq`:
+
+```bash
+jq 'select(.message == "message.received")' ./logs/app-*.log
+```
+
+## Guarda un registro de auditoría mínimo [#store-a-minimal-audit-record]
+
+Puedes usar SQLite para llevar un registro pequeño de identificadores y marcas de tiempo sin copiar el texto de los mensajes:
+
+```ts
+import Database from 'better-sqlite3';
+
+const db = new Database('./logs/audit.sqlite');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS message_audit (
+    session_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, message_id)
+  )
+`);
+const insertAudit = db.prepare(
+  'INSERT OR IGNORE INTO message_audit (session_id, message_id, chat_id, observed_at) VALUES (?, ?, ?, ?)',
+);
+
+client.onMessage((message) => {
+  insertAudit.run('sales', message.id, message.chatId, Date.now());
+});
+```
+
+Instálalo con `npm install better-sqlite3`. Una tabla así sirve como registro para tu aplicación. Para acreditar el cumplimiento normativo necesitas otras pruebas. Decide quién puede leerla y eliminarla, cuánto tiempo debes conservarla y si necesitas detectar manipulaciones, conservarla por motivos legales o guardarla en una región específica. Excluye los tokens, los QR codes, las credenciales de sesión y el contenido completo de los mensajes.
+
+## Elimina los registros antiguos [#delete-old-records]
+
+Ejecuta una tarea de retención que se ajuste a tu política:
+
+```ts
+const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+const result = db.prepare('DELETE FROM message_audit WHERE observed_at < ?').run(cutoff);
+console.info('expired audit rows removed', result.changes);
+```
+
+Noventa días es un ejemplo y no un requisito legal. Elige un plazo que se ajuste a tu inventario de datos, a tus compromisos con los clientes y a las solicitudes de eliminación.
+
+## Solución de problemas [#troubleshooting]
+
+| Síntoma | Qué revisar | Solución |
+| --- | --- | --- |
+| El archivo no contiene registros de open-wa | Ejecuta el comando de redirección anterior y revisa `./logs/open-wa.log`. | Revisa el directorio de trabajo, los permisos del archivo y cómo captura stdout tu supervisor. |
+| El archivo de registro rotativo está vacío | `ls -lh ./logs; tail -n 50 ./logs/app-*.log` | Asegúrate de haber instalado `winston-daily-rotate-file` y de que la aplicación llama al sistema de registro. |
+| `rotating log transport failed` en stderr | El error indica la ruta o el problema en el sistema de archivos. | Corrige el propietario del directorio o libera espacio en el disco y reinicia. |
+| `Webhook delivery failed (attempt 1/4), retrying…` | El receptor del webhook no devolvió `2xx` a tiempo. | Haz que el receptor responda rápido. Consulta [Recibir webhooks](/docs/guides/receive-webhooks). |
+
+## Temas relacionados [#related]
+
+- [Seguridad y despliegue](/docs/operations/security-and-deployment)
+- [Almacenamiento multimedia en S3](/docs/guides/s3-media)
+- [Recibir webhooks](/docs/guides/receive-webhooks)

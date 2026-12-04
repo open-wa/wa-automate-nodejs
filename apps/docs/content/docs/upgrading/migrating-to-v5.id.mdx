@@ -1,0 +1,442 @@
+---
+title: "Migrasi dari v4 ke v5"
+description: "Tingkatkan versi aplikasi open-wa dengan contoh sebelum dan sesudah migrasi untuk startup, konfigurasi, listener, pesan, grup, dan Easy API."
+sourceHash: 16b5634f220045ce3e8bbfb558ce7b1e19df7c3f
+---
+
+# Migrasi dari v4 ke v5
+
+Panduan ini menggunakan Bun dan TypeScript untuk memigrasikan aplikasi v4 yang sudah ada ke v5. Jika baru membuat aplikasi, gunakan [inisialisasi proyek](/docs/getting-started/quickstart/generator-options).
+
+**QR code tetap menjadi cara default untuk menautkan akun WhatsApp Anda.** Buka **Perangkat tertaut** di ponsel, lalu pindai QR code di terminal. Anda juga bisa masuk dengan kode tautan.
+
+Cara menyimpan data login berubah. v5 saat ini menyimpan file sesi terenkripsi sebagai pengganti profil browser lengkap. Simpan file itu agar Anda dapat memakai kembali data login saat menjalankan aplikasi lagi. Saat beralih dari v4, gunakan direktori terpisah dan pindai QR code sekali untuk membuat file sesi v5 yang baru.
+
+v4 dan versi sebelumnya adalah rilis lama. open-wa berjalan di atas WhatsApp Web, yang bisa berubah terlepas dari paket yang Anda instal. Rilis lama bisa berhenti melakukan autentikasi, mengirim pesan, atau menerima event meskipun aplikasi Anda tidak berubah. Mengunci versi paket hanya mempertahankan versi kode paket tersebut. WhatsApp Web tetap bisa berubah dan mengganggu integrasi. Hal ini juga berlaku untuk rilis v5 yang lebih lama, jadi rencanakan pembaruan open-wa secara berkala.
+
+Migrasi mencakup perubahan pada kode aplikasi. Sebagian metode tetap tersedia, sebagian memiliki input atau hasil yang berbeda, dan beberapa fitur v4 belum punya pengganti yang didukung. Mulai dengan perubahan di bawah, lalu periksa [fitur yang belum didukung](#known-gaps) sebelum memindahkan alur kerja yang bergantung pada fitur tersebut.
+
+## Apa yang perlu diubah? [#what-needs-to-change]
+
+Tabel ini berlaku untuk aplikasi yang mengimpor `@open-wa/wa-automate` dan memiliki sesi browser WhatsApp sendiri. Konsumen jarak jauh juga perlu mengikuti [perubahan Easy API dan SocketClient](#migrate-easy-api-and-socketclient).
+
+| Kode v4 Anda | Tindakan di v5 |
+| --- | --- |
+| `import { create } from '@open-wa/wa-automate'` | Pertahankan. `create()` mengembalikan client yang siap berkirim pesan. Anda bisa tetap menggunakannya tanpa beralih ke `createClient()`. |
+| `client.onMessage(callback)` dan `client.onAnyMessage(callback)` | Pertahankan pola callback. Perbarui kode yang memakai hasil pendaftaran atau menghapus listener. |
+| `client.sendText(to, text)` | Pertahankan argumennya. Tangani error yang dilempar sebagai pengganti pemeriksaan hasil `false`. |
+| `client.kill()` | Ganti dengan `client.stop()` untuk menutup browser. |
+| `ConfigObject` atau `AdvancedConfig` | Gunakan `CreateOptions` untuk opsi yang diteruskan ke `create()`. Tinjau tabel konfigurasi berikut. |
+| `ev.on(...)` dari import tingkat paket | Pertahankan. Impor helper bersama yang sama di setiap file. |
+| `onAck((message) => ...)` | Pertahankan callback pesan, termasuk `message.id`, `message.ack`, dan detail pesan. |
+| `onStateChanged` memeriksa `CONNECTED` | Baca status siklus hidup inti melalui `client.getState()` dan periksa `READY`. |
+| `getGroupMembers()` dan `getGroupMembersId()` | Pertahankan keduanya. Metode pertama mengembalikan kontak dan yang kedua mengembalikan ID. |
+| Penautan dengan QR code | Pertahankan. Buka **Perangkat tertaut** di ponsel dan pindai QR code di terminal. |
+| File `.data.json` v4 yang tersimpan atau string sesi base64 | Simpan cadangan. Gunakan direktori sesi v5 yang terpisah, lalu pindai QR code untuk menyimpan file login baru. |
+
+## 1. Perbarui dependensi [#1-update-the-dependency]
+
+Hentikan bot lama dan buat cadangan konfigurasi serta penyimpanan sesinya. Gunakan direktori data sesi terpisah untuk v5 dan pindai QR code untuk menautkan akun kembali. Jika kedua bot menangani percakapan yang sama dengan handler balasan aktif, bot bisa mengirim balasan ganda.
+
+Dengan [Bun terpasang](https://bun.sh/docs/installation), jalankan perintah ini dari direktori aplikasi Anda:
+
+```bash
+bun add @open-wa/wa-automate@latest
+```
+
+Untuk aplikasi yang sudah ada, Anda bisa melewati inisialisasi proyek. Jika aplikasi juga bergantung langsung pada paket `@open-wa` lain, perbarui dependensinya ke rilis v5 yang kompatibel. Jangan gunakan client jarak jauh v4 dengan server v5. Lihat fungsi setiap paket di [panduan paket](/docs/concepts/packages).
+
+Impor hanya dari ekspor publik paket. Ganti setiap import privat seperti `@open-wa/wa-automate/dist/...` dengan padanan publiknya. [Referensi client](/docs/reference/client) mencantumkan tipe dan metode publik.
+
+## 2. Pertahankan create dan perbarui cara menghentikan client [#2-keep-create-and-update-shutdown]
+
+Berikut contoh bot v4:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', multiDevice: true });
+
+await client.onMessage(async (message) => {
+  if (message.body === '!ping') {
+    await client.sendText(message.from, 'Pong!');
+  }
+});
+
+process.once('SIGINT', () => void client.kill());
+```
+
+Di v5, bot yang sama dapat memakai `index.ts` lengkap ini:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+});
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.body !== '!ping') return;
+
+  try {
+    await client.sendText(message.from, 'Pong!');
+  } catch (error) {
+    console.error('Reply failed. Check the chat before retrying:', error);
+  }
+});
+
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+
+console.log('Ready. Send !ping to this account from another chat.');
+```
+
+Jalankan dengan perintah berikut:
+
+```bash
+bun run index.ts
+```
+
+`./v5-sessions` menyimpan file sesi baru. Lokasinya relatif terhadap direktori tempat Anda menjalankan aplikasi. Saat pertama kali dijalankan, aplikasi menampilkan QR code. Di iPhone, buka WhatsApp, lalu **Pengaturan → Perangkat tertaut**. Di Android, buka menu WhatsApp dan pilih **Perangkat tertaut**. Ketuk **Tautkan perangkat**, lalu pindai QR code di terminal. Setelah muncul pesan `Ready`, kirim `!ping` dari chat lain dan cari balasan `Pong!`.
+
+Simpan `./v5-sessions/support.data.json` setelah menautkan akun. Mulai ulang aplikasi dengan ID sesi dan direktori yang sama untuk memulihkan data login tersimpan. Dengan begitu, Anda tidak perlu memindai QR code setiap kali memulai ulang.
+
+[`create()`](/docs/reference/create) memilih Puppeteer, menyiapkan browser yang sesuai jika perlu, dan menangani penautan lewat terminal. Fungsi ini baru selesai saat sesi siap, sehingga Anda bisa langsung memakai client tanpa memanggil `client.start()` lagi. Pustaka sistem operasi yang diperlukan browser harus dipasang secara terpisah. [`stop()`](/docs/reference/create#stop) menutup browser dan mempertahankan data login untuk penggunaan berikutnya. Akun tetap tertaut ke WhatsApp.
+
+Gunakan `create()` untuk bot Anda. Jika Anda perlu meneruskan driver browser sendiri atau menjalankan sendiri setiap langkah startup, lihat [createClient dan driver](/docs/concepts/create-client-and-drivers). Anda bisa berlangganan `ev` bersama sebelum memanggil `create()` untuk memantau startup. Lihat [event global](#keep-the-global-ev-import) di bawah.
+
+## 3. Tinjau konfigurasi dan sesi tersimpan [#3-review-configuration-and-saved-sessions]
+
+Gunakan [`CreateOptions`](/docs/reference/create) dengan `create()`. Sebagian besar nama opsi v4 tetap berlaku. Periksa opsi berikut:
+
+| Pengaturan | Tindakan di v5 |
+| --- | --- |
+| `sessionId`, `headless`, `executablePath`, `chromiumArgs` | Pertahankan nama ini. |
+| `qrTimeout`, `authTimeout`, `oorTimeout` | Pertahankan nilainya dalam detik. `create()` menetapkan nilai default `qrTimeout` ke `0`, sehingga pemindaian QR code tidak memiliki batas waktu. |
+| `linkCode`, `qrMax`, `licenseKey` | Pertahankan nama ini. |
+| `eventMode` | Nilai default-nya `true`. Event listener yang didukung diteruskan ke `ev`. |
+| `multiDevice` | Hapus opsi ini karena tidak lagi menentukan mode autentikasi. |
+| `sessionDataPath` | Direktori atau file `.data.json` tertentu untuk menyimpan data login. |
+| `sessionData` | Sesi terenkripsi yang diekspor oleh v5, dalam bentuk objek, JSON, atau JSON dengan encoding base64. |
+| `userDataDir`, `ephemeral` | Gunakan file sesi untuk mempertahankan login. Profil browser dibuat ulang setiap kali aplikasi dimulai. |
+| `skipSessionSave` | Menonaktifkan file sesi lokal dan memerlukan penyimpanan jarak jauh yang persisten. |
+| `sessionDataEncryptionKey`, `sessionDataEncryptionKeyFile` | Pilih salah satu jika diperlukan, yaitu kunci khusus atau file kunci yang dipasang. |
+| `onError`, `pQueueDefault` | Tangani error secara langsung dan teruskan opsi antrean ke setiap listener. |
+| `messagePreprocessor`, `preprocFilter` | Gunakan `hooks.beforeEvent` untuk menyaring event sebelum diteruskan dan `hooks.chatFilter.allow` untuk membatasi chat yang diakses plugin. |
+
+### Simpan data login untuk penggunaan berikutnya [#keep-the-saved-login-for-later-runs]
+
+Setelah penautan, v5 menyimpan data login di `<sessionId>.data.json` pada direktori yang ditentukan melalui `sessionDataPath`. Contoh di atas menyimpan `support.data.json` di `./v5-sessions`. File ini terenkripsi.
+
+Mulai ulang dengan ID sesi, path penyimpanan, dan kunci enkripsi khusus yang sama jika Anda menetapkannya. Data login tersimpan memungkinkan v5 menyambung kembali tanpa pemindaian QR code baru. Jika tidak ada kunci khusus, runtime memakai konfigurasi enkripsi default.
+
+v5 memulai profil browser baru dan memulihkan data login dari file sesi. Anda cukup menyimpan file sesi di penyimpanan privat yang persisten karena file itu memuat kredensial login. Direktori profil browser boleh dibuang. [`stop()`](/docs/reference/create#stop) menutup browser tanpa melepas akun atau menghapus data login tersimpan.
+
+Profil lama atau file token v4 tidak dapat memulihkan login v5. Simpan penyimpanan lama sebagai cadangan, lalu tautkan akun sekali di direktori v5 yang terpisah. Jika file baru hilang, tidak bisa digunakan, atau akun dilepas, Anda harus menautkan akun kembali.
+
+### Jika QR code tidak muncul [#if-no-qr-code-appears]
+
+Jika v5 berhasil memulihkan data login, Anda bisa langsung menggunakan sesi tanpa memindai QR code. Jika startup melaporkan `Bootstrap failed`, aplikasi gagal sebelum menyelesaikan penautan. Penautan melalui QR code tetap tersedia.
+
+File sesi yang tidak bisa digunakan dapat menyebabkan `PORTABLE_SESSION_PROVISION_FAILED` sebelum QR code muncul. Gunakan direktori v5 terpisah seperti di atas agar file lama tidak terbaca dari path login yang baru.
+
+### Teruskan konfigurasi ke aplikasi yang menanamkan client [#pass-configuration-to-an-embedded-application]
+
+CLI membaca `wa.config.ts` dan variabel lingkungan `WA_*`. Saat `create()` dipanggil langsung dari aplikasi, teruskan nilai yang dibutuhkan karena fungsi ini tidak memuat konfigurasi umum dari sumber tersebut. Kunci enkripsi sesi memiliki jalur pemuatan secret tersendiri. Anda juga dapat memasoknya melalui `OPENWA_SESSION_DATA_ENCRYPTION_KEY` atau `WA_SESSION_DATA_ENCRYPTION_KEY`, atau melalui varian `_FILE` masing-masing.
+
+```ts
+import { create, type CreateOptions } from '@open-wa/wa-automate';
+
+const options = {
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+  licenseKey: process.env.WA_LICENSE_KEY,
+} satisfies CreateOptions;
+
+const client = await create(options);
+```
+
+Lihat [opsi sesi dan login](/docs/reference/create#session-and-login-options) dan [panduan konfigurasi](/docs/guides/configuration-and-cli) untuk pengaturan deploy. Pastikan contoh yang disalin tidak memuat nilai secret.
+
+## 4. Perbarui listener dan handler event [#4-update-listeners-and-event-handlers]
+
+[`onMessage` dan `onAnyMessage`](/docs/guides/messages#receive-messages) tetap meneruskan pesan ke callback Anda. Pertahankan pemeriksaan `fromMe` di handler balasan agar handler tidak membalas pesannya sendiri.
+
+Pendaftaran sekarang langsung mengembalikan handle listener. Gunakan `handle.off()` untuk menghapus langganan tersebut. Perbarui kode lama yang mengandalkan hasil `Promise<Listener | boolean>` atau `removeListener(SimpleListener.Message)`:
+
+```ts
+const subscription = client.onMessage((message) => {
+  console.log('Received message:', message.id);
+});
+
+// When this part of your application no longer needs the subscription:
+subscription.off();
+```
+
+Daftarkan listener tanpa `await`. Teruskan [opsi antrean](/docs/operations/best-practices#queue-your-work) ke setiap listener karena opsi `pQueueDefault` dari v4 tidak lagi mengaturnya.
+
+### Pertahankan objek pesan lengkap untuk tanda terima [#keep-the-full-acknowledgement-message]
+
+Handler tanda terima v4 Anda bisa tetap membaca objek pesan:
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack, message.body);
+  if (message.sender) console.log('Sender:', message.sender.id);
+});
+```
+
+Saat tanda terima berubah, callback menerima objek pesan sebagaimana tersedia saat itu. open-wa mempertahankan isi, pengirim, chat, dan kolom tambahan WhatsApp yang tersedia. open-wa tidak mengambil ulang pesan setelahnya dan tidak membatasi objek itu pada ID dan status. Selama WhatsApp masih memuat pesan, sebagian detail mungkin belum tersedia. Gunakan `subscription.off()` saat handler tidak lagi dibutuhkan.
+
+Jika Anda sudah beralih ke callback `{ messageId, ack }` dari v5 awal, ganti `messageId` dengan `message.id`. Lihat [tanda terima pesan](/docs/guides/messages#acknowledgements) untuk status pengiriman.
+
+### Status koneksi menggambarkan siklus hidup inti [#connection-states-describe-the-core-lifecycle]
+
+Siklus hidup inti v5 menggunakan `STARTING`, `AUTHENTICATING`, `READY`, `DISCONNECTED`, dan `STOPPED`. Gunakan `client.getState()` untuk membaca status tersebut. Notifikasi mentah `CONNECTED` dari WhatsApp Web saja belum memastikan sesi siap. Hapus pemanggilan `forceRefocus()` jika tidak ada padanan yang didukung.
+
+```ts
+client.onStateChanged(() => {
+  const state = client.getState();
+  if (state === 'READY') console.log('WhatsApp is ready');
+  if (state === 'DISCONNECTED') console.warn('WhatsApp disconnected');
+});
+```
+
+Karena `create()` selesai setelah startup, listener yang ditambahkan sesudahnya menerima perubahan status berikutnya. Berlangganan ke `ev` bersama sebelum memanggil `create()` jika Anda perlu memantau perubahan status awal. [`onLogout`](/docs/sessions/session-events) juga berubah. Callback-nya menerima `{ reason?, timestamp }` sebagai pengganti boolean opsional dari v4.
+
+### Pertahankan import ev global [#keep-the-global-ev-import]
+
+`ev` digunakan bersama oleh semua import dalam satu proses. Daftarkan listener sebelum `create()` jika Anda memerlukan event startup. Anda juga bisa menggunakannya untuk meneruskan event aplikasi antarfile.
+
+Tempatkan listener di `events.ts`:
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+ev.on('onAck.**', ({ data: message, sessionId }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+Impor modul tersebut sebelum startup di `index.ts`:
+
+```ts
+import './events';
+import { create, ev } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', sessionDataPath: './v5-sessions' });
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+`onAck.**` cocok dengan `onAck.<sessionId>.<instanceId>`. Alias listener yang didukung membawa objek pembungkus v4 `{ ts, sessionId, id, event, data }`. Alias siklus hidup seperti `qr.**`, `linkCode.**`, dan `sessionData.**` memanggil listener dengan `(data, sessionId, namespace)`. `*` cocok dengan satu segmen nama dan `**` cocok dengan nol segmen atau lebih, termasuk pola seperti `**.support`.
+
+`sessionData` kini memuat objek sesi terenkripsi sebagai pengganti kolom token lama dari v4. Nilai QR code adalah string penautan untuk antarmuka privat Anda. Jauhkan nilai QR code, data sesi, dan kode tautan dari log bersama.
+
+`eventMode: false` menonaktifkan alias SimpleListener otomatis. Event siklus hidup dan event khusus tetap tersedia. Gunakan `client.events` jika Anda ingin menerima stream event bawaan dari satu client. Gunakan `ev.off(name, callback)` untuk menghapus satu langganan global. Menghentikan sesi melepas koneksi penerusannya tanpa menghapus listener global dari modul lain. Lihat [event sesi](/docs/sessions/session-events) untuk nama event bawaan dan langganan opsional yang terikat scope Effect.
+
+## 5. Tinjau data pesan dan grup yang Anda baca [#5-review-the-message-and-group-data-you-read]
+
+Kontrak pesan v5 mempertahankan nama kolom `id`, `body`, `type`, `from`, `to`, `chatId`, `fromMe`, `isGroupMsg`, `sender`, `chat`, `timestamp`, dan `t`. Tinjau asumsi tentang kolom opsional dan objek yang diteruskan ke setiap jenis listener.
+
+| Yang dibutuhkan handler | Yang digunakan di v5 |
+| --- | --- |
+| Isi pesan teks | `message.body` jika `message.type === 'chat'`. Kolom `text` dari versi lama tidak dijamin tersedia dalam skema v5. |
+| Keterangan media | `message.caption ?? ''` karena keterangan bersifat opsional. |
+| Percakapan tujuan balasan | Gunakan kembali `message.chatId` atau `message.from` dari pesan masuk apa adanya. Hindari menyusunnya kembali dari nomor telepon. |
+| Pengirim pesan di grup | Periksa `message.author`, `message.senderId`, atau `message.sender.id`. ID chat grup mengidentifikasi grup itu sendiri. |
+| Label kontak atau nama tampilan | Perlakukan `sender.name`, `sender.pushname`, dan array label sebagai nilai opsional. |
+| Metadata grup | `message.chat.groupMetadata` bisa tidak tersedia atau bernilai `null`. Periksa sebelum membaca `subject` atau `participants`. |
+| Detail kontak pada chat | `chat.contact` bisa bernilai `null`. |
+
+[Panduan pesan](/docs/guides/messages#message-object) dan [panduan ID chat](/docs/guides/chatid-primer) membahas kolom tersebut. Pertahankan ID berakhiran `@lid` saat WhatsApp menyediakannya. ID pesan, kontak, chat, dan grup memiliki tipe TypeScript yang berbeda. Gunakan nilai yang dikembalikan API terkait dan validasi nilai dari luar terhadap [kontrak pengenal](/docs/guides/chatid-primer) yang sesuai. Hindari mengubah tipe setiap string menjadi `any`.
+
+### Pertahankan kedua metode anggota grup [#keep-the-two-group-member-methods]
+
+Kedua metode memiliki fungsi yang sama seperti di v4:
+
+```ts
+const contacts = await client.getGroupMembers(groupId);
+for (const contact of contacts) {
+  console.log(contact.id, contact.name ?? contact.pushname ?? 'Unnamed contact');
+}
+
+const ids = await client.getGroupMembersId(groupId);
+```
+
+Di sini, `groupId` adalah ID grup yang diperoleh dari operasi mencari, membuat, atau bergabung ke grup. `getGroupMembers()` mengembalikan `Contact[]`, sedangkan `getGroupMembersId()` mengembalikan `ContactId[]`. Anda dapat mengambil kontak langsung tanpa memetakan sendiri ID melalui `getContact()`. Gunakan metode yang hanya mengembalikan ID untuk memeriksa keanggotaan tanpa detail kontak. Jika WhatsApp tidak dapat menemukan kontak seorang anggota, pencarian kontak gagal dengan error sehingga masalah itu tidak tersembunyi. Lihat [referensi grup](/docs/reference/client/groups).
+
+Jika Anda memakai `getGroupMembers()` dari v5 awal yang mengembalikan ID, ganti pemanggilannya dengan `getGroupMembersId()` agar tetap menerima ID.
+
+Metode `addParticipant`, `promoteParticipant`, dan `demoteParticipant` pada client yang berjalan di dalam aplikasi v5 menerima satu ID kontak per pemanggilan. Ganti argumen array v4 dengan perulangan yang jelas dan tangani setiap hasilnya. `removeParticipant` juga menerima satu ID. Akun yang terhubung tetap memerlukan izin grup yang sesuai.
+
+## 6. Ganti metode yang berganti nama dan tangani perubahan hasil [#6-replace-renamed-methods-and-handle-changed-results]
+
+Perubahan ini berlaku untuk client yang berjalan di dalam aplikasi. [Referensi metode](/docs/reference/client/client) menyediakan contoh untuk client dalam aplikasi, SocketClient, dan Easy API karena kontraknya bisa berbeda.
+
+| Penggunaan di v4 | Padanan atau tindakan di client dalam aplikasi v5 |
+| --- | --- |
+| `getSessionId()` | Baca `client.sessionId`. |
+| `kill(reason)` | Panggil [`stop(reason)`](/docs/reference/create#stop). Metode ini selesai tanpa mengembalikan boolean seperti versi lama. |
+| `logout(preserveSessionData)` | Client dalam aplikasi tidak menyediakan padanan untuk logout. `stop()` menutup browser dan mempertahankan data login. Untuk melepas sesi, gunakan layar Perangkat tertaut di WhatsApp. |
+| `getConnectionState()` | Gunakan `getState()` yang sinkron untuk membaca status siklus hidup v5. Nama metode lama tidak didukung. |
+| `getAllMessagesInChat(chatId, includeMe, includeNotifications)` | Gunakan [`getAllMessages(chatId, includeMe, includeNotifications)`](/docs/reference/client/messages#getallmessages). |
+| `getAllChats(true)` | Panggil `getAllChats()` dan saring hasilnya. Misalnya, gunakan `(chat.unreadCount ?? 0) > 0` untuk menampilkan chat belum dibaca. Argumen boolean lama tidak diterima. |
+| `archiveChat(chatId, true)` / `archiveChat(chatId, false)` | Panggil [`archiveChat(chatId)` / `unarchiveChat(chatId)`](/docs/reference/client/chats#archivechat). |
+| `getProfilePicFromServer(contactId)` | Gunakan [`getProfilePic(contactId)`](/docs/reference/client/contacts#getprofilepicture) pada client dalam aplikasi. |
+| `sendLocation(to, '51.5', '-0.1', label)` | Teruskan koordinat numerik melalui [`sendLocation(to, 51.5, -0.1, label)`](/docs/reference/client/messages#sendlocation). |
+| `sendImage(to, localPathOrUrl, filename, caption)` | Panggil `sendImage(to, file, filename, { caption })`. File dapat berupa path lokal, URL, URL data, string base64, atau `Buffer`. Lihat [media](/docs/guides/media). |
+| `sendImageAsSticker(...)` | Tinjau [`sendSticker(...)`](/docs/reference/client/messages#sendsticker). Metode ini menerima data stiker yang sudah disiapkan. Konversi gambar dilakukan terpisah. |
+| `decryptMedia(message)` pada tingkat paket | Gunakan [`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) untuk mendapatkan URL data atau `client.downloadMedia(message, path)` untuk menyimpan byte ke file. Metode ini tidak mengembalikan `Buffer`. |
+| `sendText(...)` mengembalikan `false` saat gagal | Tangkap [`SendTextError`](/docs/guides/messages#send-text-and-replies). Pemanggilan yang berhasil mengembalikan ID pesan yang telah divalidasi. |
+
+### Kegagalan pengiriman bisa memiliki hasil yang belum pasti [#a-send-failure-may-have-an-uncertain-outcome]
+
+Ganti kode seperti `if (!await client.sendText(...)) retry()` dengan penanganan error langsung. Koneksi browser bisa putus setelah pesan diserahkan untuk dikirim. Jika Anda mencoba lagi tanpa memeriksa, pesan bisa terkirim dua kali.
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+// Inside your existing message handler:
+try {
+  const messageId = await client.sendText(message.from, 'Request received!');
+  console.log('Submitted:', messageId);
+} catch (error) {
+  if (error instanceof SendTextError && error.outcome === 'unknown') {
+    console.error('The send could not be confirmed. Check the chat before retrying.');
+  } else {
+    console.error('Send failed:', error);
+  }
+}
+```
+
+ID pesan mengonfirmasi bahwa pesan sudah diserahkan untuk dikirim. Gunakan tanda terima jika alur kerja Anda perlu mengetahui apakah pesan sampai atau sudah dibaca. Perubahan error di atas berlaku untuk `sendText`. Periksa kontrak hasil setiap metode pengiriman lainnya.
+
+## Migrasi Easy API dan SocketClient [#migrate-easy-api-and-socketclient]
+
+Bot yang berjalan di dalam aplikasi dapat dimigrasikan tanpa diubah menjadi client HTTP. Bagian ini berlaku untuk aplikasi yang sudah berkomunikasi dengan proses open-wa terpisah.
+
+### Jalankan server v5 [#start-the-v5-server]
+
+Mulai di direktori baru agar v5 tidak membaca file sesi lama. Tetapkan nama sesi dan gunakan alamat bind privat:
+
+```bash
+mkdir open-wa-v5
+cd open-wa-v5
+bunx --bun @open-wa/wa-automate@latest --session-id migration --host 127.0.0.1 --port 8080
+```
+
+Buka **Perangkat tertaut** di ponsel, lalu pindai QR code di terminal. Simpan file sesi yang baru dan gunakan direktori yang sama saat menjalankan server lagi. Anda juga bisa memilih login dengan kode tautan.
+
+Untuk deploy yang sudah ada, tinjau `wa.config.ts`, path data sesi, kunci API, dan [flag CLI](/docs/guides/configuration-and-cli#command-line-flags) sebelum mengalihkan trafik. Selesaikan [langkah penautan dan pemeriksaan kesiapan](/docs/getting-started/quickstart) terlebih dahulu. Tunggu hingga `/health` melaporkan `connected: true` dan `session.ready: true` sebelum mengirim pesan. Listener HTTP bisa aktif sebelum WhatsApp siap.
+
+### Perbarui request HTTP dan penanganan response [#update-http-requests-and-response-handling]
+
+Gunakan metode dan rute HTTP dari [penjelajah API](http://localhost:8080/api-docs/) di server yang sedang berjalan. Periksa rute setiap operasi karena tidak semuanya menggunakan `POST` ke path langsung `/<method>`. Misalnya, pengiriman teks menggunakan `POST /api/messages/sendText` dengan kolom bernama. Hasilnya berada dalam objek pembungkus:
+
+```ts
+// send.ts: run with bun run send.ts after replacing the recipient.
+const recipient = 'REPLACE_WITH_AN_EXISTING_CHAT_ID';
+if (recipient.startsWith('REPLACE_')) throw new Error('Set recipient first');
+
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ to: recipient, content: 'Hello from v5!' }),
+});
+const result = await response.json();
+if (!response.ok || !result.success) {
+  throw new Error(`Send failed: ${JSON.stringify(result)}`);
+}
+console.log('Submitted:', result.data);
+```
+
+Gunakan chat dengan penerima yang menunggu pesan Anda. Jika server memiliki kunci API, sertakan kunci di header request `X-API-Key`. [Referensi sendText](/docs/reference/client/messages#sendtext) memuat kontrak request jarak jauh. Namespace pada rute HTTP tidak mengubah pemanggilan `client.sendText(...)` pada client dalam aplikasi. Bentuk `client.messages.sendText(...)` tidak diperlukan.
+
+### Ganti transport jarak jauh lama [#replace-the-old-remote-transport]
+
+Di v5, [`SocketClient`](/docs/guides/socket-client) menggunakan HTTP untuk perintah dan Server-Sent Events untuk event. Jika pengaturan sebelumnya menggunakan Socket.IO, perbarui aturan reverse proxy atau kode Socket.IO khusus sesuai transport baru.
+
+```bash
+bun add @open-wa/socket-client@latest
+```
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  'http://127.0.0.1:8080',
+  process.env.WA_API_KEY,
+);
+
+client.socket.on('message.received', ({ message }) => {
+  console.log('Received message:', message.id);
+});
+
+process.once('SIGINT', () => client.close());
+process.once('SIGTERM', () => client.close());
+```
+
+Payload event jarak jauh menempatkan pesan di bawah `message`. Callback `client.onMessage()` pada client dalam aplikasi menerima objek pesan secara langsung.
+
+Gunakan rilis server dan client yang selaras. Menutup konsumen jarak jauh mengakhiri koneksinya, sementara browser WhatsApp di server tetap berjalan. Untuk integrasi webhook, tinjau [objek pembungkus](/docs/guides/receive-webhooks#the-envelope) v5. Nilai khusus setiap event berada di `payload`, sedangkan pesan masuk berada di `payload.message`. Di v4, nilainya berada di `data`. Flag `--webhook` tidak lagi menyiapkan pengiriman. Muat `@open-wa/integration-webhook` melalui `plugins` dan `pluginConfig` di file konfigurasi, seperti pada [Terima webhook](/docs/guides/receive-webhooks).
+
+## Pertahankan metode file, pesan, dan grup [#keep-the-file-message-and-group-methods]
+
+Metode berikut mempertahankan nama v4 pada client:
+
+| Metode | Perilaku client v5 |
+| --- | --- |
+| `sendFile(to, file, filename, options)` | Menerima path file, URL, URL data, string base64, atau `Buffer`. Letakkan keterangan di `options.caption`. |
+| `sendFileFromUrl(to, url, filename, caption, headers)` | Mengunduh file di host, lalu mengirimkannya seperti `sendFile`. |
+| `editMessage(messageId, newContent)` | Mengedit pesan yang dikirim oleh akun ini. |
+| `react(messageId, emoji)` | Menambahkan reaksi ke pesan. |
+| `getGroupInfo(groupId)` | Mengembalikan judul dan deskripsi grup. Periksa apakah hasilnya berupa string error sebelum membacanya. |
+| `setGroupTitle(groupId, title)` | Mengganti judul grup. |
+| `setGroupDescription(groupId, description)` | Mengubah deskripsi grup. |
+| `onParticipantsChanged(groupId, callback)` | Berlangganan perubahan peserta pada satu grup. Gunakan `handle.off()` untuk menghapus langganan. |
+| `onGlobalParticipantsChanged(callback)` | Berlangganan perubahan peserta di semua grup dalam sesi. |
+
+Callback peserta mempertahankan kolom `who`, `chat`, `action`, dan `by` dari v4. Callback juga memuat `groupId` dan `participantIds`. Perubahan yang sama tersedia sebagai `group.participants.changed.global` di `client.events` dan melalui alias listener `ev` bersama.
+
+## Fitur yang belum didukung [#known-gaps]
+
+Beberapa fitur v4 belum memiliki padanan di v5. Batasan berikut berlaku untuk client v5. Nama metode atau event di skema belum menjamin dukungan di client.
+
+| Fitur yang mungkin dipakai aplikasi Anda | Batasan v5 |
+| --- | --- |
+| Metode grup lain | `getGroupAdmins` tidak tersedia sebagai metode `Client` dalam aplikasi. |
+| Notifikasi saat ditambahkan ke grup | `onAddedToGroup` tidak tersedia sebagai metode praktis pada client dalam aplikasi. Event opsional `group.addedToGroup` di `client.events` menyediakan `groupId`. Objek chat lengkap v4 tidak disertakan. |
+| Notifikasi penghapusan pesan | `onMessageDeleted` melempar error yang menyatakan listener tidak didukung. |
+| Listener v4 lainnya | Listener baterai, reaksi, label, dan perdagangan tidak tersedia sebagai metode client. Gunakan `onPollVote` untuk polling serta `onIncomingCall` dan `onCallState` untuk panggilan. |
+| Pengaturan chat dan diagnostik sesi | `pinChat`, `unpinChat`, `muteChat`, `unmuteChat`, `getBlockedContacts`, `getCommonGroups`, `getConnectionState`, `getFeatures`, dan `getProcessStats` melempar error yang menyatakan metode tidak didukung. |
+| Helper tombol dan daftar v4 | `sendAdvancedButtons` dan `sendListMessage` tidak tersedia sebagai metode client. Gunakan [`sendInteractive`](/docs/guides/interactive-messages), yang memerlukan lisensi. |
+| Integrasi CLI lama | `--webhook`, `--ready-webhook`, `--tunnel`, dan flag lama Chatwoot, Twilio, dan BotPress hanya menampilkan peringatan. Muat plugin webhook dan Chatwoot dari file konfigurasi. |
+
+Jika alur kerja yang diperlukan bergantung pada salah satu fitur ini, identifikasi dependensinya sebelum migrasi. Kembali ke v4 tidak menjamin kompatibilitas karena perubahan WhatsApp Web yang sama dapat memengaruhi rilis lama. Laporkan operasi yang belum tersedia, versi terpasang, dan apakah Anda menggunakan client dalam aplikasi atau Easy API di [pelacak masalah](https://github.com/open-wa/wa-automate-nodejs/issues). Jangan sertakan file sesi, QR code, kunci API, atau isi pesan privat.
+
+## Sebelum mengalihkan aplikasi [#before-switching-your-application-over]
+
+Gunakan alur kerja yang benar-benar dijalankan aplikasi Anda untuk menyelesaikan migrasi:
+
+1. **Mulai dan mulai ulang sesi.** Tautkan v5, lalu hentikan sesi. Mulai lagi dengan ID sesi, file sesi, dan kunci enkripsi yang sama jika Anda menetapkannya. Pastikan WhatsApp memulihkan sesi.
+2. **Terima pesan dan kirim balasan.** Pastikan balasan muncul di chat penerima. Periksa pengenal dan kolom opsional yang digunakan handler.
+3. **Coba fitur yang Anda gunakan.** Jika relevan, sertakan operasi grup, media, tanda terima, request jarak jauh, dan integrasi. Periksa fitur-fitur itu secara terpisah dari pengiriman balasan teks.
+4. **Alihkan trafik setelah penggantinya berfungsi.** Hentikan handler balasan lama, alihkan ke deploy v5, dan simpan cadangan konfigurasi serta profil lama untuk investigasi. Simpan file sesi baru secara terpisah.
+
+Ikuti perubahan selanjutnya di [catatan rilis di GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).

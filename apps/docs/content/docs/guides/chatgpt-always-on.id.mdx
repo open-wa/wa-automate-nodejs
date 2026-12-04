@@ -1,0 +1,143 @@
+---
+title: Jalankan open-wa untuk ChatGPT di satu komputer
+seoTitle: "Connect ChatGPT to your WhatsApp number, no server or tunnel | open-wa"
+sidebarTitle: Penyiapan ChatGPT yang selalu aktif
+description: Jalankan Easy API di satu komputer yang selalu menyala, dapatkan alamat HTTPS publik dari router open-wa, lalu hubungkan ChatGPT ke nomor WhatsApp Anda.
+sourceHash: dc37a834b8dcc56406ae1c078150c41a7fde0b90
+---
+
+Panduan ini memakai satu komputer yang selalu menyala, seperti PC kantor atau server kecil, untuk menjalankan Easy API. Dengan lisensi, open-wa membuka koneksi keluar ke router open-wa dan mendapat alamat HTTPS sendiri. Tambahkan alamat itu ke ChatGPT. Anda tidak perlu server cloud, domain, tunnel, atau port terbuka pada router Anda.
+
+Komputer harus tetap menyala dan terhubung ke internet. Saat komputer berhenti, ChatGPT tidak menerima event WhatsApp dan asisten tidak bisa mengirim pesan.
+
+## Yang Anda perlukan [#what-you-need]
+
+- Komputer Windows, macOS, atau Linux dengan [Node.js](https://nodejs.org) versi 22.21.1 atau lebih baru.
+- Ponsel dengan nomor WhatsApp atau WhatsApp Business yang ingin Anda hubungkan.
+- [Lisensi open-wa](/docs/licensing/pricing) untuk nomor tersebut. Alamat dari router memerlukan lisensi.
+- Paket ChatGPT yang mendukung penambahan server MCP kustom. Lihat dokumentasi OpenAI untuk mengetahui paket yang mendukung aplikasi dan langganan event.
+
+## Buat konfigurasi [#create-the-configuration]
+
+Buat folder untuk open-wa, misalnya `C:\open-wa` di Windows atau `~/open-wa` di macOS dan Linux. Di folder itu, buat `wa.config.mjs`:
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+const licenseKey = process.env.WA_LICENSE_KEY;
+if (!apiKey || !licenseKey) throw new Error('Set WA_API_KEY and WA_LICENSE_KEY before starting open-wa');
+
+export default {
+  sessionId: 'shop',
+  apiKey,
+  licenseKey,
+  router: true,
+  mcp: {
+    enabled: true,
+    oauth: { approvalCode: { sendToSelf: true } },
+  },
+};
+```
+
+`router: true` menghubungkan open-wa ke router open-wa. `sendToSelf: true` mengirim kode sekali pakai untuk menyetujui koneksi ChatGPT ke chat WhatsApp Anda sendiri, sehingga Anda bisa menyetujuinya dari ponsel.
+
+Buat kunci API privat dengan `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Simpan kunci API dan kunci lisensi Anda di pengelola kata sandi.
+
+## Jalankan open-wa dan tautkan WhatsApp [#start-open-wa-and-link-whatsapp]
+
+Untuk pertama kalinya, jalankan open-wa dari folder tadi.
+
+Di Windows PowerShell:
+
+```powershell
+$env:WA_API_KEY = 'replace-with-your-api-key'
+$env:WA_LICENSE_KEY = 'replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+Di macOS dan Linux:
+
+```bash
+export WA_API_KEY='replace-with-your-api-key'
+export WA_LICENSE_KEY='replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+Di ponsel Anda, buka **WhatsApp → Perangkat tertaut → Tautkan perangkat** lalu pindai QR code. open-wa menyimpan login di `shop.data.json` dalam folder tersebut. Simpan file itu dan folder `.open-wa`. Saat dimulai ulang, open-wa terhubung kembali tanpa QR code baru.
+
+Ponsel dan aplikasi desktop WhatsApp Anda tetap berfungsi. open-wa menjadi satu perangkat tertaut tambahan untuk nomor yang sama.
+
+Saat WhatsApp siap, open-wa memeriksa lisensi Anda ke router lalu menampilkan alamat Anda:
+
+```text
+Your public address: https://k7f2q9xw3mzpw4tdqa.open-wa.com
+  ChatGPT / MCP server URL: https://k7f2q9xw3mzpw4tdqa.open-wa.com/mcp
+```
+
+Alamat ditentukan oleh kunci lisensi Anda. Alamat tetap sama saat open-wa dimulai ulang. Jika kunci lisensi diganti, alamat ikut berubah dan Anda harus menghubungkan ulang ChatGPT dengan alamat baru.
+
+## Hubungkan ChatGPT [#connect-chatgpt]
+
+1. Tambahkan server MCP kustom di ChatGPT.
+2. Masukkan `ChatGPT / MCP server URL` yang ditampilkan open-wa.
+3. Pilih OAuth sebagai metode autentikasi.
+4. Pada halaman open-wa yang terbuka, pilih **Get a one-time code**.
+5. Buka chat untuk mengirim pesan ke diri sendiri di ponsel. open-wa mengirim kode ke chat itu dan juga menuliskannya ke log.
+6. Masukkan kode lalu pilih **Approve**.
+
+Kode berlaku satu kali, hanya untuk request tersebut, dan kedaluwarsa setelah sepuluh menit. Persetujuan koneksi memerlukan akses ke WhatsApp Anda atau ke komputer tersebut.
+
+ChatGPT mempertahankan koneksi dan memperbarui tokennya. Untuk memutus koneksi ChatGPT, ganti kunci Easy API dan mulai ulang open-wa.
+
+Untuk menghubungkan Codex, jalankan `codex mcp add open-wa --url <your MCP server URL>`, lalu `codex mcp login open-wa`. Setujui dengan kode dengan cara yang sama.
+
+Selanjutnya, ikuti panduan [Pantau WhatsApp dari ChatGPT](/docs/guides/mcp-events) untuk memberi tahu ChatGPT apa yang perlu dipantau dan bagaimana membalas.
+
+## Jalankan open-wa setelah komputer dimulai ulang [#start-open-wa-after-a-reboot]
+
+Masukkan perintah untuk menjalankan open-wa ke dalam skrip. Atur agar skrip berjalan saat komputer menyala.
+
+Di Windows, buat `C:\open-wa\start.cmd`:
+
+```bat title="start.cmd"
+@echo off
+cd /d C:\open-wa
+set WA_API_KEY=replace-with-your-api-key
+set WA_LICENSE_KEY=replace-with-your-license-key
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs >> open-wa.log 2>&1
+```
+
+Buka terminal sebagai administrator, lalu daftarkan tugas yang menjalankan skrip saat sistem menyala:
+
+```bat
+schtasks /Create /TN "open-wa" /TR "C:\open-wa\start.cmd" /SC ONSTART /RU %USERNAME% /RP * /RL HIGHEST
+```
+
+Perintah ini meminta kata sandi Windows karena tugas berjalan sebelum Anda login. Untuk mencoba tugas tersebut, jalankan `schtasks /Run /TN "open-wa"`.
+
+Di macOS dan Linux, gunakan [pm2](https://pm2.keymetrics.io/):
+
+```bash
+npm install --global pm2
+WA_API_KEY='replace-with-your-api-key' WA_LICENSE_KEY='replace-with-your-license-key' \
+  pm2 start "npx @open-wa/wa-automate@latest --config ./wa.config.mjs" --name open-wa
+pm2 save
+pm2 startup
+```
+
+Jalankan perintah yang ditampilkan `pm2 startup`. Periksa log dengan `pm2 logs open-wa`.
+
+## Periksa hasil penyiapan [#check-the-setup]
+
+Buka alamat Anda dengan akhiran `/health` di browser, misalnya `https://k7f2q9xw3mzpw4tdqa.open-wa.com/health`. Response menampilkan `"connected": true` saat WhatsApp sudah tertaut dan siap. Saat open-wa tidak berjalan, router mengembalikan `Session offline` beserta waktu sesi terputus.
+
+Jika ChatGPT tidak bisa terhubung, periksa hal berikut:
+
+- Pastikan open-wa berjalan. Baca `open-wa.log` atau `pm2 logs open-wa`.
+- Pastikan log menampilkan `Your public address`. Jika log menyatakan lisensi tidak berlaku untuk nomor ini, periksa apakah lisensi tersebut memang untuk nomor WhatsApp yang tertaut.
+- Pastikan ChatGPT menggunakan alamat yang diakhiri dengan `/mcp`.
+
+## Privasi [#privacy]
+
+Request dari ChatGPT melewati router open-wa di Cloudflare sebelum sampai ke komputer Anda. Koneksi HTTPS berakhir di Cloudflare, sehingga isi pesan melewati router selama transmisi. Router tidak menyimpan pesan, kunci, atau token. ChatGPT login ke open-wa di komputer Anda. Komputer itu menerbitkan dan memeriksa token ChatGPT.
+
+Anda juga bisa menggunakan koneksi sendiri tanpa router open-wa. Arahkan [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) ke hostname milik Anda. Atur `mcp.oauth.publicUrl` ke hostname itu sebagai pengganti `router: true`.

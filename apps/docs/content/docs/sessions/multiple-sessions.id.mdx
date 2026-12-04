@@ -1,0 +1,93 @@
+---
+title: "Beberapa sesi"
+description: "Jalankan beberapa akun WhatsApp sekaligus, masing-masing dengan data login, port, dan kunci API sendiri."
+sourceHash: f2a028dbc0e2cd370063d7f5ac4c9a51b967296a
+---
+
+# Beberapa sesi
+
+Beri setiap akun WhatsApp `sessionId` yang unik. Setiap akun menyimpan data login di file `<sessionId>.data.json` masing-masing. Jika memakai proses Easy API terpisah, tetapkan juga port dan kunci API yang unik. [Panduan mulai cepat Easy API](/docs/getting-started/easy-api) membahas instalasi dan pengaturan kunci API. Gunakan [panduan Docker](/docs/getting-started/docker) jika setiap sesi memerlukan volume persisten tersendiri.
+
+## Satu proses per sesi [#one-process-per-session]
+
+Dengan proses terpisah, kegagalan browser, restart, dan kredensial API terbatas pada satu akun. Beri setiap proses port tersendiri. Tetapkan nilai yang berbeda untuk `SALES_API_KEY` dan `SUPPORT_API_KEY` di penyimpanan secret atau shell Anda terlebih dahulu.
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales --port 8081 --api-key "$SALES_API_KEY"
+
+npx @open-wa/wa-automate \
+  --session-id support --port 8082 --api-key "$SUPPORT_API_KEY"
+```
+
+Kedua proses mendengarkan di `localhost`, host default.
+
+Jalankan proses API di loopback atau jaringan privat. Konfigurasikan reverse proxy dengan kredensial upstream terpisah untuk setiap sesi. Endpoint `/health` bisa diakses tanpa autentikasi dan dapat memuat QR code atau data diagnostik. Hindari membukanya melalui proxy publik. Lihat [Keamanan dan deploy](/docs/operations/security-and-deployment).
+
+## Satu proses Node.js [#one-nodejs-process]
+
+Di SDK, panggil `create()` sekali per akun. Simpan setiap client dan hentikan semuanya saat aplikasi dimatikan.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const sessions = new Map();
+
+for (const sessionId of ['sales', 'support']) {
+  const client = await create({
+    sessionId,
+    sessionDataPath: `./private/sessions/`,
+  });
+  sessions.set(sessionId, client);
+}
+
+process.once('SIGTERM', async () => {
+  await Promise.all([...sessions.values()].map(client => client.stop('SIGTERM')));
+});
+```
+
+`create()` menunggu setiap sesi siap. Tautkan akun pertama agar QR code kedua muncul. Setiap sesi menjalankan browser sendiri, sehingga penggunaan memori bertambah seiring jumlah akun. Jika satu proses berhenti, semua sesi di dalamnya berhenti. Pantau dan pulihkan sesi itu sebagai satu kesatuan. Jika sesi harus tetap tersedia secara independen, pindahkan masing-masing ke proses terpisah.
+
+## Arahkan request ke sesi yang dituju [#route-requests-to-the-intended-session]
+
+Simpan pemetaan sesi ke origin dan ke kunci API di aplikasi Anda. Autentikasi request upstream dengan kunci untuk sesi tersebut. Tolak nama sesi yang tidak dikenal sebelum meneruskan trafik.
+
+| Sesi | Origin API lokal | Sumber kunci API |
+| --- | --- | --- |
+| `sales` | `http://localhost:8081` | `SALES_API_KEY` |
+| `support` | `http://localhost:8082` | `SUPPORT_API_KEY` |
+
+Misalnya, teruskan request untuk `sales` ke rute metode di proses API miliknya:
+
+```ts
+const salesApiKey = Bun.env.SALES_API_KEY;
+if (!salesApiKey) {
+  throw new Error('Set SALES_API_KEY before sending requests');
+}
+
+const response = await fetch('http://localhost:8081/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    'x-api-key': salesApiKey,
+  },
+  body: JSON.stringify({
+    to: '447700900000@c.us',
+    content: 'Your update is ready.',
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`The sales session returned ${response.status}`);
+}
+```
+
+Struktur input ditentukan oleh kontrak metode. Lihat [referensi `sendText`](/docs/reference/client/messages#sendtext). Batasi izin pengiriman pengguna pada sesi yang memang boleh mereka akses.
+
+## Pemulihan dan kapasitas [#recovery-and-capacity]
+
+Pantau setiap proses Easy API secara terpisah. Setelah startup atau restart, tunggu sampai `/health` melaporkan `connected: true` dan `session.ready: true`. Port yang merespons hanya menunjukkan bahwa server HTTP sudah berjalan. Kelola ID sesi, file sesi, kunci API, log, dan kebijakan restart sebagai satu kesatuan agar satu akun dapat dipulihkan tanpa mengubah akun lain.
+
+Jumlah sesi yang didukung host bergantung pada memori browser, CPU, pemrosesan media, socket, dan lonjakan koneksi ulang. Jumlah yang aman berbeda menurut beban kerja. Tambahkan sesi setelah mengukur beban di host yang akan digunakan. Untuk mengawasi proses, gunakan pengelola layanan atau runtime kontainer dari platform Anda.
+
+Lihat [Login dan pertahankan sesi](/docs/sessions/authentication) untuk lokasi penyimpanan data login dan [konfigurasi dan CLI](/docs/guides/configuration-and-cli) untuk flag runtime.

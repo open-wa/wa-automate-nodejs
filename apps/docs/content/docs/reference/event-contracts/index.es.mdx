@@ -1,0 +1,21 @@
+---
+title: Contratos de eventos
+description: Consulta los payloads que envían SSE, los webhooks y MCP Events.
+sourceHash: 22b6d75c9748f823450bdcba7b7dc68b5a869839
+---
+
+[Descarga el contrato de AsyncAPI 3.1](/asyncapi.json) o lee las páginas generadas a continuación. Una instancia de Easy API en ejecución también sirve `/meta/asyncapi.json` con su propio origen y su ruta base externa.
+
+El contrato abarca `message.received`, `message.any`, `ack.changed`, `session.state.changed`, `group.addedToGroup` y `session.logout`. Los listeners opcionales dependen del entorno de ejecución de WhatsApp disponible. Esta es la cobertura pública inicial y excluye los eventos internos del ciclo de vida.
+
+Los nombres de listeners, como `onMessage`, identifican callbacks del SDK. El evento que se transmite en este caso es `message.received` y su payload contiene `{ ctx, message }`. La referencia generada describe el payload que se transmite y distingue los nombres de los listeners de los nombres de los eventos.
+
+## Elige un mecanismo de entrega [#choose-a-delivery-surface]
+
+- **SSE.** Abre `/api/events?topics=message.received,ack.changed` con tu clave de Easy API. Cada trama incluye un ID, un nombre de evento y datos JSON con `{ id, event, payload, ts, sessionId }`. Cada 20 segundos llegan comentarios para mantener activa la conexión. El servidor indica un intervalo de reconexión de tres segundos. La reconexión no reproduce los eventos anteriores.
+- **Webhooks.** Configura el destino y el filtro de eventos de la integración de webhooks. La integración envía `{ webhookId, sessionId, event, payload, timestamp }`. El registro de entregas opcional reintenta las solicitudes pendientes después de un reinicio y agrega un encabezado `Idempotency-Key`. Las entregas pueden repetirse o llegar fuera de orden.
+- **MCP Events.** Permite que ChatGPT Work o cualquier cliente de MCP siga los mensajes recibidos, las confirmaciones o los cambios de estado de la sesión. Los clientes hacen consultas periódicas, mantienen abierto un flujo o reciben resúmenes breves en un callback HTTPS verificado y firmado con Standard Webhooks. Los cursores permiten reproducir eventos recientes. [Configura MCP Events](/docs/guides/mcp-events).
+
+SSE usa el puente de eventos incluido. El plugin de webhooks filtra los eventos internos y sensibles mediante su pasarela de eventos. MCP solo expone los tres eventos de suscripción registrados explícitamente. Cada transporte tiene su propio conjunto de eventos y su propia política.
+
+Las marcas de tiempo dentro de los envoltorios de SSE y de los webhooks habituales son marcas Unix en milisegundos. Las marcas de tiempo de eventos de MCP son cadenas ISO 8601 que indican cuándo ocurrió el evento en el entorno de ejecución. Los callbacks de MCP usan una marca de tiempo independiente para la firma.

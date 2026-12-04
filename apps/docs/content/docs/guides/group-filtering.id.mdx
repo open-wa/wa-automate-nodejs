@@ -1,0 +1,70 @@
+---
+title: Grup dan pesan langsung
+description: Tangani chat grup dan pesan langsung dengan cara berbeda, lalu batasi bot agar hanya berfungsi di grup pilihan Anda.
+sourceHash: 0e49269485cc9f09549cc9dc908947be0011dce2
+---
+
+# Grup dan pesan langsung
+
+Gunakan `isGroupMsg` untuk membedakan pesan grup dari pesan langsung, lalu
+gunakan nilai `chatId` lengkap untuk menentukan tujuan. ID grup tidak bisa
+dibuat dari nama grup, dan ID yang masuk bisa memiliki format berbeda. Lihat
+[panduan ID chat](/docs/guides/chatid-primer) untuk format yang diterima.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) {
+    console.log('Group message:', message.chatId);
+    return;
+  }
+
+  console.log('Direct message:', message.chatId);
+});
+```
+
+## Izinkan atau blokir grup [#allow-or-block-groups]
+
+Isi set dengan ID grup yang disalin dari hasil pencarian atau event pesan.
+Simpan nilai yang dikembalikan secara utuh agar Anda tidak perlu menebak akhiran ID.
+
+```ts
+const allowedGroups = new Set([
+  '447123456789-1445627445@g.us',
+]);
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg && !allowedGroups.has(message.chatId)) return;
+  await handleMessage(message);
+});
+```
+
+Untuk menggunakan daftar blokir, ganti kondisinya dengan
+`message.isGroupMsg && blockedGroups.has(message.chatId)`.
+
+## Aturan pengirim dan admin [#sender-and-administrator-rules]
+
+Pada pesan grup, `author` mengidentifikasi peserta jika WhatsApp menyertakannya.
+Bandingkan ID kontak lengkap, termasuk akhirannya. Klien SDK tidak
+menyediakan `getGroupAdmins`. Gunakan
+[`getGroupAdmins`](/docs/reference/client/groups#getgroupadmins) di Easy API.
+Bandingkan ID hasilnya dengan
+`message.author`. Tangani secara eksplisit jika pengirim tidak tersedia atau
+pencarian gagal.
+
+```ts
+const adminsByGroup = new Map<string, Set<string>>();
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || !message.author) return;
+
+  const adminIds = adminsByGroup.get(message.chatId);
+  if (adminIds?.has(message.author)) return;
+
+  await moderate(message);
+});
+```
+
+Contoh ini menyimpan daftar admin sendiri. Perbarui daftar dari Easy API saat
+izin berubah karena cache bisa tertinggal dari keanggotaan saat ini. Lihat
+[panduan grup](/docs/guides/groups) untuk ketersediaan metode dan
+[referensi event](/docs/reference/events) untuk event keanggotaan grup.

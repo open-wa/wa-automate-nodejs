@@ -1,0 +1,43 @@
+---
+title: Pasa a producción
+description: Lista de verificación para trasladar una sesión de open-wa de tu equipo a un servidor del que dependerán usuarios reales.
+sourceHash: 52b4c0adee528d6cce90ff1d034da9425f92fd20
+---
+
+# Pasa a producción
+
+Completa esta lista antes de que tus clientes dependan de la sesión. Cada punto enlaza a una página con más detalles.
+
+## Elige un entorno que siga en ejecución [#run-it-somewhere-that-stays-up]
+
+- **Usa un servidor o un contenedor de ejecución continua.** Una función sin servidor no sirve para este caso. Una sesión es un navegador que mantiene abierto el inicio de sesión, por lo que necesita un proceso continuo y cerca de 1 GB de memoria por sesión. [Docker](/docs/getting-started/docker) incluye el navegador y sus dependencias.
+- **Configura un reinicio automático.** Usa la política de reinicio de Docker, systemd o el gestor de procesos de tu plataforma para volver a arrancar con el mismo `sessionId` tras un fallo o un reinicio del servidor.
+- **Ejecuta un solo proceso por sesión.** Dos procesos que usan la misma sesión interfieren entre sí al iniciar sesión. Consulta [Buenas prácticas](/docs/operations/best-practices) y [Múltiples sesiones](/docs/sessions/multiple-sessions).
+
+## Protege el inicio de sesión [#keep-the-login-safe]
+
+- **Guarda el archivo de sesión en almacenamiento persistente.** El inicio de sesión se guarda en `<sessionId>.data.json`. Colócalo en un volumen persistente con `sessionDataPath` o `WA_SESSION_DATA_PATH` para que un nuevo despliegue no requiera otro QR code. Consulta [Iniciar y mantener una sesión](/docs/sessions/authentication).
+- **Trata el archivo como una contraseña.** Cualquiera que tenga el archivo puede usar la cuenta. Déjalo fuera del control de versiones, restringe sus permisos y haz copias de seguridad.
+- **Configura alertas cuando se caiga la sesión.** Monitorea las desconexiones y los cierres de sesión para que alguien pueda volver a vincular la cuenta enseguida. Consulta [Detectar cierres de sesión](/docs/sessions/detect-logouts).
+
+## Protege Easy API [#lock-down-the-easy-api]
+
+- **Configura una clave de API** con `WA_API_KEY`, de al menos ocho caracteres, y envíala como `X-API-Key` en cada solicitud.
+- **Mantén el puerto privado.** Easy API escucha en `localhost:8080` de forma predeterminada. Expón la API únicamente a través de HTTPS o de una red privada. Nunca publiques `/health`, ya que puede mostrar el QR code. Consulta [Seguridad y despliegue](/docs/operations/security-and-deployment).
+- **Guarda los secretos en el almacén de secretos de tu plataforma.** Déjalos fuera de los archivos de configuración. Consulta [Secretos de configuración](/docs/guides/config-secrets).
+
+## Envía mensajes de forma responsable [#send-responsibly]
+
+- **Controla el ritmo de envío** con una cola y escribe únicamente a quienes esperan recibir tus mensajes. Las ráfagas a contactos nuevos son la forma más rápida de que restrinjan una cuenta. Consulta [Límites de frecuencia](/docs/operations/rate-limits).
+- **Comprueba el chat antes de reenviar.** Si no sabes si se envió un mensaje, revisa el chat antes de volver a intentarlo. Consulta [Manejo de errores](/docs/operations/error-handling).
+- **Aplica tu licencia** si escribes a números nuevos o usas otras [funciones con licencia](/docs/licensing/licensed-features). Verifica que `/health` muestre `"status": "valid"` para esa licencia.
+
+## Monitorea la sesión [#watch-it]
+
+- **Comprueba que la sesión esté lista.** La comprobación de salud debe exigir `"connected": true` y `"session": { "ready": true }` en `/health`. Si el puerto responde, solo sabes que el servidor HTTP está en ejecución.
+- **Conserva registros.** Captura la salida de open-wa y lleva un registro mínimo de los mensajes que procesó tu aplicación. Consulta [Registros y auditoría](/docs/operations/logging-and-audit).
+- **Recibe eventos con persistencia.** Si perder un mensaje tiene consecuencias, activa la persistencia de los webhooks y haz que el receptor ignore los duplicados. Consulta [Recibir webhooks](/docs/guides/receive-webhooks).
+
+## Planifica las actualizaciones [#plan-for-upgrades]
+
+Fija la versión de `@open-wa/wa-automate` en `package.json` o en la imagen. Prueba las versiones nuevas en una sesión de preproducción antes de usarlas en producción. Las notas de cada versión están en [GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).

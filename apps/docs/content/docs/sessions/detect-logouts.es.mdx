@@ -1,0 +1,87 @@
+---
+title: Detecta cierres de sesión
+description: Detecta si una sesión se desconecta o si el teléfono la desvincula, pausa los envíos y avisa a alguien que pueda volver a vincularla.
+sourceHash: 69c7517abc4aa4d831bd7e1d6edc37eafd11aa40
+---
+
+# Detecta cierres de sesión
+
+Una sesión puede dejar de funcionar mientras el proceso de Node.js sigue en ejecución. Por ejemplo, la red puede caerse o alguien puede desvincular el dispositivo desde el teléfono. Observa el estado y los eventos de cierre de sesión para detectar el problema y pausar los envíos. Si hay que volver a vincular la cuenta, avisa a alguien que pueda hacerlo.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sales' });
+
+client.onStateChanged((state) => {
+  console.log('Session state:', state);
+});
+
+client.onLogout(({ reason }) => {
+  console.error('WhatsApp unlinked this session', reason);
+});
+```
+
+## Estados de la sesión [#session-states]
+
+`onStateChanged` recibe uno de estos valores. `client.getState()` devuelve el estado actual:
+
+| Estado | Significado |
+| --- | --- |
+| `STARTING` | El navegador y WhatsApp Web se están cargando. |
+| `AUTHENTICATING` | La sesión espera a que escanees un QR code o introduzcas un código de vinculación, o está restaurando el inicio de sesión guardado. |
+| `READY` | La sesión puede enviar y recibir mensajes. |
+| `DISCONNECTED` | Se perdió la conexión después del arranque. Es posible que se recupere o que el dispositivo se haya desvinculado. |
+| `STOPPED` | El cliente se detuvo. Vuelve a iniciarlo para conectar la sesión. |
+
+`onLogout` se ejecuta cuando desvinculas el dispositivo desde el teléfono. Para volver a vincularlo, escanea un QR code nuevo o usa un código de vinculación. Esperar no restablece la vinculación.
+
+En la Easy API, consulta los mismos datos en `/health`: `connected`, `session.state` y `session.ready`.
+
+## Recupera la sesión en este orden [#recover-in-this-order]
+
+1. Registra el cambio con el ID de sesión, el estado anterior y el nuevo, el motivo y la hora.
+2. Pausa los envíos de esa sesión para que la cola deje de reintentarlos mientras esté desconectada.
+3. Si el estado es `DISCONNECTED`, espera un momento para que open-wa se vuelva a conectar con el inicio de sesión guardado.
+4. Si la sesión vuelve a `READY`, procesa poco a poco la cola en pausa y cierra el incidente.
+5. Si se ejecutó `onLogout` o la sesión sigue en `AUTHENTICATING` a la espera de un QR code, detén los envíos automáticos. Avisa a alguien que pueda volver a vincular la cuenta.
+6. Si la sesión se sigue desconectando, mantenla fuera de línea hasta que alguien la revise.
+
+Limita los intentos a un periodo de reconexión y un reinicio tras una espera. Después, emite una alerta.
+
+## Cuándo debes volver a vincular la cuenta [#when-you-need-to-link-again]
+
+Si el teléfono aún muestra el dispositivo como vinculado, al reiniciar se reutiliza el inicio de sesión guardado. Si falta el archivo de sesión guardado o el dispositivo se desvinculó desde el teléfono, escanea un QR code nuevo o usa un código de vinculación. Consulta [Inicia sesión y mantenla activa](/docs/sessions/authentication).
+
+Si se interrumpe la conexión, evita borrar los datos de sesión como primera medida. La mayoría de las interrupciones de red se resuelve con el inicio de sesión existente. Si lo borras, tendrás que volver a vincular la cuenta.
+
+## Genera alertas cuando cambie el estado de la sesión [#alert-on-state-not-only-on-process-exits]
+
+Este ejemplo detecta una sesión que perdió la vinculación aunque el proceso de Node.js siga en ejecución:
+
+```ts
+const lastState = new Map<string, string>();
+
+function report(sessionId: string, next: string, reason?: string) {
+  const previous = lastState.get(sessionId) ?? 'unknown';
+  lastState.set(sessionId, next);
+  console.log('session_state_changed', { sessionId, previous, next, reason, at: new Date().toISOString() });
+
+  if (next === 'DISCONNECTED' || next === 'LOGGED_OUT') {
+    notifyOps(`WhatsApp session ${sessionId} moved from ${previous} to ${next}`);
+  }
+}
+
+client.onStateChanged((state) => report(client.sessionId, state));
+client.onLogout(({ reason }) => report(client.sessionId, 'LOGGED_OUT', reason));
+```
+
+`notifyOps` representa tu propio sistema de alertas de guardia o por chat. Algunos contadores útiles son `session_state_change_total`, `session_disconnect_total` y `session_relink_required_total`.
+
+## Qué evitar en los reintentos automáticos [#what-not-to-retry-automatically]
+
+- Evita seguir enviando mensajes si la sesión se cerró o quedó a la espera de un QR code.
+- Evita regenerar QR codes indefinidamente. Avisa a alguien que pueda escanear uno.
+- Evita borrar y volver a crear los datos de sesión en cada desconexión.
+- Evita enviar de golpe una cola de mensajes grande justo después de varias desconexiones. Ese volumen repentino aumenta el riesgo de que se restrinja la cuenta.
+- Si el inicio de sesión falla repetidamente, trátalo como un incidente. Evita ocultarlo con un ciclo de reinicios del supervisor.

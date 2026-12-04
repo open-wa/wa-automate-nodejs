@@ -1,0 +1,186 @@
+---
+title: "Kirim OTP"
+seoTitle: "Send WhatsApp OTP verification codes from your app | open-wa"
+description: "Kirim kode verifikasi sekali pakai melalui WhatsApp dari backend Anda. Verifikasi kode dengan masa berlaku, batas percobaan, dan opsi pengiriman ulang, serta tangani kegagalan tanpa mengirim pesan dua kali."
+sourceHash: 1c611dbe4a71d69162cc662d610ce3a6d366c2dc
+---
+
+# Kirim OTP
+
+Contoh ini mengirim kode enam digit ke WhatsApp pengguna untuk masuk atau mendaftar. Aplikasi memeriksa kode saat pengguna memasukkannya. **Aplikasi Anda menangani verifikasi.** Backend membuat kode, menyimpan hash beserta waktu kedaluwarsanya, menghitung percobaan, dan menentukan kapan kode boleh dikirim ulang. open-wa bertugas mengirim teks melalui [`sendText`](/docs/reference/client/messages#sendtext). Anda bisa menggunakan bahasa pemrograman apa pun melalui Easy API. Contoh dengan SDK ada di bagian akhir.
+
+## Sebelum memulai [#before-you-start]
+
+- Sesi Easy API yang sudah ditautkan dan siap. Ikuti [panduan mulai cepat](/docs/getting-started/quickstart) hingga `/health` menampilkan `"connected": true`.
+- Lisensi untuk nomor pengirim. Sebagian besar penerima OTP belum pernah menghubungi akun Anda. Memulai chat dengan nomor baru adalah [fitur berlisensi](/docs/licensing/licensed-features). Tanpa lisensi, pengiriman gagal dengan error lisensi.
+- Nomor telepon pengguna beserta kode negaranya, misalnya `447700900123` untuk nomor Inggris.
+
+## Kirim kode [#send-the-code]
+
+Buat kode dengan sumber angka acak yang aman. Simpan hanya hash kode beserta waktu kedaluwarsanya, lalu kirim kodenya dengan `sendText`. ID chat untuk sebuah nomor telepon terdiri dari digit nomor tersebut diikuti `@c.us`. Request baru mengganti kode sebelumnya untuk nomor itu setelah jeda 60 detik.
+
+```js title="otp.mjs"
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+
+const OPEN_WA = 'http://127.0.0.1:8080';
+const CODE_TTL_MS = 5 * 60_000;
+const RESEND_AFTER_MS = 60_000;
+const MAX_ATTEMPTS = 5;
+
+// Use your database or Redis in production; a Map is enough to try it.
+const pending = new Map();
+
+const hash = (code) => createHash('sha256').update(code).digest();
+
+export async function sendOtp(rawPhone) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const previous = pending.get(phone);
+  const wait = previous ? previous.sentAt + RESEND_AFTER_MS - Date.now() : 0;
+  if (wait > 0) {
+    throw Object.assign(new Error('Wait before requesting another code'), {
+      code: 'RESEND_TOO_SOON',
+      retryAfterSeconds: Math.ceil(wait / 1000),
+    });
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  pending.set(phone, { hash: hash(code), expiresAt: Date.now() + CODE_TTL_MS, sentAt: Date.now(), attempts: 0 });
+
+  const response = await fetch(`${OPEN_WA}/api/messages/sendText`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+    body: JSON.stringify({
+      to: `${phone}@c.us`,
+      content: `${code} is your verification code. It expires in 5 minutes. Don't share it with anyone.`,
+    }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error ?? `open-wa returned ${response.status}`);
+  return body.data; // the submitted message ID
+}
+```
+
+Jika pengiriman berhasil, API mengembalikan ID pesan:
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C7D5E4A1B2" }
+```
+
+ID tersebut menunjukkan bahwa WhatsApp menerima pesan untuk dikirim. Gunakan [tanda terima pesan](/docs/guides/messages#acknowledgements) jika Anda ingin menampilkan status "terkirim" di antarmuka.
+
+## Periksa kode [#check-the-code]
+
+```js title="otp.mjs"
+export function verifyOtp(rawPhone, code) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const entry = pending.get(phone);
+  if (!entry || Date.now() > entry.expiresAt) return false;
+  if (++entry.attempts > MAX_ATTEMPTS) {
+    pending.delete(phone);
+    return false;
+  }
+  const ok = timingSafeEqual(entry.hash, hash(String(code).trim()));
+  if (ok) pending.delete(phone);
+  return ok;
+}
+```
+
+Hapus entri setelah verifikasi berhasil agar kode hanya dapat dipakai sekali. Batasi jumlah percobaan untuk mencegah penebakan kode.
+
+## Kirim dan verifikasi kode di backend Anda [#send-and-verify-a-code-in-your-backend]
+
+Aplikasi menyediakan dua rute, satu untuk mengirim kode dan satu untuk memeriksanya. Contoh Express ini menggunakan kedua fungsi di atas:
+
+```js title="server.mjs"
+import express from 'express';
+import { sendOtp, verifyOtp } from './otp.mjs';
+
+const app = express();
+app.use(express.json());
+
+app.post('/otp/request', async (req, res) => {
+  try {
+    await sendOtp(String(req.body.phone ?? ''));
+    res.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 60 });
+  } catch (error) {
+    if (error instanceof Error && error.code === 'RESEND_TOO_SOON') {
+      return res.status(429).json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds });
+    }
+    console.error(error);
+    res.status(502).json({ error: 'We could not send the code. Try again shortly.' });
+  }
+});
+
+app.post('/otp/verify', (req, res) => {
+  if (!verifyOtp(String(req.body.phone ?? ''), String(req.body.code ?? ''))) {
+    return res.status(401).json({ verified: false });
+  }
+  // The number is verified: sign the user in or mark the number confirmed here.
+  res.json({ verified: true });
+});
+
+app.listen(4000, () => console.log('OTP service on http://localhost:4000'));
+```
+
+Backend Anda menerapkan aturan berikut:
+
+- **Masa berlaku.** Kode berlaku selama lima menit. Setelah itu, `verifyOtp` mengembalikan `false` dan pengguna harus meminta kode baru.
+- **Batas percobaan.** Setelah lima percobaan yang salah, aplikasi menghapus kode. Percobaan keenam gagal meskipun kode yang dimasukkan benar.
+- **Pengiriman ulang.** Kirim kode baru hanya ketika pengguna mengetuk tombol "Kirim kode baru". Aktifkan tombol itu setelah `resendAfterSeconds`. Kode baru menggantikan yang lama. Hindari pengiriman ulang otomatis jika pengiriman gagal atau hasilnya belum pasti. Pesan pertama mungkin sudah masuk ke chat.
+- **Verifikasi berhasil.** `/otp/verify` mengembalikan `{ "verified": true }` sekali, lalu kode tidak bisa dipakai lagi.
+
+Di lingkungan produksi, simpan `pending` di basis data atau Redis agar kode tetap berlaku setelah proses dimulai ulang dan dapat dipakai di beberapa instans aplikasi. Terapkan batas request ke `/otp/request` per alamat IP dan per nomor telepon.
+
+## Tangani kegagalan pengiriman [#handle-failed-sends]
+
+| Response | Yang terjadi | Tindakan |
+| --- | --- | --- |
+| `503` dengan `API not available until the session is truly ready` | Sesi sedang dimulai atau tersambung kembali. | Coba lagi setelah beberapa detik atau minta pengguna mencobanya sebentar lagi. |
+| `500` dengan `Starting a chat with a new number requires an applied restricted or premium license.` | Nomor itu belum pernah berkomunikasi dengan akun Anda dan sesi belum memiliki lisensi. | Terapkan [lisensi](/docs/licensing/pricing). |
+| `500` dengan `sendText could not confirm the result…` | Pesan mungkin sudah dikirim. | Tunggu pengguna meminta kode baru setelah masa jeda. Kode baru menggantikan kode lama. Hindari pengiriman ulang otomatis. |
+| `401` | Header `X-API-Key` berbeda dari `WA_API_KEY`. | Kirim kunci yang sama dengan yang digunakan saat memulai Easy API. |
+
+Jeda 60 detik dan batas per IP mencegah penyalahgunaan serta menjaga pola pengiriman akun Anda tetap wajar. Lihat [batas laju](/docs/operations/rate-limits).
+
+## Sediakan tombol salin [#offer-a-copy-button]
+
+Dengan lisensi yang aktif, Anda bisa mengirim kode dalam pesan interaktif dengan tombol salin. Pengguna bisa langsung menyalin kode tanpa memilih digitnya. Gunakan [`sendInteractive`](/docs/reference/client/messages#sendinteractive) sebagai pengganti `sendText`. Panduan [pesan interaktif](/docs/guides/interactive-messages) membahas jenis tombol lainnya:
+
+```js
+await fetch(`${OPEN_WA}/api/messages/sendInteractive`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+  body: JSON.stringify({
+    to: `${phone}@c.us`,
+    content: {
+      type: 'buttons',
+      body: `${code} is your verification code. It expires in 5 minutes.`,
+      actions: [{ type: 'copy', label: 'Copy code', code }],
+    },
+  }),
+});
+```
+
+## Dengan SDK [#with-the-sdk]
+
+Untuk menjalankan sesi di dalam backend, mulai sesi dengan `create()` dan panggil `sendText` secara langsung. Jika gagal, pemanggilan melempar `SendTextError` dengan `code` dan `outcome`. Jika nilai `outcome` adalah `unknown`, pesan mungkin sudah dikirim.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'otp', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+try {
+  await client.sendText(`${phone}@c.us`, `${code} is your verification code.`);
+} catch (error) {
+  if (error.code === 'LICENSE_REQUIRED') throw new Error('Apply a license to message new numbers');
+  if (error.outcome === 'unknown') return; // don't resend; let the user request a new code
+  throw error;
+}
+```
+
+## Langkah berikutnya [#next-steps]
+
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api) membahas format ID chat dan response `sendText`.
+- [`sendText` dalam referensi Pesan](/docs/reference/client/messages#sendtext) memuat parameter, error, dan rute HTTP.
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) sebelum pengguna mulai mengandalkan kode tersebut.

@@ -1,0 +1,136 @@
+---
+title: "Enviar uma mensagem"
+seoTitle: "WhatsApp API send message examples for JavaScript and HTTP | open-wa"
+description: "Envie uma mensagem de texto no WhatsApp em JavaScript com o SDK ou pela Easy API e leia o ID retornado no envio."
+sourceHash: d3dfd26ae2d4bdeb09734f7c248f22ab2e83b12b
+---
+
+# Enviar uma mensagem no WhatsApp
+
+Você precisa de uma conta do WhatsApp vinculada ao open-wa no seu servidor e de um destinatário que já tenha um chat com essa conta. Para iniciar um chat com um novo número, você precisa de uma [licença](/docs/licensing/pricing). Para responder em um chat existente, a licença é dispensável. Os dois exemplos abaixo enviam o mesmo texto com [`sendText`](/docs/reference/client/messages#sendtext). Se a resposta contiver um ID de mensagem, o WhatsApp aceitou o envio.
+
+## Envie pelo Bun [#send-from-bun]
+
+```ts title="send.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sender' });
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Submitted message', messageId);
+await client.stop();
+```
+
+```bash
+bun add @open-wa/wa-automate
+bun send.mts
+```
+
+Na primeira execução, leia o QR code com o WhatsApp no seu celular. O open-wa guarda o login para as próximas execuções. O script exibe `Submitted message true_447123456789@c.us_3EB0C7...` e o texto aparece no chat. Veja [como enviar sua primeira mensagem com o SDK do Node.js](/docs/getting-started/custom-code) para mais detalhes da configuração.
+
+## Envie por HTTP [#send-over-http]
+
+Com a [Easy API](/docs/getting-started/easy-api) em execução na máquina que mantém a sessão, envie os mesmos campos por `POST` para `/api/messages/sendText` em qualquer linguagem. Veja [como iniciar a Easy API](#start-the-easy-api).
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendText \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-api-key" \
+  -d '{"to":"447123456789@c.us","content":"Hello from open-wa"}'
+```
+
+Um envio bem-sucedido retorna HTTP 200 com o ID da mensagem em `data`.
+
+```json
+{
+  "success": true,
+  "data": "true_447123456789@c.us_3EB0C7D5E4A1B2"
+}
+```
+
+## Encontre o ID do chat do destinatário [#find-the-recipient-chat-id]
+
+O open-wa usa um ID de chat como destino. Para uma pessoa, escreva o número completo no formato internacional, sem `+`, espaços ou hífens. Acrescente `@c.us` no final.
+
+| Destinatário | ID do chat |
+| --- | --- |
+| Número do Reino Unido +44 7123 456789 | `447123456789@c.us` |
+| Grupo | ID com sufixo `@g.us` nos metadados do grupo |
+| Remetente de uma mensagem recebida | O valor exato de `message.from` |
+
+Para responder a uma mensagem recebida, reutilize `message.from` sem alterar o valor, pois ele pode terminar em `@lid`. A [introdução aos IDs de chat](/docs/guides/chatid-primer) explica todos os tipos de ID.
+
+## O que o ID da mensagem confirma [#what-the-message-id-tells-you]
+
+`sendText` retorna o ID da mensagem assim que o WhatsApp a aceita para envio. Se você também precisa acompanhar a entrega e a leitura, inscreva-se em [`onAck`](/docs/reference/client/events#ack) antes do envio. Veja [confirmações](/docs/guides/messages#acknowledgements). Por HTTP, as mesmas atualizações chegam como eventos `ack.changed`. O [payload do webhook](/docs/reference/event-contracts/generated/webhook_ack_changed) mostra o formato dos eventos.
+
+Se o envio falhar, `sendText` lança um `SendTextError` com `code` e `outcome`. Se `outcome` for `not_sent`, você pode tentar novamente após corrigir a causa, como `LICENSE_REQUIRED` para um número novo. Se `outcome` for `unknown`, a mensagem pode já estar no chat. Confira antes de reenviar. O open-wa nunca repete chamadas a `sendText` automaticamente.
+
+## Inicie a Easy API [#start-the-easy-api]
+
+O exemplo HTTP exige uma Easy API em execução e vinculada. Inicie-a na máquina que mantém a sessão.
+
+```bash
+npx @open-wa/wa-automate --session-id sender --api-key "your-api-key"
+```
+
+Por padrão, ela escuta em `http://localhost:8080`. Leia o QR code no terminal. Faça o envio assim que `/health` mostrar `"connected": true`.
+
+Se o envio falhar, a API retorna um corpo de erro no lugar de `success`. Por exemplo, a primeira mensagem para um número sem licença retorna HTTP 500 com este corpo.
+
+```json
+{
+  "error": "Starting a chat with a new number requires an applied restricted or premium license."
+}
+```
+
+A mesma requisição funciona em qualquer linguagem. Este exemplo usa Python com `requests`.
+
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:8080/api/messages/sendText",
+    headers={"X-API-Key": "your-api-key"},
+    json={"to": "447123456789@c.us", "content": "Hello from open-wa"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+A Easy API também disponibiliza um explorador da API em `http://localhost:8080/api-docs/` na sua máquina. Lá, você pode consultar o corpo da requisição de cada método.
+
+## Responda a uma mensagem recebida [#reply-to-a-received-message]
+
+Para responder no mesmo chat, envie a mensagem para o ID de chat do remetente. Para citar a mensagem, passe o ID dela a `reply`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.body === 'ping') {
+    await client.reply(message.from, 'pong', message.id);
+  }
+});
+```
+
+A [receita de bot de atendimento](/docs/build/support-bot) usa esse padrão em um bot completo. O guia [Receber mensagens](/docs/guides/receive-messages) mostra como escutar eventos por HTTP e webhooks.
+
+## Solução de problemas [#troubleshooting]
+
+| Problema | Causa | Correção |
+| --- | --- | --- |
+| A requisição retorna `401` | O cabeçalho `X-API-Key` não corresponde à chave configurada. | Envie a mesma chave que você passou em `--api-key` ou `WA_API_KEY`. |
+| A requisição retorna `503` | A sessão ainda não está pronta. | Espere `/health` mostrar `session.ready: true` e tente novamente. |
+| O envio falha para um número novo | A conta ainda não tem um chat com esse número. | Aplique uma licença ou peça que o destinatário envie a primeira mensagem. |
+| O erro tem `outcome: 'unknown'` | O open-wa não conseguiu confirmar o resultado. | Confira o chat antes de enviar novamente. |
+| O número nunca recebe a mensagem | O formato do ID do chat está incorreto. | Remova `+`, espaços e hífens. Acrescente `@c.us`. |
+
+<Callout type="warning">
+O WhatsApp pode restringir uma conta que envia muitas mensagens a contatos novos. Só envie mensagens a quem espera receber seu contato e respeite os [limites de frequência](/docs/operations/rate-limits).
+</Callout>
+
+## Próximos passos [#next-steps]
+
+- [Enviar um OTP](/docs/build/send-otp) mostra como enviar e conferir códigos de verificação no backend.
+- [Confirmações e lembretes de reserva](/docs/build/booking-confirmation) mostra como enviar detalhes da reserva, botões e lembretes agendados.
+- [Tipos de mensagens e eventos](/docs/guides/messages) aborda respostas, menções, álbuns e acompanhamento da entrega.
+- [`sendText` na referência de mensagens](/docs/reference/client/messages#sendtext) lista parâmetros e rotas HTTP.

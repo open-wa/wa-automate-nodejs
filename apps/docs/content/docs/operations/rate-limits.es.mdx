@@ -1,0 +1,60 @@
+---
+title: Límites de frecuencia y riesgos para la cuenta
+description: Controla el ritmo de los mensajes salientes con una cola y actúa con cuidado si WhatsApp restringe una cuenta.
+sourceHash: f8e0b08a2673a30e9e19d07f3a9649ef1e6a63a0
+---
+
+# Límites de frecuencia y riesgos para la cuenta
+
+WhatsApp no publica los límites de envío automatizado y puede cambiarlos sin previo aviso. Por eso, ninguna configuración de open-wa te garantiza que la cuenta quede libre de restricciones. Una cola de envío controla el ritmo del tráfico. Los patrones de envío riesgosos siguen siéndolo.
+
+<Callout type="warning">
+open-wa es una herramienta no oficial y no está afiliada a WhatsApp ni a Meta. Cualquier automatización puede provocar restricciones o un bloqueo. Para reducir el riesgo, escribe solo a quienes aceptaron recibir tus mensajes, controla el ritmo de envío y maneja los fallos. Estas medidas reducen el riesgo sin eliminarlo.
+</Callout>
+
+## Regula los envíos con una cola [#pace-sends-with-a-queue]
+
+`concurrency` limita cuántos envíos pueden ejecutarse a la vez. Para espaciarlos, configura también un intervalo. Este ejemplo usa [`p-queue`](https://github.com/sindresorhus/p-queue#options) para permitir como máximo un envío en cualquier período de 15 segundos:
+
+```ts
+import PQueue from 'p-queue';
+import { create, SendTextError } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'paced-sender' });
+
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15_000, strict: true });
+
+async function enqueueSend(chatId: string, text: string) {
+  try {
+    return await sendQueue.add(() => client.sendText(chatId, text));
+  } catch (error) {
+    if (error instanceof SendTextError) console.error('Send failed', { chatId, code: error.code, outcome: error.outcome });
+    throw error;
+  }
+}
+
+await enqueueSend('447700900000@c.us', 'Hello');
+```
+
+Instala las dependencias con `npm install @open-wa/wa-automate p-queue`. Los intervalos solo se aplican a este proceso y no se coordinan con otras sesiones ni emisores. Elige un intervalo que se ajuste a tu flujo de trabajo y a las personas a las que escribes. Detén la cola si WhatsApp restringe la cuenta.
+
+Para controlar el ritmo de las tareas que activan los mensajes entrantes, los listeners también aceptan las opciones `interval` e `intervalCap`. Consulta [Buenas prácticas](/docs/operations/best-practices#queue-your-work).
+
+## Limita el flujo de trabajo [#keep-the-workflow-bounded]
+
+- Acepta tareas solo de un origen con límites para evitar que un pico genere una acumulación sin tope.
+- Guarda el estado de consentimiento y de baja con cada tarea. Excluye a los destinatarios que se dieron de baja antes de agregar la tarea a la cola.
+- Centraliza los reintentos. Si la cola y la aplicación reintentan el mismo fallo, multiplican el tráfico.
+- Registra el ID del chat, la operación, el resultado y el error. Excluye el texto de los mensajes y las credenciales.
+- Pausa la cola después de fallos repetidos y deja que una persona decida cuándo reanudarla.
+- Evita reintentar en un bucle rápido. Una espera aleatoria por sí sola no hace seguro un patrón de envío.
+
+## Si restringen la cuenta [#if-the-account-is-restricted]
+
+No hay un tiempo de espera estándar. Detén la automatización, guarda la advertencia o el error y revisa el consentimiento, la profundidad de la cola, los envíos duplicados y los reintentos. Reanuda solo si tienes un plan con un ritmo más lento y límites definidos. El tiempo de espera por sí solo no indica que se haya levantado la restricción.
+
+## Temas relacionados [#related]
+
+- [Patrones para agentes de IA](/docs/guides/ai-agent-patterns)
+- [Tipos de mensajes y eventos](/docs/guides/messages)
+- [Buenas prácticas](/docs/operations/best-practices)

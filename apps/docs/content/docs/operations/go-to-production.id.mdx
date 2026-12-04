@@ -1,0 +1,43 @@
+---
+title: Masuk ke produksi
+description: Daftar periksa untuk memindahkan sesi open-wa dari laptop Anda ke server yang akan digunakan oleh pengguna.
+sourceHash: 52b4c0adee528d6cce90ff1d034da9425f92fd20
+---
+
+# Masuk ke produksi
+
+Selesaikan daftar ini sebelum pelanggan mulai bergantung pada sesi Anda. Setiap butir mengarah ke halaman yang menjelaskan rinciannya.
+
+## Jalankan di lingkungan yang terus aktif [#run-it-somewhere-that-stays-up]
+
+- **Gunakan server atau kontainer yang terus berjalan.** Sesi menggunakan browser yang tetap login, sehingga memerlukan proses yang berjalan terus-menerus dengan sekitar 1 GB memori per sesi. Fungsi serverless tidak menyediakan proses seperti ini. [Docker](/docs/getting-started/docker) mengemas browser dan dependensinya untuk Anda.
+- **Atur agar proses dimulai ulang secara otomatis.** Gunakan kebijakan mulai ulang Docker, systemd, atau pengelola proses di platform Anda. Setelah proses berhenti mendadak atau server dimulai ulang, sesi akan berjalan kembali dengan `sessionId` yang sama.
+- **Jalankan satu proses per sesi.** Dua proses pada sesi yang sama akan berebut login. Lihat [praktik terbaik](/docs/operations/best-practices) dan [beberapa sesi](/docs/sessions/multiple-sessions).
+
+## Amankan login [#keep-the-login-safe]
+
+- **Simpan berkas sesi di penyimpanan persisten.** Data login tersimpan dalam `<sessionId>.data.json`. Letakkan berkas ini pada volume persisten (`sessionDataPath` atau `WA_SESSION_DATA_PATH`) agar deploy ulang tidak meminta QR code baru. Lihat [login dan pertahankan sesi](/docs/sessions/authentication).
+- **Perlakukan berkas ini seperti kata sandi.** Siapa pun yang memiliki berkas itu dapat menggunakan akun. Jangan masukkan ke sistem kontrol versi. Batasi izin aksesnya dan buat cadangan.
+- **Kirim peringatan saat sesi terputus.** Pantau koneksi terputus dan logout agar seseorang bisa segera menautkan kembali akun. Lihat [deteksi logout](/docs/sessions/detect-logouts).
+
+## Amankan Easy API [#lock-down-the-easy-api]
+
+- **Tetapkan kunci API** dengan `WA_API_KEY` (minimal 8 karakter) dan kirim sebagai `X-API-Key` pada setiap request.
+- **Jaga agar port tetap privat.** Secara bawaan, Easy API menerima koneksi di `localhost:8080`. Buka akses hanya melalui HTTPS atau jaringan privat. Jangan pernah publikasikan `/health` karena endpoint itu dapat menampilkan QR code. Lihat [keamanan dan deployment](/docs/operations/security-and-deployment).
+- **Simpan rahasia di penyimpanan rahasia platform Anda.** Jauhkan rahasia dari berkas konfigurasi. Lihat [rahasia konfigurasi](/docs/guides/config-secrets).
+
+## Kirim pesan dengan bertanggung jawab [#send-responsibly]
+
+- **Atur laju pengiriman pesan** dengan antrean dan kirim pesan hanya kepada orang yang mengharapkan kabar dari Anda. Lonjakan pengiriman ke kontak baru adalah cara tercepat untuk membuat akun dibatasi. Lihat [batas laju](/docs/operations/rate-limits).
+- **Periksa chat sebelum mengirim ulang.** Lakukan ini jika hasil pengiriman belum diketahui. Lihat [penanganan galat](/docs/operations/error-handling).
+- **Terapkan lisensi Anda** jika mengirim pesan ke nomor baru atau memakai [fitur berlisensi](/docs/licensing/licensed-features) lain. Pastikan `/health` menampilkan `"status": "valid"` untuk lisensi itu.
+
+## Pantau sesi [#watch-it]
+
+- **Periksa kesiapan sesi.** Pemeriksaan kesehatan harus memastikan `/health` mengembalikan `"connected": true` dan `"session": { "ready": true }`. Jika port merespons, itu hanya menunjukkan bahwa server HTTP berjalan.
+- **Simpan log.** Catat keluaran open-wa dan simpan informasi minimum tentang pesan yang ditangani aplikasi Anda. Lihat [pencatatan log dan jejak audit](/docs/operations/logging-and-audit).
+- **Pastikan penerimaan event tetap andal.** Jika pesan yang terlewat berdampak pada aplikasi Anda, aktifkan persistensi webhook dan atur penerima agar mengabaikan duplikat. Lihat [menerima webhook](/docs/guides/receive-webhooks).
+
+## Rencanakan upgrade [#plan-for-upgrades]
+
+Tetapkan versi spesifik `@open-wa/wa-automate` di `package.json` atau image Anda. Coba setiap rilis baru pada sesi staging sebelum menerapkannya ke produksi. Catatan rilis tersedia di [GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).

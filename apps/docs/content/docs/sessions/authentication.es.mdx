@@ -1,0 +1,75 @@
+---
+title: Inicia sesión y mantenla activa
+description: Vincula una cuenta de WhatsApp, conserva el inicio de sesión tras reiniciar y comprueba que la sesión esté lista antes de enviar mensajes.
+sourceHash: 67dca255e781863bad954ef32d586120a85bb3b4
+---
+
+# Inicia sesión y mantenla activa
+
+open-wa ejecuta WhatsApp Web en un navegador y lo vincula a tu teléfono como dispositivo vinculado. La primera vez que inicias una sesión, escanea un QR code o introduce un [código de vinculación](/docs/sessions/link-code). Después, open-wa reutiliza el inicio de sesión guardado hasta que desvincules el dispositivo desde el teléfono.
+
+## Vincula la cuenta [#link-the-account]
+
+En el teléfono, abre **WhatsApp → Dispositivos vinculados → Vincular un dispositivo** y escanea el QR code que open-wa muestra en la terminal. La Easy API también lo muestra en el panel Neo.
+
+En el SDK, `create()` muestra el QR code. Su promesa se resuelve cuando la sesión está lista para enviar mensajes:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support' });
+console.log('Ready');
+```
+
+Para vincular sin cámara, asigna el número de teléfono a `linkCode` y sigue [Vincula la cuenta con un código](/docs/sessions/link-code). Evita copiar valores de QR codes o códigos de vinculación en logs compartidos, webhooks o solicitudes de soporte. Cualquiera que obtenga uno puede vincular la cuenta.
+
+## Conserva el inicio de sesión tras reiniciar [#keep-the-login-between-restarts]
+
+Después de vincular la cuenta, open-wa guarda el inicio de sesión en un archivo cifrado con el nombre de la sesión, `<sessionId>.data.json`, dentro del directorio de trabajo. Si reinicias con el mismo ID de sesión desde el mismo directorio, open-wa restaura el inicio de sesión sin pedir un QR code. Si el archivo debe quedar en otro lugar, como un volumen montado, asigna a `sessionDataPath` una carpeta o una ruta completa al archivo:
+
+```ts
+const client = await create({
+  sessionId: 'support',
+  sessionDataPath: './private/sessions/',
+});
+```
+
+Para la Easy API, usa `sessionDataPath` en `wa.config.js` o la variable de entorno `WA_SESSION_DATA_PATH`. Protege el archivo como una contraseña. Mantenlo fuera del control de versiones, restringe sus permisos y haz una copia de seguridad. El perfil del navegador se reconstruye en cada arranque. Por eso `userDataDir` y `ephemeral` no determinan si se conserva el inicio de sesión.
+
+## Comprueba que la sesión esté lista [#check-that-the-session-is-ready]
+
+En la Easy API, una respuesta de `/health` solo indica que el servidor HTTP está en ejecución. Envía mensajes cuando tanto `connected` como `session.ready` sean `true`:
+
+```bash
+curl -sS http://localhost:8080/health
+```
+
+`/health` es público y puede contener el QR code actual. Mantén el servidor en localhost o en una red privada. Vuelve a comprobar el estado tras cada reinicio. El proceso puede estar en ejecución mientras WhatsApp sigue desconectado.
+
+## Recupera una sesión [#recover-a-session]
+
+Si se cierra el navegador o termina el proceso de Node.js, vuelve a iniciar con el mismo ID de sesión desde el mismo directorio. open-wa restaura el inicio de sesión desde el archivo de sesión. Vuelve a vincular la cuenta si desvinculaste el dispositivo desde el teléfono, si falta el archivo o si se agota el tiempo de espera del inicio de sesión.
+
+Si crees que alguien copió el archivo de sesión, desvincula el dispositivo desde el teléfono. Detén open-wa, borra el archivo y vincula una sesión nueva. Evita borrar archivos de sesión como solución habitual, porque puedes descartar un inicio de sesión que todavía funciona.
+
+## Detecta desconexiones [#watch-for-disconnects]
+
+`client.events` emite los eventos del ciclo de vida de la sesión. Escucha los eventos de desconexión y reconexión posteriores al arranque:
+
+```ts
+client.events.on('session.connection.disconnected', ({ details }) => {
+  console.warn('Session disconnected', details?.reason);
+});
+
+client.events.on('session.connection.reconnected', () => {
+  console.log('Session reconnected');
+});
+```
+
+Para observar los pasos de arranque antes de que `create()` devuelva el control, usa `ev` como se muestra en [Eventos de sesión](/docs/sessions/session-events). Consulta los cierres de sesión y la lista completa de estados en [Detecta cierres de sesión](/docs/sessions/detect-logouts).
+
+## Contenido relacionado [#related]
+
+- [Easy API](/docs/getting-started/easy-api) explica el servidor HTTP y las claves de API.
+- [Seguridad y despliegue](/docs/operations/security-and-deployment) explica cómo limitar el acceso a la red y a las credenciales.
+- [Varias sesiones](/docs/sessions/multiple-sessions) muestra cómo ejecutar más de una cuenta.

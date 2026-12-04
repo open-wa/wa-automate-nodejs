@@ -1,0 +1,174 @@
+---
+title: Proses event dengan Effect
+description: Proses event WhatsApp secara berurutan, per batch, atau dengan pembersihan otomatis menggunakan Effect bersama callback biasa.
+sourceHash: d3f8652c665b9608c92eab2741b6ac2659e6bd19
+---
+
+# Proses event dengan Effect
+
+Gunakan listener biasa saat aplikasi perlu langsung menanggapi event. Tambahkan
+langganan Effect jika konsumen terpisah perlu memproses event secara berurutan,
+mengelompokkannya dalam batch, atau membersihkan resource secara otomatis.
+Setiap pelanggan PubSub menerima aliran event secara independen.
+
+Contoh ini menggunakan Effect 4. Instal versi `effect` yang sama dengan versi
+yang dibutuhkan `@open-wa/hyperemitter`. Lihat versinya dengan
+`npm view @open-wa/hyperemitter dependencies` agar keduanya memakai satu runtime Effect.
+
+## Jalankan callback dan konsumen antrean [#run-a-callback-and-a-queued-consumer]
+
+Instal emitter mandiri dan versi Effect yang sesuai:
+
+```sh
+npm install @open-wa/hyperemitter effect@4.1.5
+```
+
+Simpan sebagai `events.mjs`. Contoh ini tidak memerlukan sesi WhatsApp:
+
+```js
+import { EventEmitter } from '@open-wa/hyperemitter';
+import { Effect, PubSub } from 'effect';
+
+const events = new EventEmitter();
+
+await Effect.runPromise(
+  Effect.scoped(Effect.gen(function* () {
+    yield* events.onScoped('app.job.finished', ({ jobId }) => {
+      console.log('Callback:', jobId);
+    });
+
+    const subscription = yield* events.subscribe();
+    events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+    const { event, args } = yield* PubSub.take(subscription);
+    console.log('Queued:', event, args[0].jobId);
+  })).pipe(Effect.ensuring(events.close())),
+);
+```
+
+Jalankan `node events.mjs`. Keluarannya:
+
+```text
+Callback: daily-summary
+Queued: app.job.finished daily-summary
+```
+
+Callback berjalan di dalam `emit()`. Pembaca antrean mendapat objek payload
+yang sama melalui `args[0]`. Saat scope konsumen ditutup, langganan dan callback
+dalam scope itu dihapus. Finalizer menutup emitter milik aplikasi ini.
+
+## Gunakan aliran event bersama open-wa [#use-open-was-shared-feed]
+
+Ganti emitter mandiri dengan `ev` dari `@open-wa/wa-automate` untuk memantau
+sesi atau berbagi event antarfile. Jika Anda perlu menerima event autentikasi,
+mulai langganan sebelum menjalankan `create()`. Aliran default tidak memutar
+ulang event. Di dalam scope Effect aplikasi Anda:
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+import { Effect, PubSub } from 'effect';
+
+const observeReady = Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  while (true) {
+    const frame = yield* PubSub.take(subscription);
+    if (frame.event !== 'client.ready') continue;
+    const [payload, sessionId, namespace] = frame.args;
+    console.log('Ready:', sessionId, namespace, payload);
+  }
+});
+```
+
+Jalankan konsumen ini di dalam scope yang mengelola pekerjaan aplikasi Anda.
+Frame native global memuat ketiga argumen callback. Alias sesi yang aktif juga
+diteruskan. Gunakan satu skema penamaan saat menyaring event agar event native
+dan aliasnya tidak diproses sebagai dua pesan. Aliran ini dapat memuat data
+penautan dan sesi. Pilih field yang memang diperlukan konsumen.
+
+Selama langganan aktif, event dalam antreannya tetap disimpan. Akhiri scope
+langganan saat konsumennya berhenti. Menghentikan satu klien WhatsApp hanya
+melepas koneksi yang meneruskan event dari klien itu. Biarkan `ev` bersama
+tetap terbuka saat finalizer konsumen berjalan.
+
+## Konsumsi stream bertipe [#consume-a-typed-stream]
+
+`client.events` menyediakan frame bertipe `{ event, payload }`.
+`HyperEmitter<TMap>` mandiri memakai antarmuka yang sama, jadi contoh lengkap
+ini bisa berjalan tanpa menghubungkan sesi. Simpan sebagai `typed-events.ts`:
+
+```ts
+import { HyperEmitter } from '@open-wa/hyperemitter';
+import { Effect, Stream } from 'effect';
+
+type Events = {
+  'app.job.finished': { jobId: string };
+  'app.status': { state: string };
+};
+
+const events = new HyperEmitter<Events>();
+events.pubsub({ strategy: 'sliding', capacity: 16, replay: 2 });
+events.emit('app.status', { state: 'ready' });
+events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+await Effect.runPromise(
+  events.stream().pipe(
+    Stream.filter(frame => frame.event === 'app.job.finished'),
+    Stream.take(1),
+    Stream.runForEach(frame =>
+      Effect.sync(() => console.log('Stream:', frame.payload.jobId)),
+    ),
+    Effect.ensuring(events.close()),
+  ),
+);
+```
+
+Jalankan dengan runner TypeScript Anda, misalnya `bun run typed-events.ts`.
+Keluarannya adalah `Stream: daily-summary`. Kedua slot replay sengaja
+menyimpan kedua event yang dipancarkan sebelum stream mulai dibaca. Tanpa
+replay, stream hanya menerima event yang dipancarkan setelah langganan dimulai.
+`Stream.runForEach()` memproses frame terpilih secara berurutan. Atur batching
+atau konkurensi secara eksplisit jika konsumen memerlukannya.
+
+## Pilih kebijakan penyimpanan event [#choose-retention-for-your-consumer]
+
+Konfigurasikan hub bersama sekali, sebelum modul lain mulai berlangganan:
+
+```ts
+ev.pubsub({ strategy: 'sliding', capacity: 256 });
+```
+
+Gunakan kebijakan sliding jika pemantau lebih memerlukan event terkini daripada
+antrean lama. Gunakan dropping jika event yang sudah mengantre harus didahulukan
+daripada event baru. Kedua kebijakan bisa kehilangan event. Kebijakan default
+tanpa batas menghindari penolakan karena kapasitas, tetapi antrean bisa terus
+bertambah jika konsumen aktif memprosesnya dengan lambat.
+
+`ev.pubsubStatus` melaporkan publikasi emitter yang diterima dan ditolak.
+Frame yang diterima belum tentu sudah diproses. Event lama yang dikeluarkan
+oleh sliding tidak dihitung sebagai penolakan. Jika pekerjaan harus dipastikan
+selesai, terapkan konfirmasi pemrosesan di konsumen Anda. Aliran dalam memori
+tidak menjamin pengiriman setelah proses dimulai ulang.
+
+## Tunggu pekerjaan callback jika diperlukan [#wait-for-callback-work-when-needed]
+
+Jika operasi aplikasi perlu menunggu listener langsung selesai, gunakan
+`emitAsync()` atau `emitEffect()`. Publikasi event saja belum menandakan
+pekerjaan listener selesai:
+
+```ts
+await ev.emitAsync('app.job.finished', { jobId: 'daily-summary' });
+// Or, inside an Effect generator:
+// yield* ev.emitEffect('app.job.finished', { jobId: 'daily-summary' });
+```
+
+Metode ini menunggu pekerjaan callback langsung, termasuk Promise atau Effect
+yang dikembalikan. Konsumen antrean tidak ikut ditunggu. Daftarkan listener
+Effect dengan `onScoped()` jika pekerjaannya perlu dihentikan saat scope
+ditutup. Operasi Promise eksternal memerlukan dukungan pembatalannya sendiri.
+
+Gunakan `ev.pubsub()` untuk akses native. Publikasi langsung lewat
+`PubSub.publish()` hanya menjangkau pembaca antrean. Gunakan metode dispatch
+emitter agar callback dan konsumen antrean sama-sama menerima event.
+
+Lihat [referensi HyperEmitter](/docs/reference/hyperemitter) untuk detail nilai
+kembalian metode, opsi buffer, penghitung, dan perilaku saat ditutup.

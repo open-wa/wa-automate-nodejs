@@ -1,0 +1,19 @@
+---
+title: "Contoh aplikasi"
+seoTitle: "WhatsApp API recipes: OTP codes, bookings, support and Python bots | open-wa"
+description: "Contoh lengkap penggunaan open-wa untuk tugas umum di WhatsApp, beserta hasil dan prasyaratnya."
+sourceHash: 4ce5a63d7a6f4a8b99a725f47ab27cc9cd4a612a
+---
+
+# Contoh aplikasi
+
+Setiap contoh menyelesaikan satu tugas dan siap disalin ke aplikasi Anda. Pilih hasil yang Anda inginkan, lalu siapkan prasyaratnya.
+
+- **[Kirim OTP](/docs/build/send-otp).** Backend Anda mengirim kode enam digit ke WhatsApp pengguna dan memverifikasinya. Alur ini mencakup masa berlaku, batas percobaan, dan pengiriman ulang atas permintaan pengguna. *Anda perlu* lisensi untuk nomor pengirim karena sebagian besar penerima belum pernah menghubungi Anda.
+- **[Konfirmasi dan pengingat janji temu](/docs/build/booking-confirmation).** Pelanggan menerima kartu janji temu dengan tombol Confirm dan Reschedule. Sistem pemesanan Anda diperbarui ketika pelanggan mengetuk salah satunya. Pelanggan juga menerima pengingat sebelum janji temu. *Anda perlu* lisensi untuk nomor pengirim agar bisa mengirim kartu dan tombol interaktif.
+- **[Jalankan bot layanan pelanggan](/docs/build/support-bot).** Bot Node.js menjawab pertanyaan umum dari menu, membalas di luar jam kerja, dan mengalihkan chat ke petugas atas permintaan pelanggan. *Anda perlu* menautkan akun WhatsApp. Karena pelanggan mengirim pesan lebih dulu, Anda dapat menjalankan bot tanpa membeli lisensi.
+- **[Buat bot WhatsApp dengan Python](/docs/build/whatsapp-bot-python).** Aplikasi Flask menerima setiap pesan melalui webhook dan membalas lewat HTTP. Saat menerima `!help`, aplikasi mengirim daftar perintah. *Anda perlu* Python 3.10 atau lebih baru. open-wa berjalan di Node.js secara terpisah.
+
+## Sebelum mencoba contoh [#before-any-recipe]
+
+Semua contoh berjalan pada sesi yang sudah ditautkan. Jika belum punya sesi tersebut, ikuti [panduan mulai cepat](/docs/getting-started/quickstart) dari `npm init @open-wa@latest` hingga sesi siap. Panduan [kirim pesan WhatsApp](/docs/guides/send-message-api) menunjukkan satu pemanggilan yang menjadi dasar sebagian besar contoh.

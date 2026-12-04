@@ -1,0 +1,48 @@
+---
+title: "Usar um proxy de saída"
+description: "Encaminhe o tráfego do navegador da sessão por um proxy HTTP ou SOCKS quando a rede ou o provedor exigir."
+sourceHash: 2fbb83a1131bfdcee26a00548cc208c9a205dab9
+---
+
+# Usar um proxy de saída
+
+Para encaminhar o tráfego do navegador da sessão por um proxy, passe a opção `--proxy-server` do Chromium em `chromiumArgs`. O open-wa ainda não usa o nome de usuário e a senha do proxy. Use um proxy que autentique pelo IP de origem ou que esteja em uma rede protegida.
+
+## Configure o proxy [#configure-the-proxy]
+
+Crie `wa.config.mjs` com o endereço fornecido pelo seu provedor.
+
+```js title="wa.config.mjs"
+export default {
+  sessionId: 'sales',
+  chromiumArgs: ['--proxy-server=http://proxy.example:1234'],
+};
+```
+
+Inicie a Easy API com o arquivo.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs
+```
+
+No SDK, passe o mesmo `chromiumArgs` a `create()`. Para um proxy SOCKS, use o esquema aceito pelo provedor, como `--proxy-server=socks5://proxy.example:1080`. A máquina ou o contêiner que executa o navegador precisa conseguir acessar o proxy.
+
+## Confira a conexão [#check-the-connection]
+
+No host do open-wa, confira se o proxy aceita uma requisição.
+
+```bash
+curl -x 'http://proxy.example:1234' https://api.ipify.org
+```
+
+Esse comando verifica apenas a rota a partir do shell. Depois que a sessão iniciar, vincule-a e confira as operações que seu aplicativo usa, inclusive a reconexão e o envio de mídia. Acompanhe os logs para identificar erros de rede.
+
+## Credenciais do proxy [#proxy-credentials]
+
+A opção `proxyServerCredentials` existe no esquema de configuração, mas o open-wa ainda não repassa o nome de usuário e a senha ao navegador. Mantenha as credenciais fora da URL de `--proxy-server` e dos arquivos de configuração versionados. Use um provedor que permita o IP do seu servidor, um proxy em uma rede privada ou autenticação fora do open-wa.
+
+## Veja também [#related]
+
+- [Configuração e CLI](/docs/guides/configuration-and-cli)
+- [Proxy de sessão da Cloudflare](/docs/guides/cf-proxy), para acessar uma sessão remotamente sem abrir uma porta de entrada
+- [Segurança e deploy](/docs/operations/security-and-deployment)

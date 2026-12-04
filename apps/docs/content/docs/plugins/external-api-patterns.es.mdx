@@ -1,0 +1,232 @@
+---
+title: Patrones para APIs externas
+description: Llama a otros servicios desde un plugin sin bloquear los mensajes, con reintentos, tiempos de espera y límites de concurrencia.
+sourceHash: a4377a22306b36ac7f11a38b65306166c1f57b8d
+---
+
+# Patrones para APIs externas
+
+Usa esta guía si tu plugin llama a un servicio HTTP, como un LLM o un CRM. Incluye el manejo de respuestas, los tiempos de espera, los reintentos y los límites de concurrencia.
+
+## Haz solicitudes HTTP [#making-http-requests]
+
+### Usa fetch [#use-fetch]
+
+open-wa requiere Node.js 22.21.1 o posterior, que ya incluye `fetch` de forma nativa:
+
+```ts
+events.on('message.received', async ({ message }) => {
+  const response = await fetch('https://api.example.com/data', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify({ query: message.body }),
+  });
+
+  const result = await response.json();
+});
+```
+
+### Agrega dependencias de pares [#adding-peer-dependencies]
+
+Si necesitas axios u otras bibliotecas HTTP, agrégalas como dependencias de pares:
+
+```json
+{
+  "peerDependencies": {
+    "axios": ">=1.0.0"
+  }
+}
+```
+
+Los usuarios las instalan por separado:
+
+```bash
+npm install axios
+```
+
+## Manejo de errores [#error-handling]
+
+### Códigos de estado HTTP [#http-status-codes]
+
+```ts
+try {
+  const response = await fetch(url);
+
+  if (response.status === 429) {
+    // Rate limited
+    const retryAfter = response.headers.get('Retry-After');
+    logger.warn('Rate limited', { retryAfter });
+    return; // Skip this message. Add a retry queue if it must be retried.
+  }
+
+  if (response.status === 401) {
+    logger.error('Invalid API key');
+    return;
+  }
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+  }
+
+  const result = await response.json();
+} catch (error) {
+  logger.error('API call failed', { error: error.message });
+}
+```
+
+### Limita el tiempo de espera de una solicitud [#timeout-a-request]
+
+```ts
+try {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  // Process response
+} catch (error) {
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+    logger.warn('Request timed out');
+  } else {
+    logger.error('Request failed', { error: error.message });
+  }
+}
+```
+
+### Reintenta con una espera exponencial [#retry-with-exponential-backoff]
+
+```ts
+async function fetchWithRetry(url: string, options: RequestInit, maxRetries = 3) {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      if (response.ok) return response;
+
+      if (response.status === 429) {
+        const retryAfter = response.headers.get('Retry-After');
+        const delay = retryAfter ? parseInt(retryAfter) * 1000 : Math.pow(2, attempt) * 1000;
+        if (attempt === maxRetries) return response;
+        logger.warn('Rate limited, retrying', { attempt, delay });
+        await new Promise(r => setTimeout(r, delay));
+        continue;
+      }
+
+      return response; // Non-429 error, return it
+    } catch (error) {
+      if (attempt === maxRetries) throw error;
+      const delay = Math.pow(2, attempt) * 1000;
+      logger.warn('Retrying', { attempt, delay });
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+}
+```
+
+## Decide cómo espera el manejador [#choose-how-the-handler-waits]
+
+### Ejecuta el trabajo de forma asíncrona [#handle-work-asynchronously]
+
+Si esperas una solicitud de red con await, el manejador queda pendiente. Si debe terminar antes de que se complete la solicitud, inicia el trabajo por separado y maneja el rechazo de su promesa:
+
+```ts
+// Waits for the request before this hook completes.
+events.on('message.received', async ({ message }) => {
+  const result = await slowAPI(message.body);
+  await client.sendText(message.from, result);
+});
+
+// Returns without waiting for the request; rejection is logged.
+events.on('message.received', async ({ message }) => {
+  processMessage(message).catch(error => {
+    logger.error('Processing failed', { error: error.message });
+  });
+});
+```
+
+### Procesa el trabajo en una cola [#queue-based-processing]
+
+Usa una cola para controlar la concurrencia:
+
+```ts
+import PQueue from 'p-queue';
+
+const queue = new PQueue({ concurrency: 3 });
+
+events.on('message.received', async ({ message }) => {
+  await queue.add(async () => {
+    const result = await callAPI(message.body);
+    await client.sendText(message.from, result);
+  }).catch(error => {
+    logger.error('Queued request failed', { error: error.message });
+  });
+});
+```
+
+### Limita cuánto tiempo esperas [#bound-how-long-you-wait]
+
+Si el cliente externo admite la cancelación, pásale un límite de tiempo. `AbortSignal.timeout()` deja de esperar después de cinco segundos. Para cancelar la solicitud, el servicio debe respetar la señal:
+
+```ts
+events.on('message.received', async ({ message }) => {
+  try {
+    const result = await callAPI(message.body, { signal: AbortSignal.timeout(5000) });
+    await client.sendText(message.from, result);
+  } catch (error) {
+    logger.warn('API call skipped', { reason: error.message });
+  }
+});
+```
+
+## Rendimiento [#performance]
+
+### Límites de llamadas concurrentes [#concurrent-call-limits]
+
+Configura límites de concurrencia razonables:
+
+```ts
+const queue = new PQueue({
+  concurrency: 5, // Maximum 5 concurrent API calls
+});
+```
+
+### Caché [#caching]
+
+Guarda en caché las respuestas de la API para solicitudes idénticas:
+
+```ts
+const cache = new Map<string, { data: unknown; timestamp: number }>();
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+async function getCached(key: string) {
+  const entry = cache.get(key);
+  if (entry && Date.now() - entry.timestamp < CACHE_TTL) {
+    return entry.data;
+  }
+  return null;
+}
+
+async function setCached(key: string, data: unknown) {
+  cache.set(key, { data, timestamp: Date.now() });
+}
+```
+
+### Gestión de memoria [#memory-management]
+
+Vacía las cachés periódicamente:
+
+```ts
+// Remove expired entries once a minute.
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of cache.entries()) {
+    if (now - entry.timestamp > CACHE_TTL) {
+      cache.delete(key);
+    }
+  }
+}, 60 * 1000);
+```
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)** — pasos para crear tu primer plugin
+- **[Modelo de seguridad de los plugins](/docs/plugins/security-model)** — límites de seguridad
+- **[Referencia de hooks](/docs/plugins/hooks-reference)** — hooks disponibles

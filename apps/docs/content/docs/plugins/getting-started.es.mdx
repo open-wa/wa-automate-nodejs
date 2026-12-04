@@ -1,0 +1,140 @@
+---
+title: Crea tu primer plugin
+description: Crea un plugin pequeño en JavaScript que escucha un mensaje, sirve una ruta de salud y aparece en el panel.
+sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
+---
+
+# Crea tu primer plugin
+
+Usa un plugin para ejecutar lógica reutilizable dentro del proceso de open-wa, junto a Easy API o una app del SDK. Un plugin puede escuchar eventos, llamar a métodos del cliente, montar rutas HTTP, agregar metadatos al panel o registrar herramientas de IA.
+
+Los plugins son módulos de confianza que el proceso host importa de forma dinámica. El SDK filtra el emisor de eventos y expone un proxy del cliente. El código de Node.js se ejecuta sin un sandbox. Revisa el plugin y sus dependencias antes de cargarlo. Consulta el [modelo de seguridad](/docs/plugins/security-model) para conocer el alcance de la protección.
+
+## Instala el SDK [#install-the-sdk]
+
+```bash
+pnpm add @open-wa/plugin-sdk hono
+# or
+npm install @open-wa/plugin-sdk hono
+```
+
+El SDK proporciona `createPlugin()`, `defineConfig()`, `z` y los tipos del contrato de plugins. El ejemplo inicial importa `Hono` por separado porque la ruta es una aplicación de Hono convencional.
+
+## Crea el plugin inicial [#build-the-starter-plugin]
+
+Crea `plugins/greeting-bot.mjs` con este módulo de JavaScript:
+
+```js
+import { Hono } from 'hono';
+import { createPlugin, defineConfig } from '@open-wa/plugin-sdk';
+
+const configSchema = defineConfig((zod) => zod.object({
+  greeting: zod.string().default('👋 Welcome!'),
+  triggerWord: zod.string().default('Hi'),
+}));
+
+function getTextMessage(message) {
+  if (!message || typeof message !== 'object') return null;
+
+  const body = message.body;
+  const from = message.from;
+  if (typeof body !== 'string' || typeof from !== 'string') return null;
+
+  return { body, from };
+}
+
+export default createPlugin({
+  meta: {
+    name: 'greeting-bot',
+    version: '1.0.0',
+    description: 'Replies to a configured greeting word',
+  },
+  configSchema,
+
+  init: async ({ client, logger, config }) => ({
+    'message.received': async ({ message }) => {
+      const msg = getTextMessage(message);
+      if (!msg || msg.body !== config.triggerWord) return;
+
+      await client.sendText(msg.from, config.greeting);
+      logger.info('Sent greeting', { from: msg.from });
+    },
+
+    routes: () => {
+      const app = new Hono();
+      app.get('/health', (c) => c.json({ ok: true, plugin: 'greeting-bot' }));
+      return app;
+    },
+
+    pages: [{
+      path: '/',
+      title: 'Greeting bot',
+      icon: '👋',
+      description: 'The plugin is loaded and its health route is available.',
+    }],
+  }),
+});
+```
+
+La estructura de `init: async (...) => ({ ... })` reúne los manejadores de eventos, `routes`, `pages`, las herramientas y `dispose`. Devuelve todas esas propiedades desde `init` en lugar de pasarlas como opciones al mismo nivel en `createPlugin()`.
+
+## Configura el plugin [#configure-the-plugin]
+
+Crea `wa.config.js` o `wa.config.ts` junto al directorio `plugins`. Ambos archivos de configuración aceptan `export default`. Una configuración en JavaScript también puede usar `module.exports`. Node carga los módulos locales de plugins con `import()` dinámico, así que el archivo del plugin debe contener JavaScript que Node pueda ejecutar.
+
+```js
+export default {
+  sessionId: 'my-session',
+  plugins: [
+    new URL('./plugins/greeting-bot.mjs', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'greeting-bot': {
+      greeting: 'Hello! Welcome to our service.',
+      triggerWord: 'hello',
+    },
+  },
+};
+```
+
+La clave de `pluginConfig` corresponde a `meta.name` (`greeting-bot`). Para cargar el plugin, indica un nombre de paquete de npm o una referencia local que Node pueda importar. El cargador usa la exportación predeterminada del módulo o la exportación con nombre `plugin`.
+
+### Los plugins publicados se instalan bajo demanda [#published-plugins-install-on-demand]
+
+Para usar un plugin publicado, agrega el nombre de su paquete de npm a `plugins`. Easy API usa el paquete si ya está instalado en el proyecto. Si falta, lo descarga en el primer arranque y reutiliza `.open-wa/plugins/packages/` en los arranques posteriores. Solo instala los plugins de la lista y deja intactas las dependencias y el archivo de bloqueo del proyecto. Las referencias a archivos locales nunca se instalan desde npm.
+
+De forma predeterminada, los paquetes oficiales `@open-wa/integration-*` usan la versión de open-wa que está en ejecución. Para los demás plugins de npm, la primera descarga usa `latest`. Para elegir una versión, agrega `@<version>` al nombre del paquete en la referencia. La caché se guarda por paquete y por versión solicitada. Una referencia con versión usa esa caché aunque haya una instalación sin versión especificada en el proyecto.
+
+## Ejecuta el plugin [#run-it]
+
+Ejecuta la CLI desde el directorio que contiene tu configuración:
+
+```bash
+npx @open-wa/wa-automate
+```
+
+Esto enlaza la API a la interfaz de loopback y limita el acceso a esta máquina. Si eliges otro host, protege `/api` con `--api-key "your-secure-key"` y agrega un control de acceso a las rutas del plugin antes de exponerlas. Consulta [Rutas HTTP en plugins](/docs/plugins/hono-routes).
+
+Una vez conectada la sesión, envía `hello` desde otra cuenta de WhatsApp. El plugin responde al remitente con `Hello! Welcome to our service.`.
+
+El endpoint de salud del plugin es [http://localhost:8080/plugins/greeting-bot/health](http://localhost:8080/plugins/greeting-bot/health).
+
+Abre el [panel local](http://localhost:8080/dashboard/) y selecciona Greeting bot en la barra lateral de Plugins. Se abre la vista estándar de estado del plugin. La declaración suministra los metadatos para esa vista, que usa el componente estándar del panel.
+
+## Si el plugin no se carga [#if-the-plugin-does-not-load]
+
+- Confirma que la CLI cargó el archivo `wa.config.js` o `wa.config.ts` correcto.
+- Confirma que la referencia al plugin apunta a JavaScript que Node puede importar, como un archivo `.mjs` o `.js` compilado.
+- Confirma que el módulo usa `default createPlugin(...)` o una exportación con nombre `plugin`.
+- Confirma que existe `meta.name` y que `pluginConfig` usa el mismo nombre.
+- Busca `plugin_installing`, `plugin_installed`, `plugin_loaded`, `plugin_registered`, `plugin_config_invalid` o `plugin_load_error` en los registros de Easy API. La primera instalación desde npm requiere acceso al registro. Corrige los errores de npm y reinicia Easy API para volver a intentarlo.
+
+Si un hook nunca se ejecuta, comprueba su nombre exacto en la [referencia de hooks](/docs/plugins/hooks-reference). La referencia indica a qué hooks se pueden suscribir los plugins.
+
+## Temas relacionados [#related]
+
+- **[Referencia de hooks](/docs/plugins/hooks-reference)**. API completa de hooks.
+- **[Referencia de PluginClient](/docs/plugins/plugin-client)**. Métodos disponibles del cliente.
+- **[PluginInput](/docs/plugins/plugin-input)**. Datos que recibe `init()`.
+- **[Modelo de seguridad de los plugins](/docs/plugins/security-model)**. Límites y restricciones durante la ejecución.
+- **[Publica un plugin](/docs/plugins/publishing)**. Cómo compartir tu plugin.

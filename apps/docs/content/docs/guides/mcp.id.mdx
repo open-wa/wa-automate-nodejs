@@ -1,0 +1,154 @@
+---
+title: Server MCP open-wa
+sidebarTitle: Server MCP
+seoTitle: "WhatsApp MCP server for Claude, ChatGPT and Codex, self-hosted | open-wa"
+description: Jalankan server MCP WhatsApp secara self-hosted dengan open-wa. Tautkan akun WhatsApp untuk pengujian, hubungkan Claude Code atau klien MCP lain, lalu panggil tool baca saja untuk memeriksa koneksi.
+sourceHash: 57506afdad0a0547fc115f92560628a15e399c75
+---
+
+# Server MCP open-wa
+
+Hubungkan tool lokal atau klien AI ke WhatsApp melalui endpoint Model Context
+Protocol (MCP) di Easy API. Panduan ini membaca versi WhatsApp Web tanpa
+membuka chat atau mengirim pesan. Anda memerlukan Node.js 22.21.1 atau lebih
+baru, npm, curl, dan akun WhatsApp khusus pengujian yang bisa ditautkan dari ponsel.
+
+<Callout type="warning" title="Kunci Easy API juga memberi akses tulis">
+Kunci yang sama mengautentikasi request Easy API dan MCP. Klien yang memiliki
+kunci dapat memanggil tool yang tersedia untuk sesi tertaut, termasuk membaca
+chat, mengirim pesan, dan mengubah grup, sesuai batasan fitur dan lisensi sesi.
+open-wa tidak menyediakan izin per tool atau kunci baca saja. Anotasi baca saja
+hanya berfungsi sebagai petunjuk bagi klien. Batasi server ke alamat loopback,
+jaga kerahasiaan kunci, dan tautkan hanya akun pengujian Anda untuk panduan ini.
+</Callout>
+
+## Jalankan server MCP secara lokal [#start-the-mcp-server-locally]
+
+Buat `wa.config.mjs` di direktori baru. Aktifkan MCP melalui konfigurasi.
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+if (!apiKey) throw new Error('Set WA_API_KEY before starting open-wa');
+
+export default {
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey,
+  mcp: {
+    enabled: true,
+    path: '/mcp',
+    exposeToolsMeta: true,
+    events: { enabled: false },
+  },
+};
+```
+
+Buat kunci untuk sesi lokal ini dengan
+`node -p "require('node:crypto').randomBytes(32).toString('hex')"`.
+Tetapkan `WA_API_KEY` ke nilai yang dihasilkan di kedua terminal.
+Di salah satu terminal, jalankan open-wa dari direktori yang berisi `wa.config.mjs`.
+
+```bash
+export WA_API_KEY='replace-with-your-generated-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs --session-id mcp-test
+```
+
+Di ponsel pengujian, buka **WhatsApp → Perangkat tertaut → Tautkan perangkat**
+dan pindai QR code. Biarkan open-wa berjalan. Periksa `/health` dari terminal
+lain. Tunggu sampai `connected`, `session.ready`, dan
+`capabilities.mcpAvailable` bernilai `true`.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/health
+```
+
+## Panggil satu tool baca saja [#call-one-read-only-tool]
+
+Gunakan klien lokal yang mendukung [MCP `2026-07-28` lewat Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+
+1. Tambahkan `http://127.0.0.1:8080/mcp` sebagai server Streamable HTTP. Konfigurasikan klien agar mengirim `X-API-Key` dengan nilai `WA_API_KEY` pada setiap request.
+2. Tampilkan daftar tool server dengan `tools/list`, lalu pilih `session.getWAVersion`.
+3. Panggil tool dengan argumen kosong. Jika klien menerima parameter tool mentah, gunakan:
+
+   ```json
+   {
+     "name": "session.getWAVersion",
+     "arguments": {}
+   }
+   ```
+
+Tool mengembalikan versi WhatsApp Web sebagai teks di `result.content[0].text`.
+Versi bisa berbeda antarsesi. Jika kunci API hilang atau salah, server
+mengembalikan HTTP `401`. Dasbor Neo di `/dashboard/mcp` dan endpoint
+`/meta/mcp-tools.json` juga menampilkan tool yang tersedia.
+
+## Hubungkan Claude Code [#connect-claude-code]
+
+Claude Code terhubung lewat Streamable HTTP dengan kunci di header. Jalankan perintah ini di terminal yang sudah memiliki `WA_API_KEY`:
+
+```bash
+claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
+```
+
+Setelah itu, `claude mcp list` menampilkan `open-wa` sebagai terhubung. ChatGPT dan Codex menggunakan OAuth untuk login ke alamat HTTPS publik. Lihat [Jalankan open-wa untuk ChatGPT di satu komputer](/docs/guides/chatgpt-always-on).
+
+## Konfigurasi [#configuration]
+
+| Field | Default | Arti |
+| --- | --- | --- |
+| `mcp.enabled` | `false` | Menyediakan endpoint MCP. Memerlukan `apiKey`. |
+| `mcp.path` | `"/mcp"` | Path URL endpoint. |
+| `mcp.exposeToolsMeta` | `true` | Menyediakan `/meta/mcp-tools.json` untuk dasbor dan debugging. |
+| `mcp.events` | aktif | Langganan event lewat poll, stream, atau webhook. Lihat [Pantau chat dari ChatGPT](/docs/guides/mcp-events). |
+
+Untuk mengaturnya lewat variabel lingkungan, teruskan seluruh objek sebagai
+JSON di `WA_MCP`. Tidak ada variabel `WA_MCP_ENABLED` atau `WA_MCP_PATH`
+yang terpisah:
+
+```bash
+WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
+```
+
+## Pemecahan masalah [#troubleshooting]
+
+<FAQ
+  items={[
+    {
+      question: 'Easy API gagal dimulai saat MCP diaktifkan',
+      answer: 'MCP memerlukan kunci Easy API. Atur apiKey di wa.config.*, isi WA_API_KEY, atau gunakan --api-key.',
+    },
+    {
+      question: 'Endpoint MCP mengembalikan 401',
+      answer: 'Atur klien MCP agar mengirim kunci Easy API sebagai X-API-Key.',
+    },
+    {
+      question: 'Daftar tool kosong',
+      answer: 'Periksa capabilities.mcpEnabled dan capabilities.mcpAvailable di /health, lalu periksa /meta/mcp-tools.json. Jika keduanya sesuai, pastikan klien mendukung MCP 2026-07-28, lalu panggil tools/list lagi.',
+    },
+    {
+      question: 'Pemanggilan tool melaporkan bahwa sesi belum siap',
+      answer: 'Selesaikan penautan akun WhatsApp pengujian. Tunggu sampai /health melaporkan session.ready, lalu coba lagi session.getWAVersion.',
+    },
+  ]}
+/>
+
+## Tanpa MCP [#without-mcp]
+
+Agen juga bisa menggunakan API HTTP langsung:
+
+- Dokumentasi interaktif di `http://localhost:8080/api-docs/` pada mesin Anda.
+- Skema OpenAPI di `/meta/swagger.json`.
+- Koleksi Postman di `/meta/postman.json`.
+
+Situs dokumentasi ini menyediakan `/llms.txt`, `/llms-full.txt`, dan Markdown
+per halaman di `/llms.mdx/docs/…` untuk agen yang membaca dokumentasi. Situs
+ini juga menyediakan `/.well-known/agent-skills.index.json` dan
+`/.well-known/api-catalog`. Semua itu mendeskripsikan open-wa. Untuk bertindak
+di WhatsApp, agen tetap harus terhubung ke Easy API Anda.
+
+## Panduan terkait [#related]
+
+- [Panduan mulai cepat](/docs/getting-started/quickstart) untuk membuat proyek dan menautkan akun pengujian.
+- [Pola agen AI](/docs/guides/ai-agent-patterns)
+- [Easy API](/docs/getting-started/easy-api)
+- [Keamanan dan deployment](/docs/operations/security-and-deployment)

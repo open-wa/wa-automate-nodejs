@@ -1,0 +1,132 @@
+---
+title: "Docker"
+description: "Jalankan Easy API di kontainer yang sudah menyertakan Chrome, dengan port privat dan data login yang tetap tersimpan setelah proses dimulai ulang."
+sourceHash: 3db14cb32953b850b0bbe99e1679e4f196089002
+---
+
+# Docker
+
+Image `openwa/wa-automate` menjalankan [Easy API](/docs/getting-started/easy-api) dengan Chrome dan pustaka sistem yang sudah terpasang. Atur konfigurasi melalui variabel lingkungan `WA_*`. Pasang direktori untuk menyimpan data login.
+
+## Jalankan kontainer [#run-the-container]
+
+```bash
+mkdir -p sessions
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  -e WA_SESSION_ID=sales \
+  -e WA_SESSION_DATA_PATH=/sessions \
+  -e WA_API_KEY="replace-with-a-long-random-key" \
+  openwa/wa-automate:latest
+```
+
+Fungsi setiap pengaturan:
+
+- `-p 127.0.0.1:8080:8080` membuka akses ke API hanya di mesin Anda. Image sudah menetapkan `WA_HOST=0.0.0.0` agar server menerima koneksi dari luar kontainer.
+- `WA_SESSION_DATA_PATH=/sessions` menyimpan file login `sales.data.json` di direktori yang dipasang agar tetap tersedia saat kontainer diganti. Konfirmasikan dengan [pemeriksaan setelah memulai ulang](#restart-and-confirm-the-login-survived).
+- `WA_API_KEY` melindungi setiap rute metode. Gunakan minimal 8 karakter.
+- `--init` membersihkan proses anak browser setelah proses tersebut berhenti.
+
+Pindai QR code yang tampil di log kontainer (`docker logs -f openwa-sales`), lalu periksa kesiapan sesi dari host:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Tunggu `connected: true` dan `session.ready: true` sebelum mengirim pesan. Port diikat ke loopback karena `/health` dapat memuat QR code untuk penautan.
+
+Tag `latest` berubah setiap kali ada rilis. Di lingkungan produksi, tetapkan image berdasarkan digest (`openwa/wa-automate@sha256:…`) agar versinya tidak berubah saat Anda memulai ulang kontainer.
+
+## Simpan secret di file env [#keep-secrets-in-an-env-file]
+
+```dotenv title=".env"
+WA_SESSION_ID=sales
+WA_SESSION_DATA_PATH=/sessions
+WA_API_KEY=replace-with-a-long-random-key
+```
+
+```bash
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v "$PWD/sessions:/sessions" \
+  --env-file .env \
+  openwa/wa-automate:latest
+```
+
+Jauhkan `.env` dari kontrol versi dan gunakan penyimpanan secret platform Anda di lingkungan produksi. Semua [opsi konfigurasi](/docs/guides/configuration-and-cli) bisa ditetapkan dengan cara yang sama. Gunakan `WA_` diikuti nama opsi dalam format snake case huruf kapital, misalnya `WA_LICENSE_KEY` untuk `licenseKey`.
+
+## Docker Compose [#docker-compose]
+
+```yaml title="compose.yaml"
+services:
+  openwa:
+    image: openwa/wa-automate:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./sessions:/sessions
+    environment:
+      WA_SESSION_ID: sales
+      WA_SESSION_DATA_PATH: /sessions
+      WA_API_KEY: ${WA_API_KEY:?Set WA_API_KEY in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
+
+```bash
+docker compose up
+```
+
+Pemeriksaan kesehatan ini hanya memastikan server HTTP merespons. Periksa status sesi untuk mengetahui apakah WhatsApp sudah tertaut.
+
+## Memori dan flag browser [#memory-and-browser-flags]
+
+Siapkan sekitar 700 MB hingga 1 GB RAM per sesi. Pada host kecil, tambahkan `--shm-size=1gb` untuk memberi Chrome lebih banyak memori bersama.
+
+<Callout type="warning" title="Hindari --single-process dan --no-zygote">
+Flag Chromium lama untuk menghemat memori ini mengganggu kerja browser dan menyebabkan error `Navigating frame was detached`. open-wa menghapusnya dari `chromiumArgs` kecuali jika Anda menetapkan `allowDangerousBrowserArgs: true`. Konfigurasi dengan flag tersebut tidak didukung.
+</Callout>
+
+Jika Chrome gagal berjalan atau berhenti, lihat [penanganan error](/docs/operations/error-handling).
+
+## Mulai ulang dan pastikan data login tetap tersimpan [#restart-and-confirm-the-login-survived]
+
+Data login tersimpan di file `<sessionId>.data.json` dalam `WA_SESSION_DATA_PATH`. Dalam contoh ini, lokasinya `/sessions/sales.data.json` di kontainer dan `./sessions/sales.data.json` di host. Jalankan pemeriksaan ini sekali setelah pemindaian pertama, sebelum Anda mengandalkan kontainer:
+
+1. **Pastikan file tersedia di host.**
+
+   ```bash
+   ls sessions/
+   ```
+
+   Daftar file mencantumkan `sales.data.json`. Jika file itu tidak ada, periksa volume atau `WA_SESSION_DATA_PATH`. Jika pengaturannya keliru, Anda perlu memindai QR code baru setelah memulai ulang.
+
+2. **Ganti kontainer.** Menghapus kontainer menguji lebih banyak daripada `docker restart` karena isi kontainer lama ikut terhapus:
+
+   ```bash
+   docker rm -f openwa-sales
+   ```
+
+   Jalankan lagi perintah `docker run` yang sama, dengan nilai `WA_SESSION_ID`, `WA_SESSION_DATA_PATH`, dan volume yang sama.
+
+3. **Pastikan sesi siap tanpa pemindaian.**
+
+   ```bash
+   curl -s http://127.0.0.1:8080/health
+   ```
+
+   Ulangi hingga response memuat `"connected": true` dan `"session": { "ready": true, ... }`. Kali ini, `docker logs openwa-sales` tidak menampilkan QR code.
+
+Jika QR code muncul, pastikan `sales.data.json` ada di `./sessions` dan nilai `WA_SESSION_ID` serta `WA_SESSION_DATA_PATH` sama seperti pada penggunaan pertama. Cadangkan file sebagaimana Anda mencadangkan kata sandi karena siapa pun yang menyalinnya bisa memakai akun Anda.
+
+## Langkah berikutnya [#next-steps]
+
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) membahas pemeriksaan lain sebelum pelanggan mulai mengandalkan layanan.
+- [Beberapa sesi](/docs/sessions/multiple-sessions) menunjukkan cara menjalankan satu kontainer per akun WhatsApp.
+- Beralih dari v4? Lihat [migrasi ke v5](/docs/upgrading/migrating-to-v5).

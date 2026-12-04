@@ -1,0 +1,391 @@
+---
+title: Referensi hook
+description: Temukan hook plugin untuk event siklus hidup, autentikasi, pesan, interseptor, rute, halaman, alat, dan pembersihan.
+sourceHash: 2b2e6766dfac177976b49c7f18be9a7909bcf084
+---
+
+# Referensi hook
+
+Hook menghubungkan plugin Anda ke host open-wa. Fungsi `init()` plugin mengembalikan handler dan fitur yang akan digunakan.
+
+Semua hook bersifat opsional. Gunakan hook yang diperlukan untuk tugas Anda.
+
+## Hook host sebelum event diteruskan ke plugin [#host-hooks-before-plugin-dispatch]
+
+Tetapkan `hooks` dalam konfigurasi host untuk membatasi plugin sebelum handler berjalan.
+
+```js
+export default {
+  hooks: {
+    chatFilter: {
+      allow: ['447123456789@c.us', '123456789@lid'],
+    },
+    beforeEvent: async ({ plugin, event, payload, sessionId }) => {
+      // Return false to skip this plugin handler.
+      return true;
+    },
+    beforeAction: async ({ plugin, method, args, sessionId }) => {
+      // Return false to block this plugin invocation before dispatch.
+      return true;
+    },
+  },
+};
+```
+
+`chatFilter.allow` berisi ID chat yang harus cocok persis. Cantumkan secara eksplisit ID nomor telepon dan
+ID LID yang sudah diverifikasi. Filter tidak menebak apakah dua ID merujuk pada orang
+yang sama. Daftar kosong memblokir semua chat. Hilangkan `chatFilter` agar chat
+dapat diakses tanpa pembatasan.
+
+Filter mencakup callback plugin bernama, callback penangkap semua event, dan subscription langsung
+ke `input.events`, termasuk `once`. Event yang diblokir tidak menghabiskan
+subscription sekali pakai. Event siklus hidup tetap diterima plugin. Jika filter chat dikonfigurasi,
+event chat yang ID chat-nya tidak dapat ditentukan akan diblokir.
+
+`runtime.invoke` milik plugin, metode klien, dan `client.ask` juga melewati
+hook tindakan. Host memeriksa parameter penerima yang terdaftar di skema. Metode panggilan yang sudah terikat
+tetap mengikuti cakupan chat panggilan tersebut. Jika pembatasan chat aktif, host memblokir operasi yang tidak dikenal dan operasi tulis
+yang tidak terkait chat. Pemanggilan yang ditolak melempar
+`PLUGIN_HOOK_REJECTED` dengan hasil `not_sent`. Jika hook event gagal,
+handler tidak berjalan. Hook kustom tidak dapat mengesampingkan `chatFilter`.
+
+Hook host ini berlaku untuk plugin. Bagian berikut menjelaskan hook listener
+yang dikembalikan oleh fungsi `init()` plugin.
+
+## Hook siklus hidup [#lifecycle-hooks]
+
+### `core.starting` [#corestarting]
+
+Dipicu saat sesi mulai berjalan.
+
+```ts
+'core.starting': async ({ config }) => {
+  // config is the global wa.config.js contents
+  logger.info('Session starting');
+}
+```
+
+**Payload** — `{ config: unknown }`, objek konfigurasi global.
+
+### `core.started` [#corestarted]
+
+Dipicu setelah sesi selesai dimulai.
+
+```ts
+'core.started': async () => {
+  logger.info('Session ready');
+  // Start one-time setup here
+}
+```
+
+### `core.stopping` [#corestopping]
+
+Dipicu saat sesi sedang ditutup.
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+}
+```
+
+**Payload** — `{ reason?: string }`, alasan sesi ditutup.
+
+### `client.ready` [#clientready]
+
+Dipicu saat klien WhatsApp sudah tersambung dan terautentikasi.
+
+```ts
+'client.ready': async ({ sessionId }) => {
+  logger.info('WhatsApp connected', { sessionId });
+}
+```
+
+**Payload** — `{ sessionId: string }`, ID sesi saat ini.
+
+## Hook autentikasi [#auth-hooks]
+
+### `auth.qr` [#authqr]
+
+Dipicu saat QR code dipancarkan.
+
+```ts
+'auth.qr': async ({ details }) => {
+  const qr = details?.qr;
+  const attempt = details?.attemptInThisCycle;
+  logger.info('QR code emitted', { attempt });
+  // Send the QR to your own display channel
+}
+```
+
+**Payload**
+
+- `details.qr`, string QR code
+- `details.attemptInThisCycle`, jumlah pemancaran QR pada siklus ini, jika tersedia
+
+Host saat ini memicu hook dari event QR internal, sehingga payload juga memuat envelope event (`correlationId`, `ts`, dan `step`). Payload tidak menyertakan properti `sessionId`.
+
+### `auth.authenticated` [#authauthenticated]
+
+Dipicu setelah autentikasi berhasil.
+
+```ts
+'auth.authenticated': async ({ details }) => {
+  if (!details?.isAuthenticated) return;
+  logger.info('Authenticated', { method: details.method });
+}
+```
+
+**Payload** — Envelope event dengan objek `details` yang berisi `isAuthenticated` dan `method` autentikasi jika diketahui. Hook ini tidak menerima properti `sessionId`.
+
+## Hook pesan [#message-hooks]
+
+### `message.received` [#messagereceived]
+
+Dipicu saat pesan diterima.
+
+```ts
+function getTextMessage(message: unknown) {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as { body?: unknown; from?: unknown; type?: unknown };
+  if (candidate.type !== 'chat') return null;
+  if (typeof candidate.body !== 'string' || typeof candidate.from !== 'string') {
+    return null;
+  }
+
+  return { body: candidate.body, from: candidate.from, type: 'chat' };
+}
+
+'message.received': async ({ message }) => {
+  const msg = getTextMessage(message);
+
+  if (!msg) return;
+
+  logger.info('Text message received', { from: msg.from });
+}
+```
+
+**Payload** — `{ message: unknown }`. Periksa properti yang diperlukan sebelum menggunakannya.
+
+Untuk mendeteksi jenis pesan, periksa properti `type`.
+
+- `'chat'`, pesan teks
+- `'image'`, gambar
+- `'video'`, video
+- `'audio'`, pesan suara atau pesan audio
+- `'document'`, dokumen atau file
+- `'sticker'`, stiker
+- `'location'`, lokasi yang dibagikan
+
+Untuk mendeteksi pesan grup, periksa `message.isGroupMsg` atau apakah properti `from` berakhiran `@g.us`.
+
+### `message.sent` [#messagesent]
+
+Hook ini saat ini melaporkan event `message.any`. Periksa payload jika Anda perlu membedakan pesan terkirim dari event pesan lain.
+
+```ts
+'message.sent': async ({ message }) => {
+  logger.info('Message sent', { message });
+}
+```
+
+**Payload** — `{ ctx: EventContext; message: unknown }`
+
+### `message.ack` [#messageack]
+
+Dipicu saat konfirmasi pesan diterima.
+
+```ts
+'message.ack': async ({ ack }) => {
+  logger.info('Message acknowledged', { ack });
+}
+```
+
+**Payload** — `{ ctx: EventContext; ack: unknown }`, konteks event dan nilai konfirmasi dari runtime.
+
+## Interseptor pesan [#message-interceptors]
+
+### `message.send.before` [#messagesendbefore]
+
+Tipe SDK mendeklarasikan hook ini, tetapi host tidak memanggilnya saat pesan dikirim. Mengembalikannya dari `init()` tidak mencegat pengiriman.
+
+```ts
+'message.send.before': async (
+  input: { to: string; content: unknown },
+  output: { content: unknown; metadata?: Record<string, unknown> }
+) => {
+  // Modify outgoing text before it is sent
+  if (typeof output.content === 'string') {
+    output.content = output.content.replace(/badword/g, '****');
+  }
+}
+```
+
+Contoh ini hanya menunjukkan bentuk tipe yang dideklarasikan. Selama host belum mendukung hook ini, gunakan wrapper eksplisit untuk panggilan `client.sendText()` Anda jika perlu menyaring pesan keluar.
+
+### `message.send.after` [#messagesendafter]
+
+Tipe SDK mendeklarasikan hook ini, tetapi host tidak memanggilnya setelah pesan dikirim. Mengembalikannya dari `init()` tidak akan menghasilkan event pengiriman.
+
+```ts
+'message.send.after': async (
+  input: { messageId: string; to: string },
+  output: { metadata?: Record<string, unknown> }
+) => {
+  output.metadata = { sentAt: Date.now() };
+}
+```
+
+Contoh ini hanya menunjukkan bentuk tipe yang dideklarasikan. Gunakan wrapper untuk panggilan pengiriman Anda jika perlu melakukan pencatatan setelah pesan dikirim.
+
+## Rute API [#api-routes]
+
+### `routes` [#routes]
+
+Kembalikan subaplikasi Hono untuk dipasang di `/plugins/<plugin-name>/`.
+
+```js
+import { Hono } from 'hono';
+
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => {
+      return c.json({ plugin: 'my-plugin', status: 'ok' });
+    });
+
+    app.post('/webhook', async (c) => {
+      const body = await c.req.json();
+      // handle incoming webhook
+      return c.json({ ok: true, body });
+    });
+
+    return app;
+  },
+})
+```
+
+Host memasang rute secara otomatis. Rute dapat diakses di `/plugins/<plugin-name>/`.
+
+Lihat **[Rute HTTP dalam plugin](/docs/plugins/hono-routes)** untuk detailnya.
+
+## Halaman dasbor [#dashboard-pages]
+
+### `pages` [#pages]
+
+Deklarasikan halaman plugin yang ingin Anda tampilkan di sidebar dasbor.
+
+```js
+init: async () => ({
+  pages: [{
+    path: '/',
+    title: 'Plugin Status',
+    icon: '📊',
+    order: 1,
+    description: 'Current plugin status and configuration',
+  }],
+})
+```
+
+**Properti**
+
+- `path`, segmen rute yang dideklarasikan. Gunakan `/` untuk entri dasbor saat ini.
+- `title`, judul yang ditampilkan di sidebar
+- `icon`, emoji atau nama ikon Lucide
+- `order`, metadata urutan opsional. Dasbor saat ini belum mengurutkan entri berdasarkan properti ini.
+- `description`, metadata opsional yang saat ini belum ditampilkan di dasbor
+
+Dasbor memakai deklarasi ini untuk manifest dan sidebar, lalu membuka tampilan status plugin standar. Hook ini tidak menambahkan layar plugin kustom.
+
+Lihat **[Halaman dasbor](/docs/plugins/dashboard-pages)** untuk detailnya.
+
+## Alat AI [#ai-tools]
+
+### `tool` [#tool]
+
+Deklarasikan alat yang dapat dihubungkan ke agen oleh integrasi host. Buat deskripsi dengan cakupan yang jelas, validasi argumen, dan hindari tindakan yang tidak boleh dijalankan agen. Endpoint MCP saat ini belum menyediakan alat yang dideklarasikan plugin. Lihat [Alat AI](/docs/plugins/ai-tools) untuk detail batasan tersebut.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendWelcomeMessage: {
+      description: 'Send a welcome message to a contact',
+      args: {
+        chatId: z.string().describe('The chat ID to send to'),
+        name: z.string().describe('The contact name'),
+      },
+      execute: async (args, context) => {
+        if (typeof args.chatId !== 'string' || typeof args.name !== 'string') {
+          return 'chatId and name must be strings';
+        }
+
+        await client.sendText(
+          args.chatId,
+          `Welcome, ${args.name}!`
+        );
+        context.logger.info('Welcome message sent', { sessionId: context.sessionId });
+        return `Welcome message sent to ${args.chatId}`;
+      },
+    },
+  },
+})
+```
+
+**Definisi alat**
+
+- `description`, deskripsi fungsi alat yang ditampilkan kepada agen AI
+- `args`, skema Zod untuk argumen
+- `execute`, fungsi implementasi
+
+**Konteks alat**
+
+- `sessionId`, ID sesi saat ini
+- `logger`, logger dengan cakupan khusus
+- `abort`, AbortSignal untuk pembatalan
+
+Konteks alat tidak menyertakan `client`. Alat yang memerlukan metode WhatsApp harus memakai `client` dari `init()` di dalam closure, seperti pada contoh di atas.
+
+Lihat **[Alat AI](/docs/plugins/ai-tools)** untuk detailnya.
+
+## Pembersihan [#cleanup]
+
+### `dispose` [#dispose]
+
+Dipanggil saat sesi ditutup. Gunakan hook ini untuk membebaskan sumber daya.
+
+```ts
+init: async ({ logger }) => ({
+  dispose: async () => {
+    // Close database connections
+    // Flush message queues
+    // Wait for in-flight requests
+    logger.info('Plugin disposed');
+  },
+})
+```
+
+## Penangkap semua event [#catch-all]
+
+### `event` [#event]
+
+Menerima setiap event publik. Gunakan hook ini untuk merespons event yang tidak memiliki hook khusus.
+
+```ts
+init: async ({ logger }) => ({
+  event: async ({ event, payload }) => {
+    logger.debug('Event received', { event, payload });
+  },
+})
+```
+
+**Input** — `{ event: string; payload: unknown }`
+
+Gunakan hook khusus jika tersedia. Hook khusus lebih mudah diuji dan mencegah penangkap semua event memproses setiap event.
+
+## Bacaan terkait [#related]
+
+- **[Buat plugin pertama Anda](/docs/plugins/getting-started)** — Membuat plugin pertama Anda
+- **[Referensi PluginClient](/docs/plugins/plugin-client)** — Metode klien yang tersedia
+- **[PluginInput](/docs/plugins/plugin-input)** — Input yang diterima plugin Anda

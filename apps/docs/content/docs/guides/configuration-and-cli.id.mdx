@@ -1,0 +1,258 @@
+---
+title: Konfigurasi dan CLI
+description: Konfigurasikan sesi dengan file konfigurasi, variabel lingkungan WA_, atau flag CLI Easy API, lalu muat plugin.
+sourceHash: 013260e7cd9d765393ae2326d388eefae352ec43
+---
+
+# Konfigurasi dan CLI
+
+open-wa memakai pengaturan yang sama di setiap antarmuka. Di SDK, teruskan pengaturan sebagai objek ke `create()`. Easy API membaca file konfigurasi, variabel lingkungan `WA_*`, dan flag CLI. Halaman ini menjelaskan kapan setiap sumber digunakan dan urutan prioritasnya.
+
+## Pengaturan umum [#common-settings]
+
+Gunakan [Pemeriksa konfigurasi](/docs/tools/config-checker) untuk memvalidasi pengaturan JSON dan memeriksa referensi variabel lingkungannya.
+
+- `sessionId`: Memberi nama sesi agar login tersimpan terpisah dari sesi lain.
+- `sessionDataPath`: Lokasi penyimpanan file login terenkripsi, `<sessionId>.data.json`. Nilai defaultnya adalah direktori kerja.
+- `headless`: Menjalankan browser di latar belakang (default) atau menampilkan jendelanya.
+- `useChrome` / `executablePath`: Memilih browser yang akan dijalankan.
+- `qrTimeout` / `authTimeout`: Waktu tunggu untuk pemindaian QR dan login.
+- `licenseKey`: Membuka [fitur berlisensi](/docs/licensing/pricing).
+- `chromiumArgs`: Argumen tambahan untuk browser, misalnya proxy keluar. Lihat [gunakan proxy keluar](/docs/guides/proxying-a-session).
+- `linkCode`: Login dengan [kode tautan](/docs/sessions/link-code) sebagai pengganti QR code.
+- `port`, `host`, `apiKey`: Menentukan alamat dan port tempat Easy API menerima koneksi serta kunci yang diperlukan. Secara default, Easy API memakai port `8080` pada `localhost` tanpa kunci.
+
+## Semua pengaturan [#every-setting]
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
+
+## Di SDK [#in-the-sdk]
+
+Teruskan pengaturan langsung ke `create()`:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  headless: true,
+  qrTimeout: 0,
+  authTimeout: 60,
+  licenseKey: process.env.WA_LICENSE_KEY,
+});
+```
+
+`create()` hanya menggunakan objek yang Anda berikan. Metode ini tidak membaca variabel lingkungan `WA_*` atau mencari file konfigurasi. Baca variabel lingkungan sendiri seperti contoh di atas, atau impor file konfigurasi dan teruskan isinya. Proyek yang dibuat dengan `npm init @open-wa` menggunakan cara ini.
+
+## Di Easy API [#in-the-easy-api]
+
+Easy API (`npx @open-wa/wa-automate`) menggabungkan empat sumber. Sumber yang lebih bawah dalam daftar memiliki prioritas lebih tinggi:
+
+1. Nilai default dari skema
+2. File konfigurasi
+3. Variabel lingkungan `WA_*`
+4. Flag CLI
+
+Array diganti secara keseluruhan. Jadi, daftar `plugins` dari sumber dengan prioritas lebih tinggi menggantikan daftar dari sumber sebelumnya.
+
+### File konfigurasi [#config-files]
+
+CLI mencari file konfigurasi di direktori saat ini dan menggunakan kecocokan pertama:
+
+1. Kunci `wa` di `package.json`
+2. `wa.config.js`, `wa.config.cjs`, `wa.config.mjs`
+3. `wa.config.ts`, `wa.config.mts`, `wa.config.cts`
+4. `wa.config.json`
+5. `.warc`, `.warc.json`
+6. `cli.config.js`, `cli.config.json`
+
+Gunakan `--config ./path/to/file` untuk memuat file tertentu. File konfigurasi bisa mengekspor objek atau fungsi yang mengembalikan objek. File TypeScript dapat digunakan langsung.
+
+<Tabs items={['TypeScript', 'JSON']}>
+<Tab value="TypeScript">
+
+```ts title="wa.config.ts"
+import { defineConfig } from '@open-wa/config';
+
+export default defineConfig({
+  sessionId: 'sales',
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey: process.env.WA_API_KEY,
+  sessionDataPath: process.env.WA_SESSION_DATA_PATH,
+  licenseKey: process.env.WA_LICENSE_KEY,
+  qrTimeout: 0,
+});
+```
+
+</Tab>
+<Tab value="JSON">
+
+```json title="wa.config.json"
+{
+  "sessionId": "sales",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "qrTimeout": 0
+}
+```
+
+Sediakan secret seperti `apiKey` dan `licenseKey` melalui variabel lingkungan agar nilainya tersimpan di luar file JSON.
+
+</Tab>
+</Tabs>
+
+### Variabel lingkungan [#environment-variables]
+
+Setiap pengaturan bisa diisi dengan variabel `WA_`. Setelah awalan dihapus, nama sisanya dikonversi dari `SNAKE_CASE` ke nama pengaturan dalam camelCase. Contohnya, `WA_SESSION_ID` mengisi `sessionId`. Nilai dikonversi sesuai dengan tipe pengaturan:
+
+- `true`, `1`, `yes`, dan `on` menjadi `true`. `false`, `0`, `no`, dan `off` menjadi `false`.
+- String berisi angka dikonversi menjadi angka untuk pengaturan numerik.
+- Nilai yang diawali `{` atau `[` dibaca sebagai JSON untuk pengaturan objek dan array.
+
+| Variabel | Pengaturan |
+| --- | --- |
+| `WA_SESSION_ID` | `sessionId` |
+| `WA_PORT` | `port` |
+| `WA_HOST` | `host` |
+| `WA_API_KEY` | `apiKey` |
+| `WA_SESSION_DATA_PATH` | `sessionDataPath` |
+| `WA_LICENSE_KEY` | `licenseKey` |
+| `WA_LINK_CODE` | `linkCode` |
+| `WA_HEADLESS` | `headless` |
+| `WA_USE_CHROME` | `useChrome` |
+| `WA_QR_TIMEOUT` | `qrTimeout` |
+| `WA_AUTH_TIMEOUT` | `authTimeout` |
+| `WA_PLUGINS` | `plugins` (array JSON) |
+| `WA_PLUGIN_CONFIG` | `pluginConfig` (objek JSON) |
+
+Beberapa nama merupakan pengecualian. `WA_DEBUG` mengisi `devtools`, `WA_BROWSER_WS_ENDPOINT` mengisi `browserWSEndpoint`, `WA_BYPASS_CSP` mengisi `bypassCSP`, dan `WA_USE_LIGHTPANDA` mengisi `useLightpanda`. Kunci enkripsi sesi juga menerima `OPENWA_SESSION_DATA_ENCRYPTION_KEY` dan `OPENWA_SESSION_DATA_ENCRYPTION_KEY_FILE`. Nama lain seperti `PORT` atau `API_KEY` diabaikan. Petakan nama tersebut di file konfigurasi jika platform Anda menggunakannya.
+
+### Flag CLI [#command-line-flags]
+
+| Flag | Pengaturan | Deskripsi |
+| --- | --- | --- |
+| `--session-id sales` | `sessionId` | Memberi nama sesi. |
+| `--port 8080`, `-p` | `port` | Port untuk menerima koneksi. |
+| `--host 127.0.0.1`, `-h` | `host` | Alamat untuk menerima koneksi. |
+| `--api-key "key"`, `--key`, `-k` | `apiKey` | Mewajibkan header `X-API-Key` pada request API. Atur kunci sebelum API bisa diakses dari luar mesin Anda. |
+| `--license-key "key"`, `-l` | `licenseKey` | Kunci lisensi untuk fitur berlisensi. |
+| `--config ./wa.config.ts`, `-c` | — | Memuat file konfigurasi tertentu. |
+| `--headless`, `--headful` | `headless` | Menjalankan browser dengan jendela tersembunyi atau terlihat. |
+| `--use-chrome`, `--use-chromium`, `--use-lightpanda` | browser | Memilih browser yang akan dijalankan. |
+| `--qr-timeout 0` | `qrTimeout` | Waktu tunggu pemindaian QR dalam detik. `0` berarti menunggu tanpa batas. |
+| `--no-dashboard`, `--dashboard-port` | `dashboard`, `dashboardPort` | Menonaktifkan dasbor atau memindahkannya ke port lain. |
+| `--no-ezqr` | `ezqr` | Menonaktifkan endpoint `/qr`. |
+| `--ephemeral` | `ephemeral` | Login tetap disimpan ke file sesi meski flag ini aktif. |
+| `--log-console`, `--log-level`, `--verbose` | logging | Mencetak log browser, mengatur level log, atau menampilkan output debug. |
+| `--sandbox-chats`, `--sandbox-isolation` | `sandboxChats` | Mengisolasi kode yang dijalankan atas nama chat. Lihat bagian di bawah. |
+| `--mcp` | `mcp.enabled` | Mengaktifkan [server MCP](/docs/guides/mcp) di `/mcp`. |
+| `--router` | `router` | Menghubungkan sesi berlisensi ke router open-wa untuk mendapatkan alamat HTTPS publik. Lihat [penyiapan ChatGPT](/docs/guides/chatgpt-always-on). |
+| `--pm2`, `--name` | — | Menjalankan proses di bawah PM2 dengan nama yang ditetapkan. |
+
+Kode tautan tidak memiliki flag. Atur `linkCode` di file konfigurasi atau gunakan `WA_LINK_CODE`. Kode akan tercetak di terminal.
+
+Misalnya, perintah ini:
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --license-key "$WA_LICENSE_KEY"
+```
+
+setara dengan file konfigurasi berikut:
+
+```ts
+export default {
+  sessionId: 'sales',
+  apiKey: process.env.WA_API_KEY,
+  licenseKey: process.env.WA_LICENSE_KEY,
+};
+```
+
+### Pilih browser [#choose-a-browser]
+
+CLI tidak mengunduh browser saat diinstal. Secara default, CLI memakai Google Chrome yang sudah terpasang. Jika Chrome tidak ditemukan, CLI menanyakan browser mana yang perlu diunduh:
+
+- **Chrome for Testing** mendukung semua fitur, termasuk video dan media.
+- **Chromium** mungkin tidak mendukung beberapa codec audio dan video berpemilik.
+- **Lightpanda** ringan, tetapi dukungannya untuk WhatsApp masih eksperimental. Lightpanda tidak mendukung rendering, video, atau tangkapan layar.
+
+`--use-chrome`, `--use-chromium`, dan `--use-lightpanda` (atau `--lightpanda`) memilih browser secara langsung dan mengunduhnya jika diperlukan. Unduhan disimpan di cache per pengguna dan pilihan Anda disimpan. Jika saat pertama kali dijalankan belum ada browser dan CLI tidak bisa bertanya lewat terminal, gunakan salah satu flag tersebut. Atur `browser.download: 'never'` untuk melarang unduhan.
+
+Mode Lightpanda mengunduh Lightpanda 1.0.5 saat pertama digunakan. Endpoint `/qr` dan QR di terminal tetap berfungsi. Mode ini masih eksperimental. Penautan, mulai ulang dari login yang disimpan, serta pengiriman teks dan gambar berfungsi. Pengiriman stiker dan audio, Live Portal, serta tangkapan layar belum tersedia. Semakin lama sesi login berjalan, penggunaan memori dan CPU saat ini makin tinggi dibandingkan Chrome. Gunakan Chrome untuk proses yang perlu berjalan lama.
+
+### Flag yang belum berfungsi [#flags-that-do-nothing-yet]
+
+Flag lama ini masih diterima dan hanya menampilkan peringatan:
+
+| Flag | Gunakan |
+| --- | --- |
+| `--webhook`, `-w` | Muat `@open-wa/integration-webhook`. Lihat [terima webhook](/docs/guides/receive-webhooks). |
+| `--ready-webhook`, `--stats`, `--generate-api-docs`, `--tunnel` | Belum ada pengganti. Dokumentasi API selalu tersedia di `/api-docs/`. |
+| `--chatwoot-url`, `--twilio-webhook`, `--bot-press-url` | Gunakan [integrasi Chatwoot](/docs/guides/chatwoot) atau plugin lain. |
+
+CLI tidak membaca `--api-host`. Gunakan `--host` untuk mengatur alamat penerima koneksi. `--mcp` mengaktifkan MCP dengan pengaturan default. Atur opsi MCP lainnya di file konfigurasi, termasuk tujuan pengiriman kode persetujuan.
+
+## Kode chat dalam sandbox [#sandboxed-chat-code]
+
+`sandboxChats` mengisolasi kode atau tool yang secara eksplisit diminta oleh chat untuk dijalankan melalui `executeInChatSandbox`. Opsi ini tidak mengubah handler pesan biasa atau menjalankan browser per chat. Nilai `true` menggunakan kebijakan proses. Nilai objek menentukan batas isolasi dan batas resource:
+
+```ts
+export default defineConfig({
+  sandboxChats: {
+    isolation: 'container', // worker | process | container
+    timeoutMs: 30_000,
+    idleTimeoutMs: 300_000,
+    memoryMb: 256,
+    concurrency: 1,
+    filesystem: 'none', // none | read-only | workspace
+    network: 'none', // none | allowlist
+    networkAllowlist: [],
+    env: 'none',
+    capabilities: ['sendText'],
+  },
+});
+```
+
+Gunakan `container` untuk kode yang tidak Anda percayai. `process` menghapus akses ke variabel global, lingkungan proses, dan sistem file, serta membatasi waktu, memori, dan output. Model izin Node memberikan lapisan perlindungan tambahan dengan cakupan terbatas. `worker` hanya menjaga ketersediaan saat menjalankan kode tepercaya. Kebijakan worker dan proses menolak akses sistem file, jaringan, dan lingkungan proses. Untuk akses tersebut, gunakan `container`.
+
+## Plugin [#plugins]
+
+`plugins` mencantumkan plugin yang akan dimuat, sebagai nama paket npm atau path file. Setiap modul harus memiliki ekspor default atau ekspor bernama `plugin`.
+
+```ts
+export default {
+  plugins: [
+    '@open-wa/integration-webhook',
+    '@open-wa/integration-chatwoot',
+    './plugins/my-local-plugin',
+  ],
+};
+```
+
+`pluginConfig` berisi pengaturan setiap plugin dengan nama plugin (`meta.name`) sebagai kuncinya. Nama itu bisa berbeda dari nama paket. Jika plugin mendefinisikan skema konfigurasi, open-wa memvalidasi pengaturannya sebelum menjalankannya.
+
+```ts
+export default {
+  plugins: ['@open-wa/integration-webhook', './plugins/moderation'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://your-app.example/webhooks/open-wa',
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+    moderation: { apiKey: process.env.MODERATION_API_KEY },
+  },
+};
+```
+
+## Simpan secret di luar file konfigurasi [#keep-secrets-out-of-config]
+
+Baca `apiKey`, `licenseKey`, secret webhook, dan token plugin dari lingkungan proses agar nilainya tidak tertulis di file yang Anda commit. Cantumkan `.env` di `.gitignore` dan gunakan penyimpanan secret dari platform Anda di produksi. Hindari mencatat seluruh objek konfigurasi ke log karena `pluginConfig` sering memuat token. Lihat contoh lengkap di [Secret konfigurasi](/docs/guides/config-secrets).
+
+## Panduan terkait [#related]
+
+- [Penjelajah konfigurasi](/docs/guides/config-explorer)
+- [Event sesi](/docs/sessions/session-events)
+- [Jalankan di produksi](/docs/operations/go-to-production)

@@ -1,0 +1,87 @@
+---
+title: "Deteksi logout"
+description: "Ketahui saat koneksi sesi terputus atau perangkat dilepas dari ponsel, jeda pengiriman, dan beri tahu orang yang bisa menautkannya kembali."
+sourceHash: 69c7517abc4aa4d831bd7e1d6edc37eafd11aa40
+---
+
+# Deteksi logout
+
+Sesi bisa berhenti berfungsi saat proses Node.js masih berjalan, misalnya karena koneksi jaringan terputus atau seseorang melepas perangkat dari ponsel. Pantau status sesi dan event logout agar Anda bisa segera menjeda pengiriman dan meminta bantuan saat akun perlu ditautkan kembali.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sales' });
+
+client.onStateChanged((state) => {
+  console.log('Session state:', state);
+});
+
+client.onLogout(({ reason }) => {
+  console.error('WhatsApp unlinked this session', reason);
+});
+```
+
+## Status sesi [#session-states]
+
+`onStateChanged` menerima satu nilai berikut, sedangkan `client.getState()` mengembalikan nilai saat ini:
+
+| Status | Arti |
+| --- | --- |
+| `STARTING` | Browser dan WhatsApp Web sedang dimuat. |
+| `AUTHENTICATING` | Sesi menunggu pemindaian QR code atau kode tautan, atau sedang memulihkan data login tersimpan. |
+| `READY` | Sesi bisa mengirim dan menerima pesan. |
+| `DISCONNECTED` | Koneksi terputus setelah startup. Koneksi bisa pulih sendiri, tetapi perangkat mungkin telah dilepas. |
+| `STOPPED` | Client sudah berhenti. Jalankan kembali untuk menyambungkan sesi. |
+
+`onLogout` dipanggil saat perangkat dilepas dari ponsel. Untuk memulihkan sesi, pindai QR code baru atau masukkan kode tautan.
+
+Di Easy API, baca informasi yang sama dari `/health`, yaitu `connected`, `session.state`, dan `session.ready`.
+
+## Pulihkan sesi dalam urutan ini [#recover-in-this-order]
+
+1. Catat perubahan beserta ID sesi, status sebelum dan sesudahnya, alasan, dan waktu.
+2. Jeda pengiriman keluar untuk sesi tersebut agar antrean berhenti mencoba mengirim melalui sesi yang terputus.
+3. Jika statusnya `DISCONNECTED`, tunggu sebentar agar open-wa bisa menyambung kembali dengan data login tersimpan.
+4. Jika sesi kembali ke `READY`, kirim pesan dari antrean yang dijeda secara bertahap, lalu tutup insiden.
+5. Jika `onLogout` dipanggil, atau sesi tetap di `AUTHENTICATING` sambil menunggu QR code, hentikan pengiriman otomatis dan beri tahu orang yang dapat menautkan kembali akun.
+6. Jika koneksi terus terputus, biarkan sesi offline sampai seseorang memeriksanya.
+
+Batasi upaya pemulihan. Beri satu kesempatan untuk menyambung kembali dan lakukan satu kali restart setelah jeda. Setelah itu, kirim pemberitahuan.
+
+## Kapan perlu menautkan ulang [#when-you-need-to-link-again]
+
+Saat proses dimulai ulang, open-wa menggunakan kembali data login tersimpan jika perangkat masih tercantum di ponsel. Jika file sesi hilang atau perangkat sudah dilepas dari ponsel, pindai QR code baru atau gunakan kode tautan. Lihat [Login dan pertahankan sesi](/docs/sessions/authentication).
+
+Pertahankan data sesi saat koneksi pertama kali terputus. Sebagian besar gangguan jaringan bisa pulih dengan data login yang ada. Jika data dihapus, perangkat harus ditautkan ulang.
+
+## Kirim pemberitahuan saat status sesi berubah [#alert-on-state-not-only-on-process-exits]
+
+Cara ini mendeteksi sesi yang sudah tidak tertaut meskipun proses Node.js masih berjalan:
+
+```ts
+const lastState = new Map<string, string>();
+
+function report(sessionId: string, next: string, reason?: string) {
+  const previous = lastState.get(sessionId) ?? 'unknown';
+  lastState.set(sessionId, next);
+  console.log('session_state_changed', { sessionId, previous, next, reason, at: new Date().toISOString() });
+
+  if (next === 'DISCONNECTED' || next === 'LOGGED_OUT') {
+    notifyOps(`WhatsApp session ${sessionId} moved from ${previous} to ${next}`);
+  }
+}
+
+client.onStateChanged((state) => report(client.sessionId, state));
+client.onLogout(({ reason }) => report(client.sessionId, 'LOGGED_OUT', reason));
+```
+
+`notifyOps` mewakili sistem panggilan siaga atau pemberitahuan chat yang Anda gunakan. Penghitung yang berguna antara lain `session_state_change_total`, `session_disconnect_total`, dan `session_relink_required_total`.
+
+## Tindakan yang tidak boleh diulang otomatis [#what-not-to-retry-automatically]
+
+- Jeda pengiriman saat sesi logout atau tertahan karena menunggu QR code.
+- Hindari membuat QR code baru terus-menerus. Beri tahu orang yang dapat memindainya.
+- Pertahankan data sesi saat koneksi terputus. Hindari menghapus dan membuatnya ulang setiap kali.
+- Hindari mengirim antrean keluar yang besar sekaligus setelah koneksi berulang kali terputus. Lonjakan pengiriman meningkatkan risiko pembatasan akun.
+- Tangani kegagalan login berulang sebagai insiden agar masalahnya tidak tersembunyi oleh supervisor yang terus memulai ulang proses.

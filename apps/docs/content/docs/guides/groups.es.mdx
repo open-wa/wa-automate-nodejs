@@ -1,0 +1,63 @@
+---
+title: "Grupos"
+description: "Crea grupos, agrega y administra participantes, comparte enlaces de invitación y reacciona cuando alguien se une al grupo o lo abandona."
+sourceHash: 8ca7ac71f4d004bbbf04f28b4c83151419c5d3f3
+---
+
+# Grupos
+
+WhatsApp asigna los IDs de grupo. Conserva el ID completo que te dé un método o un mensaje. El nombre del grupo y los números de los participantes no permiten construirlo. La [guía de IDs de chat](/docs/guides/chatid-primer) explica los formatos de ID y los enlaces de invitación. Los ejemplos usan un `client` que devuelve `create()`.
+
+Para trabajar con grupos vinculados, administrar una comunidad entera y usar grupos de avisos, consulta [Administra comunidades con OpenWA](/docs/guides/communities).
+
+## Crea un grupo [#create-a-group]
+
+`createGroup` requiere una [licencia](/docs/licensing/pricing). Devuelve un objeto con el `gid` del grupo nuevo, o `null` si no se creó el grupo. La cuenta también debe tener permiso para agregar a cada contacto de la lista.
+
+```ts
+const created = await client.createGroup('Support updates', ['447700900000@c.us']);
+if (!created?.gid) throw new Error('The group was not created');
+
+const groupId = created.gid;
+```
+
+## Administra a los participantes [#manage-participants]
+
+`addParticipant`, `removeParticipant`, `promoteParticipant` y `demoteParticipant` modifican a un participante a la vez. La cuenta debe ser administradora del grupo. Cada método devuelve `true` solo cuando el cambio se realiza correctamente.
+
+```ts
+const added = await client.addParticipant(groupId, '447700900000@c.us');
+if (!added) console.error('The participant was not added');
+```
+
+La [referencia de métodos de grupos](/docs/reference/client/groups#addparticipant) enumera las firmas exactas. Para actuar solo sobre mensajes de ciertos grupos, consulta [Grupos y mensajes directos](/docs/guides/group-filtering).
+
+## Enlaces de invitación [#invite-links]
+
+`getGroupInviteLink` devuelve un enlace que permite unirse al grupo. El grupo conserva su propio ID. `revokeGroupInviteLink` invalida el enlace actual para que puedas compartir uno nuevo. Para unirte mediante un enlace con `joinGroupViaLink`, necesitas una [licencia](/docs/licensing/pricing). Si te unes correctamente, la promesa se resuelve con el ID del grupo.
+
+```ts
+const inviteUrl = await client.getGroupInviteLink(groupId);
+const result = await client.joinGroupViaLink(inviteUrl);
+
+if (typeof result === 'string') console.log('Joined group:', result);
+else console.error('The invite did not return a group ID:', result);
+```
+
+En la Easy API, `joinGroupViaLink` también acepta `returnChatObj` para devolver el objeto del chat en lugar del ID.
+
+## Consulta y cambia los detalles de un grupo [#read-and-change-group-details]
+
+La [referencia de métodos de grupos](/docs/reference/client/groups) enumera `getGroupInfo`, `getGroupMembers`, `getGroupAdmins`, `setGroupTitle`, `setGroupDescription`, `setGroupIcon` y las opciones exclusivas de administradores. Incluye sus rutas en la Easy API.
+
+## Reacciona a cambios en los miembros del grupo [#react-to-membership-changes]
+
+`onParticipantsChanged` observa un grupo. `onGlobalParticipantsChanged` observa todos los grupos a los que pertenece la cuenta.
+
+```ts
+client.onGlobalParticipantsChanged((change) => {
+  console.log(change.groupId, change.action, change.participantIds, change.by);
+});
+```
+
+`action` puede ser `add`, `remove`, `promote`, `demote`, `invite` o `leave`. Si se conoce al participante que hizo el cambio, `by` lo identifica. Cada callback describe un solo cambio. Si los pasos siguientes dependen de quiénes integran el grupo, mantén tu propio registro de miembros. Por HTTP, el mismo cambio llega como evento `group.participants.changed.global`. Consulta [Recibe mensajes](/docs/guides/receive-messages).

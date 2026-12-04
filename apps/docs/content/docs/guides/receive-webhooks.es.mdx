@@ -1,0 +1,316 @@
+---
+title: Recibir webhooks con Node.js y Express
+description: Recibe un evento entrante de open-wa en Express, verifica el secreto compartido y confirma que el receptor devuelva HTTP 204.
+sourceHash: bdbca74a05563177befc3989040af816667ae3df
+---
+
+# Recibir webhooks con Node.js y Express
+
+Recibe mensajes de WhatsApp en tu backend como eventos HTTP. Primero, envía un
+evento de prueba `message.received` a un receptor local de Express. El receptor debe devolver
+HTTP `204` con el secreto compartido correcto y `401` si falta. Necesitas Node.js
+22.21.1 o una versión posterior, npm y curl. Para recibir un evento real, también necesitas una
+cuenta de prueba de WhatsApp que puedas vincular a la Easy API.
+
+Este flujo usa la sesión de WhatsApp Web de open-wa. Si registraste tu número
+en la API Cloud de WhatsApp de Meta, consulta [el flujo de Meta](#official-meta-whatsapp-cloud-api-webhooks).
+
+## Ejecutar el receptor [#run-the-receiver]
+
+Para explorar un webhook que ya recibiste, pégalo en el [inspector de payloads de webhooks](/docs/tools/webhook-inspector).
+
+```bash
+mkdir receiver && cd receiver
+npm init -y
+npm install express
+```
+
+```js title="receiver.mjs"
+import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
+
+const secret = Buffer.from(process.env.WEBHOOK_SECRET?.trim() ?? '', 'utf8');
+if (secret.length === 0) throw new Error('Set WEBHOOK_SECRET before starting the receiver');
+
+function checkSecret(req, res, next) {
+  const supplied = Buffer.from(req.get('X-Webhook-Secret') ?? '', 'utf8');
+  if (supplied.length !== secret.length || !timingSafeEqual(supplied, secret)) {
+    return res.status(401).send('Unauthorized');
+  }
+  next();
+}
+
+const app = express();
+
+app.post('/webhooks/open-wa', checkSecret, express.json({ limit: '2mb' }), (req, res) => {
+  if (req.body?.event === 'message.received') {
+    if (typeof req.body.payload?.message?.id !== 'string') return res.sendStatus(400);
+    console.log('Received message.received');
+  }
+  res.sendStatus(204);
+});
+
+app.listen(3000, '127.0.0.1', () => {
+  console.log('Receiver listening on http://127.0.0.1:3000/webhooks/open-wa');
+});
+```
+
+Genera un secreto compartido con
+`node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Usa el
+mismo valor en ambas terminales. El receptor valida `X-Webhook-Secret` antes de
+analizar el cuerpo JSON y limita su tamaño a 2 MB.
+
+```bash
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+node receiver.mjs
+```
+
+## Probar con una solicitud de ejemplo [#test-it-with-a-sample-request]
+
+En otra terminal, asigna a `WEBHOOK_SECRET` el mismo valor que generaste y envía este evento de prueba.
+
+```bash
+curl -i http://127.0.0.1:3000/webhooks/open-wa \
+  -H 'Content-Type: application/json' \
+  -H "X-Webhook-Secret: $WEBHOOK_SECRET" \
+  -d '{"webhookId":"test","sessionId":"webhook-test","event":"message.received","payload":{"message":{"id":"false_447700900123@c.us_3EB0C7D5E4A1B2","from":"447700900123@c.us","body":"Hello"}},"timestamp":1763560000123}'
+```
+
+Debes ver `HTTP/1.1 204 No Content` y `Received message.received` en la
+terminal del receptor. El ejemplo registra solo el nombre del evento. Repite la solicitud
+sin el encabezado `X-Webhook-Secret` para ver `401 Unauthorized`. Así
+compruebas el receptor de forma local. Para probar la entrega desde WhatsApp,
+[configura open-wa para enviar los eventos al receptor](#point-open-wa-at-the-receiver).
+
+## Webhooks de la API Cloud oficial de Meta [#official-meta-whatsapp-cloud-api-webhooks]
+
+El plugin de open-wa envía solicitudes `POST` desde el proceso de la Easy API con
+una estructura externa que contiene `event` y `payload`. El encabezado `X-Webhook-Secret` de esta guía
+contiene un secreto compartido que configuras en el emisor y en el receptor.
+
+Meta envía webhooks desde la API Cloud de WhatsApp a tu URL HTTPS pública de callback.
+Durante la configuración, Meta envía una solicitud `GET` con `hub.mode`, `hub.verify_token` y
+`hub.challenge`. Comprueba que el modo sea `subscribe` y que el token coincida.
+Luego devuelve el valor de desafío con HTTP `200`. Para solicitudes `POST` de eventos, usa el secreto de tu app de
+Meta y el cuerpo sin procesar de la solicitud para verificar el HMAC de `X-Hub-Signature-256`.
+Luego confirma la recepción con HTTP `200`. El payload incluye
+`object: "whatsapp_business_account"` y un arreglo `entry[]`. Los mensajes entrantes
+están en `entry[].changes[].value.messages[]`. Usa un manejador de callback independiente
+que cumpla la verificación y el formato de payload de Meta.
+
+[Verificación de webhooks de Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/)
+· [Ejemplos de payloads de la API Cloud de WhatsApp de Meta](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api)
+
+## Configurar open-wa para enviar eventos al receptor [#point-open-wa-at-the-receiver]
+
+La Easy API entrega eventos mediante el plugin `@open-wa/integration-webhook`.
+Instala la Easy API y el plugin en un directorio nuevo.
+
+```bash
+npm init -y
+npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
+```
+
+Luego agrega lo siguiente a `wa.config.mjs` en ese directorio.
+
+```js title="wa.config.mjs"
+const webhookSecret = process.env.WEBHOOK_SECRET?.trim();
+if (!webhookSecret) throw new Error('Set WEBHOOK_SECRET before starting open-wa');
+
+export default {
+  sessionId: 'webhook-test',
+  host: '127.0.0.1',
+  port: 8080,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'http://127.0.0.1:3000/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': webhookSecret },
+    },
+  },
+};
+```
+
+Si elegiste **Webhooks** en el [generador de proyectos](/docs/getting-started/quickstart/generator-options),
+usa el archivo `wa.config.js` que ya existe. Asigna a `WEBHOOK_URL` en `.env`
+la URL del receptor local. Copia la declaración de `webhookSecret` y su condición de validación en el archivo.
+Luego agrega la entrada `headers` a `pluginConfig.webhook`.
+
+Deja el receptor en ejecución e inicia open-wa con el mismo secreto.
+
+```bash
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+npx wa-automate --config ./wa.config.mjs
+```
+
+En un proyecto generado, usa `npm start` en lugar del comando `npx`.
+
+Escanea el QR code con tu cuenta de prueba. Envía un mensaje de prueba al número
+vinculado desde otra cuenta que controles. El receptor debe registrar
+`Received message.received` otra vez. En producción, asigna a `url` la dirección HTTPS de tu backend.
+Puedes usar las mismas opciones `plugins` y `pluginConfig` cuando las pasas a
+`create()` en el SDK.
+
+## Estructura externa del evento [#the-envelope]
+
+Cada entrega es un cuerpo JSON con los mismos campos externos. Este ejemplo muestra algunos campos de un mensaje de texto. `payload` contiene el evento y la [referencia del payload de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) define cada campo.
+
+```json
+{
+  "webhookId": "0f5d6a52-2ff2-43d5-9d0d-9c0c8dd5f9d1",
+  "sessionId": "webhook-test",
+  "event": "message.received",
+  "payload": {
+    "message": {
+      "id": "false_447700900123@c.us_3EB0C7D5E4A1B2",
+      "from": "447700900123@c.us",
+      "body": "Hello, I need help with my order",
+      "type": "chat",
+      "timestamp": 1763560000,
+      "fromMe": false,
+      "isGroupMsg": false
+    }
+  },
+  "timestamp": 1763560000123
+}
+```
+
+| Qué necesitas | Qué campo leer |
+| --- | --- |
+| El remitente, para responderle | `payload.message.from` |
+| El texto | `payload.message.body`, o `payload.message.caption` para mensajes multimedia |
+| Una clave para omitir duplicados | `payload.message.id`, o el encabezado `Idempotency-Key` si la persistencia está activada |
+
+El plugin asigna `webhookId` al inicializarse y lo reutiliza en todos sus eventos, así que ese valor no distingue un evento de otro. La mayoría de las integraciones usan estos eventos:
+
+| Evento | Payload |
+| --- | --- |
+| `message.received` | `payload.message` para un mensaje entrante ([payload](/docs/reference/event-contracts/generated/webhook_message_received)) |
+| `message.any` | `payload.message` para mensajes entrantes y salientes ([payload](/docs/reference/event-contracts/generated/webhook_message_any)) |
+| `message.deleted` | `payload.messageId`, `payload.chatId` y el campo opcional `payload.by` |
+| `ack.changed` | `payload.ack` con el estado de entrega o lectura ([payload](/docs/reference/event-contracts/generated/webhook_ack_changed)) |
+| `session.state.changed` | `payload.details.prev` y `payload.details.next` ([payload](/docs/reference/event-contracts/generated/webhook_session_state_changed)) |
+| `session.logout` | `payload.details.reason` cuando se cierra la sesión ([payload](/docs/reference/event-contracts/generated/webhook_session_logout)) |
+| `group.participants.changed.global` | `payload.change` con la persona que entró o salió |
+
+Los [contratos de eventos](/docs/reference/event-contracts) y el [documento de AsyncAPI](/asyncapi.json) describen todos los eventos.
+
+## Guardar cada evento una sola vez [#store-each-event-once]
+
+El receptor anterior registra el nombre del evento. En producción, guarda cada evento antes de confirmar su recepción. Así evitas perderlo o procesarlo dos veces si hay un reintento o un reinicio. Esta versión verifica el mismo secreto, guarda cada evento una sola vez en SQLite y devuelve `204`. Deja las operaciones más lentas, como llamar a un modelo de IA o a un CRM, para después de responder.
+
+```js title="receiver.mjs"
+import express from 'express';
+import Database from 'better-sqlite3';
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+const secret = process.env.WEBHOOK_SECRET?.trim();
+if (!secret) throw new Error('Set WEBHOOK_SECRET before starting the receiver');
+const secretBytes = Buffer.from(secret, 'utf8');
+
+const db = new Database('./webhook-inbox.sqlite');
+db.exec(`CREATE TABLE IF NOT EXISTS inbox (
+  idempotency_key TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  envelope TEXT NOT NULL
+)`);
+const insert = db.prepare('INSERT OR IGNORE INTO inbox VALUES (?, ?, ?, ?, ?)');
+
+function checkSecret(req, res, next) {
+  const supplied = Buffer.from(req.get('X-Webhook-Secret') ?? '', 'utf8');
+  if (supplied.length !== secretBytes.length || !timingSafeEqual(supplied, secretBytes)) {
+    return res.status(401).send('Unauthorized');
+  }
+  next();
+}
+
+function isEnvelope(value) {
+  return value && typeof value === 'object'
+    && typeof value.sessionId === 'string' && value.sessionId
+    && typeof value.event === 'string' && value.event
+    && typeof value.timestamp === 'number'
+    && 'payload' in value;
+}
+
+const app = express();
+
+app.post('/webhooks/open-wa', checkSecret, express.json({ limit: '2mb' }), (req, res) => {
+  const envelope = req.body;
+  if (!isEnvelope(envelope)) return res.status(400).send('Not an open-wa webhook');
+
+  const messageId = envelope.payload?.message?.id;
+  const key = req.get('Idempotency-Key')
+    ?? (messageId
+      ? `${envelope.sessionId}:${envelope.event}:${messageId}`
+      : createHash('sha256').update(JSON.stringify(envelope)).digest('hex'));
+
+  // Store the event before acknowledging it. A repeated key is ignored.
+  insert.run(key, envelope.sessionId, envelope.event, Date.now(), JSON.stringify(envelope));
+  res.sendStatus(204);
+});
+
+app.use((error, _req, res, _next) => {
+  if (error?.type === 'entity.too.large') return res.status(413).send('Body too large');
+  if (error?.type === 'entity.parse.failed') return res.status(400).send('Malformed JSON');
+  res.status(500).send('Receiver error');
+});
+
+app.listen(3000, '127.0.0.1', () => {
+  console.log('Receiver listening on http://127.0.0.1:3000/webhooks/open-wa');
+});
+```
+
+```bash
+npm install express better-sqlite3
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+node receiver.mjs
+```
+
+Pruébalo con la misma [solicitud de ejemplo](#test-it-with-a-sample-request). Aunque repitas la solicitud con el mismo ID de mensaje, el receptor solo la guarda una vez.
+
+El plugin envía los encabezados configurados tal como están y no firma el cuerpo. Si tu gateway agrega una firma HMAC, verifícala con el cuerpo sin procesar antes de analizarlo. En Zapier, Make o n8n, usa la URL del disparador de webhook de la herramienta y mapea los campos de la tabla anterior.
+
+## Entrega y reintentos [#delivery-and-retries]
+
+La entrega se completa cuando el receptor devuelve cualquier estado `2xx`. Si hay un error de red, se agota el tiempo de espera o llega otro estado, el plugin reintenta con una espera exponencial. Estos son los valores predeterminados y se configuran en `pluginConfig.webhook`:
+
+| Opción | Valor predeterminado | Qué hace |
+| --- | --- | --- |
+| `events` | `'all'` | Nombres de los eventos que quieres reenviar, o `'all'` |
+| `concurrency` | `10` | Cantidad de solicitudes simultáneas |
+| `queueCapacity` | `1000` | Cantidad de entregas pendientes que se guardan en memoria |
+| `overload` | `'backpressure'` | `backpressure` espera a que haya espacio si la cola está llena. `dropping` rechaza las entregas nuevas. |
+| `timeout` | `30000` | Milisegundos antes de abandonar una solicitud |
+| `retries` | `3` | Reintentos después del primer intento, tras 1, 2 y 4 segundos con el valor predeterminado de `retryDelay` de `1000` |
+| `durability.enabled` | `false` | Conserva las entregas pendientes en SQLite tras un reinicio |
+
+De forma predeterminada, la cola se guarda en memoria. Si el proceso se detiene, se pierden las entregas pendientes. Si una entrega agota todos los reintentos, el plugin la registra y la descarta. Activa la persistencia si necesitas conservar todos los eventos:
+
+```js
+durability: { enabled: true, path: '.openwa/webhook-deliveries.sqlite', replayLimit: 1000 },
+```
+
+Con la persistencia activa, open-wa vuelve a enviar las entregas pendientes tras un reinicio, con el encabezado `Idempotency-Key` en cada solicitud. En ese mismo archivo, marca las entregas que agotan sus reintentos como mensajes no entregados. Si el receptor guardó un evento pero su respuesta se perdió, todavía pueden llegar duplicados. Guarda siempre la clave antes de devolver `2xx`, como hace el receptor anterior.
+
+## Solución de problemas [#troubleshooting]
+
+| Problema | Solución |
+| --- | --- |
+| El receptor no recibe eventos | Comprueba que `@open-wa/integration-webhook` esté en `plugins` y que el nombre del evento esté en `events`. El parámetro `--webhook` no tiene efecto por sí solo. |
+| El registro muestra errores de conexión | Inicia el receptor antes que open-wa y comprueba que el host de open-wa pueda acceder a `url`. |
+| El receptor devuelve `401` | Usa el mismo `WEBHOOK_SECRET` en open-wa y en el receptor. |
+| El mismo evento llega dos veces | Devuelve `2xx` cuanto antes y omite las claves que ya guardaste. |
+| Se pierden eventos después de reiniciar | Configura `durability.enabled: true`. |
+
+Para ver un bot completo con webhooks, consulta la [receta del bot en Python](/docs/build/whatsapp-bot-python). Para reenviar las pulsaciones de botones de reserva a tu backend, agrega `interactive.response` a `events` como se muestra en la [receta de reservas](/docs/build/booking-confirmation).
+
+Si primero necesitas crear y vincular un proyecto de Easy API, sigue el [inicio rápido](/docs/getting-started/quickstart).
+
+## Tipos de configuración [#configuration-types]
+
+<AutoTypeTable path="../../../../../integrations/webhook/src/config.ts" name="WebhookConfig" />
+
+<AutoTypeTable path="../../../../../integrations/webhook/src/config.ts" name="WebhookPayload" />

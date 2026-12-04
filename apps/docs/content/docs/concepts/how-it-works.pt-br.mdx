@@ -1,0 +1,70 @@
+---
+title: "Como funciona"
+description: "Veja qual processo controla a sessão do WhatsApp, quando ela pode enviar mensagens e onde o login fica salvo."
+sourceHash: 3f78bc500d11599db99e925b6f2a6f8111659566
+---
+
+# Como funciona
+
+O open-wa vincula uma conta comum do WhatsApp como dispositivo conectado e a executa em um navegador sob seu controle. O que você criar se comunica com o processo responsável pelo navegador. Esta página explica o que esse processo faz, quando a sessão fica pronta e onde o login fica salvo, para você escolher entre o SDK, a Easy API e o SocketClient.
+
+## Um único processo controla a sessão [#one-process-owns-the-session]
+
+```text
+WhatsApp account (linked device)
+        |
+        v
+open-wa session  ── runs in one Node.js process with its browser
+        |
+        +──> SDK: your code calls create() in the same process
+        |
+        +──> Easy API: HTTP routes, the event stream, webhooks, MCP
+                 |
+                 +──> SocketClient, Cloudflare session proxy, your services
+```
+
+O processo que inicia o navegador controla a sessão. O SDK roda dentro desse processo. A Easy API o executa como servidor. Os demais componentes, como o SocketClient, os clientes MCP ou seu aplicativo Python, enviam comandos a esse servidor sem executar um navegador próprio.
+
+| Modo | Quando usar |
+| --- | --- |
+| **SDK** | Seu aplicativo usa Node.js e precisa processar mensagens no mesmo processo. Comece com [`create()`](/docs/getting-started/custom-code). |
+| **Easy API** | Seu aplicativo está em outra linguagem, roda em outro lugar ou você quer usar o painel Neo. Comece com a [Easy API](/docs/getting-started/easy-api). |
+| **SocketClient** | Um serviço Node.js precisa de métodos e listeners no estilo do SDK para acessar uma Easy API em execução. Veja [SocketClient](/docs/guides/socket-client). |
+
+## Ciclo de vida [#lifecycle]
+
+A sessão passa pelos estados abaixo. Você pode consultá-los com `client.getState()`.
+
+1. **`STARTING`**. O open-wa determina a configuração efetiva, abre o navegador e carrega o WhatsApp.
+2. **`AUTHENTICATING`**. A conta ainda aguarda vinculação por QR code ou por [código de vinculação](/docs/sessions/link-code), ou a sessão está restaurando um login salvo.
+3. **`READY`**. A sessão já pode enviar e receber mensagens. Neste ponto, a promessa de `create()` é resolvida e a Easy API começa a aceitar chamadas de métodos.
+4. **`DISCONNECTED`**. A conexão caiu. Veja como lidar com esse estado em [Detecte encerramentos de sessão](/docs/sessions/detect-logouts).
+5. **`STOPPED`**. `stop()` foi executado e o navegador fechou.
+
+A Easy API fornece as mesmas informações em `/health`. Aguarde `connected: true` e `session.ready: true` antes de enviar mensagens. Um problema de licença só mantém os recursos licenciados bloqueados. A sessão ainda pode ficar pronta. Veja [Sessões e login](/docs/sessions) para saber mais sobre vinculação, eventos e recuperação.
+
+## Onde o login fica salvo [#where-the-login-is-saved]
+
+Depois que você vincula a conta, o open-wa salva o login em um arquivo criptografado com o nome da sessão, `<sessionId>.data.json`. Por padrão, ele fica no diretório de trabalho. Para mudar o local, defina `sessionDataPath` com uma pasta ou um caminho completo de arquivo. Na próxima execução com o mesmo `sessionId`, o open-wa restaura o login desse arquivo sem pedir um QR code.
+
+O perfil do navegador é temporário e é recriado a cada inicialização. Por isso, `userDataDir` e `ephemeral` não afetam a persistência do login. Faça backup do arquivo de sessão e proteja-o como uma senha. Para usar sua própria chave de criptografia, defina `sessionDataEncryptionKey` ou `sessionDataEncryptionKeyFile`. Se o arquivo precisar ficar fora da máquina, configure `s3Sync`.
+
+A CLI também grava um pequeno cache em `.open-wa/` com o navegador que escolheu. Esse cache serve para facilitar a próxima execução e não contém os dados de login.
+
+## Onde entram os plugins [#where-plugins-fit]
+
+Os plugins rodam dentro do processo que controla a sessão. Eles recebem eventos públicos, como mensagens, confirmações e eventos de grupo e de chamadas. Também podem adicionar rotas HTTP, páginas ao painel e ferramentas de IA.
+
+```text
+session events ──> plugin hooks ──> your services
+                    plugin routes, dashboard pages, tools
+```
+
+Um plugin não pode assinar eventos com dados de login, como QR codes ou códigos de vinculação, nem eventos internos de inicialização, licença e entrega do open-wa. Ele também não pode emitir eventos próprios na sessão. Veja os detalhes em [Modelo de segurança dos plugins](/docs/plugins/security-model).
+
+## Próximos passos [#next-steps]
+
+- [Início rápido](/docs/getting-started/quickstart) mostra como vincular uma conta e enviar uma mensagem.
+- [Receba mensagens](/docs/guides/receive-messages) compara `onMessage`, o fluxo de eventos e os webhooks.
+- [Passe para produção](/docs/operations/go-to-production) explica as chaves, o armazenamento e o monitoramento.
+

@@ -1,0 +1,17 @@
+{
+  "title": "Documentação",
+  "pages": [
+    "index",
+    "build",
+    "getting-started",
+    "guides",
+    "tools",
+    "sessions",
+    "concepts",
+    "plugins",
+    "reference",
+    "operations",
+    "licensing",
+    "upgrading"
+  ]
+}

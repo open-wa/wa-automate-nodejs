@@ -1,0 +1,12 @@
+{
+  "title": "Primeiros passos",
+  "icon": "Rocket",
+  "defaultOpen": false,
+  "pages": [
+    "quickstart",
+    "easy-api",
+    "custom-code",
+    "docker",
+    "[Vincule com um código](/docs/sessions/link-code)"
+  ]
+}

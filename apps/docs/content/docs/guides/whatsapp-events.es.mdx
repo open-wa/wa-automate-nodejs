@@ -1,0 +1,136 @@
+---
+title: Eventos del calendario y confirmaciones de asistencia
+description: Invita a un chat a un evento o una llamada programada, actualiza o cancela el evento y consulta quién asistirá.
+sourceHash: 9e70b492adf2449027bf2d933c4e410f1f471ea9
+---
+
+# Eventos del calendario y confirmaciones de asistencia
+
+Los eventos de WhatsApp son tarjetas de calendario con las que las personas pueden responder a una invitación. open-wa ofrece siete métodos y dos listeners para enviar, editar o cancelar esos eventos y leer las respuestas. Puedes usar los eventos sin licencia. Los ejemplos usan un `client` de `create()`.
+
+## Crear y actualizar un evento [#create-and-update-an-event]
+
+```ts
+const chatId = '447700900123@c.us';
+const startTime = Math.floor(Date.now() / 1000) + 3600;
+
+const eventId = await client.sendEvent(chatId, {
+  name: 'Community meetup',
+  startTime,
+  endTime: startTime + 3600,
+  description: 'Join us for a chat',
+  location: 'London',
+  extraGuestsAllowed: true,
+});
+
+await client.editEvent(eventId, {
+  description: 'Updated meetup details',
+  endTime: null,
+});
+
+const event = await client.getEvent(eventId);
+console.log(event?.name, event?.isCanceled);
+
+// If the meetup is canceled:
+await client.cancelEvent(eventId);
+```
+
+Solo quien creó el evento puede editarlo o cancelarlo. Los campos de actualización que omitas conservan sus valores. `endTime: null` quita la hora de finalización. Para borrar la descripción o ubicación, pasa el campo vacío. Un evento cancelado permanece en el historial. Si editas un enlace de llamada existente, conserva su tipo de llamada.
+
+## Programar una llamada [#schedule-a-call]
+
+```ts
+const callEventId = await client.sendEvent(chatId, {
+  name: 'Planning call',
+  startTime,
+  endTime: startTime + 1800,
+  callType: 'video', // or 'voice'
+  isScheduledCall: true,
+});
+console.log((await client.getEvent(callEventId))?.joinLink);
+```
+
+`callType` crea un enlace de llamada de WhatsApp para el evento. `isScheduledCall` requiere un tipo de llamada. Pasa `requireApproval` para que las personas esperen la aprobación antes de entrar. Si no se puede crear el enlace, `sendEvent` falla antes del envío. El enlace permite unirse a la llamada cuando se inicie. Algunas versiones anteriores de WhatsApp pueden omitir el botón para unirse.
+
+`sendEvent` devuelve el ID del mensaje. `editEvent`, `cancelEvent` y `respondToEvent` devuelven `true` cuando se envía el cambio. Usa `onAck` para conocer los estados de entrega y lectura. open-wa no reintenta estas llamadas. Si se pierde la conexión durante el envío, revisa el chat y el estado actual del evento antes de reintentar.
+
+## Consultar invitaciones y asistencia [#read-invitations-and-attendance]
+
+```ts
+const firstPage = await client.getEvents(chatId, { limit: 20 });
+const nextPage = firstPage.nextCursor
+  ? await client.getEvents(chatId, { limit: 20, before: firstPage.nextCursor })
+  : null;
+
+const invitation = firstPage.events.find(event => !event.fromMe && !event.isCanceled);
+if (invitation) {
+  // Make this choice in your application or ask the user first.
+  await client.respondToEvent(invitation.id, 'going');
+  const attendance = await client.getEventResponses(invitation.id);
+  console.log(attendance);
+}
+```
+
+Puedes responder con `going`, `notGoing` o `maybe`. Al consultar las respuestas, también puedes recibir `unknown` si open-wa encuentra un valor que no reconoce. `getEventResponses` devuelve la última respuesta de cada participante según el historial que sincronizó la sesión. La persona que creó el evento solo cuenta como asistente si respondió.
+
+`getEvents` recorre por páginas el historial del chat que sincronizó la sesión, del más reciente al más antiguo. Cada página admite de 1 a 100 elementos. Cada cursor sirve solo para el chat que lo generó. `getEvent` devuelve `null` si el evento no aparece en el historial. Si no se encuentra el evento, la edición falla.
+
+## Escuchar cambios de eventos y respuestas [#listen-for-event-changes-and-rsvps]
+
+```ts
+const eventListener = client.onEvent(event => {
+  console.log(event.id, event.name, event.isCanceled);
+});
+
+const attendanceListener = client.onEventResponse(response => {
+  console.log(response.eventId, response.senderId, response.response);
+});
+
+// When the application no longer needs these subscriptions:
+eventListener.off();
+attendanceListener.off();
+```
+
+`onEvent` informa de los eventos nuevos y modificados, incluidos los que envía esta cuenta. `onEventResponse` informa de las respuestas. Ambos listeners pueden activarse para eventos anteriores mientras se carga el historial. Conserva los ID de respuesta y las marcas de tiempo si necesitas procesar cada cambio una sola vez.
+
+Los mensajes de evento también contienen el evento como `message.event`. En `client.events`, las mismas actualizaciones llegan como `event.changed` con `{ event, ctx }` y `event.response` con `{ response, ctx }`.
+
+## Horarios, validación y almacenamiento [#times-validation-and-storage]
+
+Las horas de inicio y finalización del evento y las marcas de tiempo de creación se expresan en **segundos de Unix**. Las marcas de tiempo de las respuestas se expresan en **milisegundos**. Para crear un evento, necesitas un nombre y una hora de inicio futura. La hora de finalización debe coincidir con el inicio o ser posterior.
+
+Para que puedas validar o guardar los eventos, `@open-wa/wa-automate` exporta `EventInputSchema`, `EventUpdateSchema`, `WhatsAppEventSchema`, `EventResponseSchema`, `EventResponseTypeSchema`, `EventListOptionsSchema` y `EventPageSchema`, además de serializadores JSON:
+
+```ts
+import {
+  serializeWhatsAppEvent,
+  deserializeWhatsAppEvent,
+  serializeEventResponse,
+  deserializeEventResponse,
+} from '@open-wa/wa-automate';
+
+const snapshot = await client.getEvent(eventId);
+if (!snapshot) throw new Error('Event not found in synced history');
+const savedEvent = serializeWhatsAppEvent(snapshot);
+const restoredEvent = deserializeWhatsAppEvent(savedEvent);
+
+const responses = await client.getEventResponses(eventId);
+const savedResponses = responses.map(serializeEventResponse);
+const restoredResponses = savedResponses.map(deserializeEventResponse);
+```
+
+Los serializadores validan los datos y omiten los secretos de mensajes y las claves de cifrado para que puedas guardar el resultado de forma segura.
+
+## Métodos de la API [#api-methods]
+
+| Método | Resultado | Para qué sirve |
+| --- | --- | --- |
+| `sendEvent(to, event)` | `MessageId` | Envía una tarjeta de evento. |
+| `getEvent(eventId)` | `WhatsAppEvent \| null` | Consulta un evento. |
+| `getEvents(chatId, options?)` | `EventPage` | Recorre por páginas el historial de eventos sincronizado. |
+| `getEventResponses(eventId)` | `EventResponse[]` | Consulta la última respuesta explícita de cada participante. |
+| `editEvent(eventId, changes)` | `boolean` | Actualiza un evento que creó esta cuenta. |
+| `cancelEvent(eventId)` | `boolean` | Cancela un evento que creó esta cuenta. |
+| `respondToEvent(eventId, response)` | `boolean` | Envía o cambia la respuesta de esta cuenta. |
+
+La [referencia de métodos](/docs/reference/client/whatsapp-events) incluye las rutas de la Easy API, ejemplos de SocketClient, parámetros y tipos de retorno. La [referencia de listeners](/docs/reference/client/events) enumera `onEvent` y `onEventResponse`.

@@ -1,0 +1,87 @@
+---
+title: "Recursos que exigem licença"
+description: "Veja quais métodos do open-wa exigem licença, como aplicar uma chave e como confirmar que ela funciona."
+sourceHash: d77251fb6f0fe804d7d2bb8c7a2c6d0b3c5beb9f
+---
+
+# Recursos que exigem licença
+
+A maior parte do open-wa funciona sem licença. Uma licença libera os recursos abaixo para o único número do WhatsApp ao qual ela está associada. Consulte os [preços](/docs/licensing/pricing).
+
+## O que a licença libera [#what-a-license-unlocks]
+
+Uma licença comprada em [openwa.cloud](https://openwa.cloud) libera todos os itens da tabela.
+
+| Recurso | O que permite fazer | Métodos |
+| --- | --- | --- |
+| Mensagens para números novos | Inicia um chat com um número com o qual a conta nunca conversou | `sendText` e outros métodos de envio para um chat novo |
+| Stories e Status | Publica, lê e apaga atualizações de Status | `postTextStatus`, `postImageStatus`, `postVideoStatus`, `getStories`, `getStatus`, `deleteStatus`, `deleteAllStatus` |
+| Métodos Insiders | Consulta números e perfis, lê mensagens favoritas e pedidos e altera a foto do perfil | `checkNumberStatus`, `getNumberProfile`, `getStarredMessages`, `getOrder`, `setProfilePicture` |
+| Mensagens interativas | Envia botões, listas, formulários, carrosséis e cartões de reserva | `sendInteractive`, `sendRawMessage` e os métodos antigos `sendButtons`, `sendAdvancedButtons` e `sendListMessage` |
+| Chamadas de áudio (prévia) | Atende, inicia e encerra chamadas de voz no WhatsApp. Chamadas de vídeo ainda estão indisponíveis | Veja [chamadas](/docs/guides/calls) |
+
+A referência da API marca `createGroup` e `joinGroupViaLink` como `restricted`. A licença também libera esses métodos. Os demais métodos são gratuitos. Enviar mensagens a chats existentes dispensa licença. A referência da API identifica com um selo os métodos que exigem licença.
+
+### Chaves compradas no Gumroad [#keys-bought-on-gumroad]
+
+As chaves compradas no Gumroad continuam funcionando e liberam os recursos previstos em cada plano.
+
+| Plano no Gumroad | Recursos liberados |
+| --- | --- |
+| Chave de licença Restricted ou Premium | Todos os recursos acima |
+| Insiders Program | Métodos Insiders, mensagens interativas e chamadas de áudio |
+| Chave de Status de texto, imagem ou vídeo, inclusive Early Bird para Status de imagem | Stories e Status, métodos Insiders, mensagens interativas e chamadas de áudio |
+
+## Aplique uma chave [#apply-a-key]
+
+No SDK, passe a chave a `create()`.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+```
+
+Na Easy API, use a opção `--license-key`, a variável de ambiente `WA_LICENSE_KEY` ou `licenseKey` em `wa.config.js`.
+
+```bash
+WA_LICENSE_KEY='YOUR-LICENSE-KEY' npx @open-wa/wa-automate --session-id sales
+```
+
+Você também pode aplicar a chave a uma sessão da Easy API em execução pelo selo de licença no painel. Veja [como atualizar uma sessão](/docs/sessions/refresh). Trate a chave como segredo e guarde-a fora do controle de versão.
+
+## Confira se funcionou [#check-that-it-worked]
+
+Leia o objeto `license` em `/health`.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Uma sessão iniciada sem chave retorna o seguinte resultado.
+
+```json
+{
+  "license": {
+    "status": "missing",
+    "source": "none",
+    "keyType": "none",
+    "detail": "No license is applied."
+  }
+}
+```
+
+Com uma chave válida, `status` é `valid`. No SDK, `await client.getLicenseFeatures()` retorna o mesmo `status`.
+
+| Estado | Significado |
+| --- | --- |
+| `valid` | A sessão aceitou a chave para este número. Os recursos da licença estão ativos. |
+| `missing` | A sessão não recebeu uma chave. Os métodos que dispensam licença continuam funcionando normalmente. |
+| `invalid` | A sessão rejeitou a chave. Em geral, ela está associada a outro número ou a assinatura terminou. |
+| `expired` | O período de validade da licença terminou. |
+| `metadata_only` | A sessão não conseguiu confirmar a chave. Os recursos da licença ficam desativados até a confirmação. |
+
+Um problema na chave desativa apenas os recursos que exigem licença. A sessão ainda fica pronta. Se um método licenciado falhar com estado `valid`, confira se você o chamou na sessão em que aplicou a chave. Ao pedir ajuda, inclua o objeto `license` com a chave e o número ocultados.

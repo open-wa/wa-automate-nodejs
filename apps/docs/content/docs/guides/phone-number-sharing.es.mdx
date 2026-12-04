@@ -1,0 +1,21 @@
+---
+title: Compartir números de teléfono
+description: Pide a un contacto con número oculto que lo comparta o comparte el número de esta cuenta con ese contacto.
+sourceHash: fc77f19154acef8fe791ad68a0cc0e24d82ad959
+---
+
+# Compartir números de teléfono
+
+Algunos contactos te escriben en un chat LID, donde su número de teléfono está oculto. Puedes pedirles que lo compartan o compartir el número de esta cuenta con ellos.
+
+```ts
+const requestId = await client.requestPhoneNumber('123456789012345@lid');
+// Only when you mean to disclose this account's own number:
+const shareId = await client.sharePhoneNumber('123456789012345@lid');
+```
+
+`requestPhoneNumber` envía la solicitud de WhatsApp para compartir el número a un chat directo. El destinatario decide si quiere compartirlo. La solicitud no permite buscar ni revelar un número oculto.
+
+`sharePhoneNumber` comparte el número de la cuenta vinculada con ese contacto. Solo recibe el destino, así que no puede revelar ningún otro número.
+
+Ambos métodos devuelven el ID del mensaje. Usa `onAck` para comprobar la entrega y procesa la respuesta del destinatario a la solicitud como un evento independiente. Si tienes dudas sobre el resultado del envío, revisa el chat antes de reintentarlo.
