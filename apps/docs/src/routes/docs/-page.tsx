@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import { notFound } from '@tanstack/react-router';
 import browserCollections from 'fumadocs-mdx:collections/browser';
 import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/notebook/page';
@@ -14,6 +15,7 @@ import { DocsPageHeader } from '@/components/docs-page-header';
 import { MessageStudioFrame } from '@/components/message-studio-frame';
 import { ToolsCatalog } from '@/components/tools/catalog';
 import { ToolWorkbench } from '@/components/tools/workbench';
+import { TranslatedPre } from '@/components/translated-pre';
 import { findPublicTool } from '@/lib/public-tools';
 import {
   getAbsoluteDocsUrl,
@@ -55,6 +57,11 @@ function isCollectionPage(path: string): boolean {
 /** `guides/groups.id.mdx` -> `guides/groups.mdx`, the key the rest of the app knows a page by. */
 function englishPath(path: string, locale: Locale): string {
   return locale === DEFAULT_LOCALE ? path : path.replace(new RegExp(`\\.${locale}\\.mdx$`), '.mdx');
+}
+
+/** The quickstart's "Create your project" command keeps its copy button; other blocks highlight in the browser. */
+function TranslatedQuickstartPre(props: React.ComponentProps<typeof QuickstartPre>) {
+  return props.title === 'Create your project' ? <QuickstartPre {...props} /> : <TranslatedPre {...props} />;
 }
 
 export type DocsLoaderData = {
@@ -237,7 +244,8 @@ const clientLoader = browserCollections.docs.createClientLoader<{
             components={{
               ...defaultMdxComponents,
               ...docsMdxComponents,
-              ...(isQuickstart ? { pre: QuickstartPre } : {}),
+              ...(locale !== DEFAULT_LOCALE && translated ? { pre: TranslatedPre } : {}),
+              ...(isQuickstart ? { pre: locale !== DEFAULT_LOCALE && translated ? TranslatedQuickstartPre : QuickstartPre } : {}),
             }}
           />
           {(isQuickstart || growthGuide) && (

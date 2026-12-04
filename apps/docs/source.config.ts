@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { visit } from 'unist-util-visit';
+import { rehypeCode } from 'fumadocs-core/mdx-plugins';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const methodsMapPath = path.resolve(currentDir, 'content/docs/reference/client/methods-map.json');
@@ -241,6 +242,60 @@ function remarkLocalizeDocsLinks() {
     };
 }
 
+/**
+ * Shiki output is most of a page's compiled size, and translations repeat
+ * the English code blocks byte for byte. Highlighting them at build time
+ * put every page's highlighted code into the Worker four times and pushed it
+ * past Cloudflare's 64 MiB limit, so translated pages ship plain code and
+ * `TranslatedPre` highlights it in the browser. The title and language move
+ * onto the <pre> so the client component can use them.
+ */
+function rehypeCodeUnlessTranslation(this: unknown, options?: Parameters<typeof rehypeCode>[0]) {
+    const highlight = (rehypeCode as any).call(this, options);
+
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        if (!TRANSLATION_FILE.test(filePath)) return highlight(tree, file);
+
+        visit(tree, 'element', (node: any) => {
+            if (node.tagName !== 'pre') return;
+            const code = node.children?.find((child: any) => child.type === 'element' && child.tagName === 'code');
+            if (!code) return;
+            const className: string[] = code.properties?.className ?? [];
+            const lang = className.find((name) => name.startsWith('language-'))?.slice('language-'.length);
+            const meta: string = code.data?.meta ?? '';
+            const title = meta.match(/title=(?:"([^"]*)"|'([^']*)'|(\S+))/);
+            node.properties = {
+                ...node.properties,
+                'data-language': lang ?? 'text',
+                ...(title ? { title: title[1] ?? title[2] ?? title[3] } : {}),
+            };
+        });
+    };
+}
+
+/**
+ * `includeProcessedMarkdown` compiles every page twice, once as `_markdown`
+ * for llms.txt and Copy Markdown. Those outputs are English-only, so a
+ * translation keeps the export but drops its body, which halves its size in
+ * the Worker bundle.
+ */
+function recmaEmptyMarkdownForTranslations() {
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        if (!TRANSLATION_FILE.test(filePath)) return;
+        for (const node of tree.body ?? []) {
+            const decl = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+            if (decl?.type === 'FunctionDeclaration' && decl.id?.name === '_markdown') {
+                decl.body = {
+                    type: 'BlockStatement',
+                    body: [{ type: 'ReturnStatement', argument: { type: 'Literal', value: null, raw: 'null' } }],
+                };
+            }
+        }
+    };
+}
+
 const generator = createGenerator({
     // fumadocs-typescript 5.4 uses the native TypeScript 7 compiler and
     // resolves imported files from this project explicitly. Keep both paths
@@ -273,6 +328,9 @@ export const docs = defineDocs({
 
 export default defineConfig({
     mdxOptions: {
+        rehypeCodeOptions: false,
+        rehypePlugins: (defaults) => [rehypeCodeUnlessTranslation, ...defaults],
+        recmaPlugins: [recmaEmptyMarkdownForTranslations],
         remarkPlugins: (defaults) => [
             ...defaults,
             remarkBracketLinks,
