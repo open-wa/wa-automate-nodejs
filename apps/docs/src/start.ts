@@ -52,7 +52,7 @@ const llmMiddleware = createMiddleware().server(async ({ next, request }) => {
 
     try {
       if (url.pathname === '/') {
-        markdownContent = llms(source).index();
+        markdownContent = llms(source).index('en');
       } else if (url.pathname.startsWith('/docs')) {
         const slugs = url.pathname
           .replace(/^\/docs\/?/, '')

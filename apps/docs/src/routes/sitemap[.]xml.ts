@@ -4,8 +4,33 @@ import { source } from '@/lib/source';
 import { DOCS_PATHS, SITE_ORIGIN } from '@/lib/site';
 import { TOOL_PAGES } from '@/lib/og';
 import { getEditorialSource } from '@/lib/editorial.server';
+import { DEFAULT_LOCALE, LOCALE_TAGS, i18n, isTranslatedPagePath } from '@/lib/i18n';
 
-type SitemapEntry = { path: string; lastmod?: string | null };
+type SitemapEntry = { path: string; lastmod?: string | null; alternates?: { hreflang: string; path: string }[] };
+
+/**
+ * Every English docs page, plus each real translation of it. Pages with more
+ * than one version list them all as hreflang alternates. Untranslated pages
+ * under /<lang>/docs are English copies with a canonical to English, so they
+ * stay out.
+ */
+function docsEntries(): SitemapEntry[] {
+  return source.getPages(DEFAULT_LOCALE).flatMap((page) => {
+    const versions = i18n.languages.flatMap((lang) => {
+      const version = lang === DEFAULT_LOCALE ? page : source.getPage(page.slugs, lang);
+      if (!version || (lang !== DEFAULT_LOCALE && !isTranslatedPagePath(version.path, lang))) return [];
+      return [{ lang, path: version.url, lastmod: gitDates[version.path]?.modified }];
+    });
+    const alternates =
+      versions.length > 1
+        ? [
+            ...versions.map((version) => ({ hreflang: LOCALE_TAGS[version.lang], path: version.path })),
+            { hreflang: 'x-default', path: page.url },
+          ]
+        : undefined;
+    return versions.map((version) => ({ path: version.path, lastmod: version.lastmod, alternates }));
+  });
+}
 
 const escapeXml = (value: string) =>
   value.replace(/[<>&"']/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]!);
@@ -42,17 +67,20 @@ export const Route = createFileRoute('/sitemap.xml')({
           ...Object.values(TOOL_PAGES).map((tool) => ({ path: tool.path })),
           { path: '/blog' },
           ...(await blogEntries()),
-          ...source.getPages().map((page) => ({ path: page.url, lastmod: gitDates[page.path]?.modified })),
+          ...docsEntries(),
         ];
         const seen = new Set<string>();
         const urls = entries
           .filter((entry) => !seen.has(entry.path) && seen.add(entry.path))
-          .map(({ path, lastmod }) => {
+          .map(({ path, lastmod, alternates = [] }) => {
             const loc = `<loc>${escapeXml(SITE_ORIGIN + path)}</loc>`;
-            return `<url>${loc}${lastmod ? `<lastmod>${escapeXml(lastmod)}</lastmod>` : ''}</url>`;
+            const links = alternates
+              .map((alt) => `<xhtml:link rel="alternate" hreflang="${alt.hreflang}" href="${escapeXml(SITE_ORIGIN + alt.path)}"/>`)
+              .join('');
+            return `<url>${loc}${lastmod ? `<lastmod>${escapeXml(lastmod)}</lastmod>` : ''}${links}</url>`;
           });
         return new Response(
-          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`,
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`,
           { headers: { 'Content-Type': 'application/xml' } },
         );
       },

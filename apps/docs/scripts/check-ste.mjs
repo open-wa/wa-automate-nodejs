@@ -23,7 +23,8 @@ function walk(directory, predicate) {
 
 function publicFiles() {
   const files = [path.join(repoRoot, 'README.md'), path.join(repoRoot, 'apps/docs/STE_STYLE.md')];
-  files.push(...walk(docsRoot, (file) => /\.(?:md|mdx)$/.test(file)));
+  // STE is an English standard; translations (`page.<lang>.mdx`) are checked by `pnpm i18n:check`.
+  files.push(...walk(docsRoot, (file) => /\.(?:md|mdx)$/.test(file) && !/\.(?:id|pt-br|es)\.mdx$/.test(file)));
 
   for (const rootName of ['apps', 'packages', 'integrations']) {
     files.push(...walk(path.join(repoRoot, rootName), (file) => path.basename(file) === 'README.md'));

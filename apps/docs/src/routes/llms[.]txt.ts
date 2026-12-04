@@ -6,7 +6,7 @@ export const Route = createFileRoute('/llms.txt')({
   server: {
     handlers: {
       async GET() {
-        return new Response(await llms(source).index(), {
+        return new Response(await llms(source).index('en'), {
           headers: {
             'Content-Type': 'text/plain',
           },
