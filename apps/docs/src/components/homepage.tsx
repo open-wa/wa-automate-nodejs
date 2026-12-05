@@ -92,7 +92,7 @@ export function DocsHomepage() {
         <div className="landing-faq">{HOMEPAGE_FAQS.map(({ question, answer, href, label }) => <article key={question}><h3>{question}</h3><p>{answer}</p><a className="landing-arrow-link" href={href}>{label}<ArrowRight size={15} /></a></article>)}</div>
       </section>
       <GrowthMetricsPreference />
-      <footer className="landing-footer"><div><strong>open-wa at openwa.dev</strong><span>WhatsApp automation on your own infrastructure. <a href={DOCS_PATHS.releases}>Version {CURRENT_VERSION}</a></span></div><nav aria-label="Footer"><a href={DOCS_PATHS.overview}>Documentation</a><a href={NPM_PACKAGE_URL}>@open-wa/wa-automate ↗</a><a href={REPO_URL}>GitHub ↗</a><a href="https://discord.gg/dpan7EYE3t">Community ↗</a><a href={DOCS_PATHS.licensedFeatures}>Licensing</a>{otherHomepages('en').map(({ locale, href, name }) => <a key={locale} href={href} hrefLang={LOCALE_TAGS[locale]}>{name}</a>)}</nav></footer>
+      <footer className="landing-footer"><div><strong>open-wa at openwa.dev</strong><span>WhatsApp automation on your own infrastructure. <a href={DOCS_PATHS.releases}>Version {CURRENT_VERSION}</a></span></div><nav aria-label="Footer"><a href={DOCS_PATHS.overview}>Documentation</a><a href={NPM_PACKAGE_URL}>@open-wa/wa-automate ↗</a><a href={REPO_URL}>GitHub ↗</a><a href="https://discord.gg/dpan7EYE3t">Community ↗</a><a href={DOCS_PATHS.licensedFeatures}>Licensing</a><a href="/openwa">OpenWA and open-wa</a>{otherHomepages('en').map(({ locale, href, name }) => <a key={locale} href={href} hrefLang={LOCALE_TAGS[locale]}>{name}</a>)}</nav></footer>
     </main>
   </HomeLayout>;
 }

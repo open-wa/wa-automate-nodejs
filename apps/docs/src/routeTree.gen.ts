@@ -17,10 +17,12 @@ import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as OpenwaRouteImport } from './routes/openwa'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as WhatsappWebApiRouteImport } from './routes/whatsapp-web-api'
 import { Route as LangIndexRouteImport } from './routes/$lang/index'
+import { Route as LangOpenwaRouteImport } from './routes/$lang/openwa'
 import { Route as DotwellKnownApiCatalogRouteImport } from './routes/[.]well-known.api-catalog'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known.oauth-protected-resource'
@@ -80,6 +82,11 @@ const NewRoute = NewRouteImport.update({
   path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OpenwaRoute = OpenwaRouteImport.update({
+  id: '/openwa',
+  path: '/openwa',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
@@ -98,6 +105,11 @@ const WhatsappWebApiRoute = WhatsappWebApiRouteImport.update({
 const LangIndexRoute = LangIndexRouteImport.update({
   id: '/$lang/',
   path: '/$lang/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LangOpenwaRoute = LangOpenwaRouteImport.update({
+  id: '/$lang/openwa',
+  path: '/$lang/openwa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownApiCatalogRoute = DotwellKnownApiCatalogRouteImport.update({
@@ -204,9 +216,11 @@ export interface FileRoutesByFullPath {
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
+  '/openwa': typeof OpenwaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
+  '/$lang/openwa': typeof LangOpenwaRoute
   '/.well-known/api-catalog': typeof DotwellKnownApiCatalogRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -236,9 +250,11 @@ export interface FileRoutesByTo {
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
+  '/openwa': typeof OpenwaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
+  '/$lang/openwa': typeof LangOpenwaRoute
   '/.well-known/api-catalog': typeof DotwellKnownApiCatalogRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -269,9 +285,11 @@ export interface FileRoutesById {
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
+  '/openwa': typeof OpenwaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
+  '/$lang/openwa': typeof LangOpenwaRoute
   '/.well-known/api-catalog': typeof DotwellKnownApiCatalogRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
@@ -303,9 +321,11 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/mcp'
     | '/new'
+    | '/openwa'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/whatsapp-web-api'
+    | '/$lang/openwa'
     | '/.well-known/api-catalog'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -335,9 +355,11 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/mcp'
     | '/new'
+    | '/openwa'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/whatsapp-web-api'
+    | '/$lang/openwa'
     | '/.well-known/api-catalog'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -367,9 +389,11 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/mcp'
     | '/new'
+    | '/openwa'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/whatsapp-web-api'
+    | '/$lang/openwa'
     | '/.well-known/api-catalog'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -400,9 +424,11 @@ export interface RootRouteChildren {
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   McpRoute: typeof McpRoute
   NewRoute: typeof NewRoute
+  OpenwaRoute: typeof OpenwaRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   WhatsappWebApiRoute: typeof WhatsappWebApiRoute
+  LangOpenwaRoute: typeof LangOpenwaRoute
   DotwellKnownApiCatalogRoute: typeof DotwellKnownApiCatalogRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
@@ -482,6 +508,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/openwa': {
+      id: '/openwa'
+      path: '/openwa'
+      fullPath: '/openwa'
+      preLoaderRoute: typeof OpenwaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/robots.txt': {
       id: '/robots.txt'
       path: '/robots.txt'
@@ -508,6 +541,13 @@ declare module '@tanstack/react-router' {
       path: '/$lang'
       fullPath: '/$lang/'
       preLoaderRoute: typeof LangIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$lang/openwa': {
+      id: '/$lang/openwa'
+      path: '/$lang/openwa'
+      fullPath: '/$lang/openwa'
+      preLoaderRoute: typeof LangOpenwaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/api-catalog': {
@@ -648,9 +688,11 @@ const rootRouteChildren: RootRouteChildren = {
   LlmsDottxtRoute: LlmsDottxtRoute,
   McpRoute: McpRoute,
   NewRoute: NewRoute,
+  OpenwaRoute: OpenwaRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   WhatsappWebApiRoute: WhatsappWebApiRoute,
+  LangOpenwaRoute: LangOpenwaRoute,
   DotwellKnownApiCatalogRoute: DotwellKnownApiCatalogRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,

@@ -1,6 +1,6 @@
 import { DEFAULT_LOCALE, LOCALE_TAGS, localizePath, type Locale } from './i18n';
 import { ORGANIZATION_ENTITY, SOFTWARE_ENTITY } from './homepage';
-import { DOCS_PATHS, REPO_URL, SITE_ORIGIN } from './site';
+import { DOCS_PATHS, SITE_ORIGIN } from './site';
 
 /**
  * Translated homepages at /<lang>. Each one follows the English homepage's
@@ -50,7 +50,7 @@ export type LocalHomeCopy = {
   faqTitle: string;
   faqLink: string;
   faqs: Array<{ question: string; answer: string; href: string; label: string }>;
-  footer: { name: string; tagline: string; version: string; docs: string; community: string; licensing: string; label: string };
+  footer: { name: string; tagline: string; version: string; docs: string; community: string; licensing: string; history: string; label: string };
 };
 
 /** Jobs, in order: bookings, OTP, support bot, stickers, n8n, ChatGPT. */
@@ -68,8 +68,6 @@ export const GUIDE_GROUPS = [
   [DOCS_PATHS.sessionEvents, DOCS_PATHS.webhooks, DOCS_PATHS.chatwoot, '/docs/guides/mcp'],
   [DOCS_PATHS.multiSession, DOCS_PATHS.configuration, DOCS_PATHS.errorHandling],
 ] as const;
-
-const DISAMBIGUATION_LINK = REPO_URL;
 
 export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
   'pt-br': {
@@ -134,8 +132,8 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         question: 'O open-wa (OpenWA) é o mesmo projeto que o gateway OpenWA do open-wa.org?',
         answer:
           'Não. O open-wa, também escrito OpenWA, é publicado desde 2019: no npm como @open-wa/wa-automate e no GitHub em github.com/open-wa/wa-automate-nodejs. O gateway de nome parecido em open-wa.org, de rmyndharis, começou em 2026. Os dois projetos não compartilham código nem mantenedores.',
-        href: DISAMBIGUATION_LINK,
-        label: 'O open-wa no GitHub',
+        href: '/openwa',
+        label: 'A história do nome open-wa',
       },
       {
         question: 'Para quem é o open-wa?',
@@ -180,6 +178,7 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       docs: 'Documentação',
       community: 'Comunidade',
       licensing: 'Licenças',
+      history: 'OpenWA e open-wa',
       label: 'Rodapé',
     },
   },
@@ -245,8 +244,8 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         question: 'Apakah open-wa (OpenWA) sama dengan gateway OpenWA di open-wa.org?',
         answer:
           'Tidak. open-wa, yang juga ditulis OpenWA, sudah dipublikasikan sejak 2019: di npm sebagai @open-wa/wa-automate dan di GitHub di github.com/open-wa/wa-automate-nodejs. Gateway dengan nama mirip di open-wa.org, buatan rmyndharis, dimulai pada 2026. Kedua proyek tidak berbagi kode maupun maintainer.',
-        href: DISAMBIGUATION_LINK,
-        label: 'open-wa di GitHub',
+        href: '/openwa',
+        label: 'Riwayat nama open-wa',
       },
       {
         question: 'Apakah API WhatsApp open-wa gratis?',
@@ -291,6 +290,7 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       docs: 'Dokumentasi',
       community: 'Komunitas',
       licensing: 'Lisensi',
+      history: 'OpenWA dan open-wa',
       label: 'Footer',
     },
   },
@@ -356,8 +356,8 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         question: '¿open-wa (OpenWA) es lo mismo que el gateway OpenWA de open-wa.org?',
         answer:
           'No. open-wa, también escrito OpenWA, se publica desde 2019: en npm como @open-wa/wa-automate y en GitHub en github.com/open-wa/wa-automate-nodejs. El gateway de nombre parecido en open-wa.org, de rmyndharis, empezó en 2026. Los dos proyectos no comparten código ni mantenedores.',
-        href: DISAMBIGUATION_LINK,
-        label: 'open-wa en GitHub',
+        href: '/openwa',
+        label: 'La historia del nombre open-wa',
       },
       {
         question: '¿Para quién es open-wa?',
@@ -402,6 +402,7 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       docs: 'Documentación',
       community: 'Comunidad',
       licensing: 'Licencias',
+      history: 'OpenWA y open-wa',
       label: 'Pie de página',
     },
   },

@@ -6,6 +6,7 @@ import { TOOL_PAGES } from '@/lib/og';
 import { getEditorialSource } from '@/lib/editorial.server';
 import { DEFAULT_LOCALE, LOCALE_TAGS, i18n, isTranslatedPagePath } from '@/lib/i18n';
 import { homepageAlternates } from '@/lib/homepage-i18n';
+import { CHECKED_DATE, openWaAlternates } from '@/lib/openwa-history';
 
 type SitemapEntry = { path: string; lastmod?: string | null; alternates?: { hreflang: string; path: string }[] };
 
@@ -67,6 +68,10 @@ export const Route = createFileRoute('/sitemap.xml')({
           ...homepageAlternates()
             .filter(({ hreflang }) => hreflang !== 'x-default')
             .map(({ path }) => ({ path, alternates: homepageAlternates() })),
+          // /openwa and its translations, each listing all of them as alternates.
+          ...openWaAlternates()
+            .filter(({ hreflang }) => hreflang !== 'x-default')
+            .map(({ path }) => ({ path, lastmod: CHECKED_DATE, alternates: openWaAlternates() })),
           { path: DOCS_PATHS.whatsappWebApi },
           ...Object.values(TOOL_PAGES).map((tool) => ({ path: tool.path })),
           { path: '/blog' },

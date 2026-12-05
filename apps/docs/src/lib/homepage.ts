@@ -24,8 +24,8 @@ export const HOMEPAGE_FAQS = [
   {
     question: 'Is open-wa (OpenWA) the same as the OpenWA gateway at open-wa.org?',
     answer: DISAMBIGUATION,
-    href: REPO_URL,
-    label: 'open-wa on GitHub',
+    href: '/openwa',
+    label: 'The open-wa name since 2019',
   },
   {
     question: 'Who is open-wa best for?',
