@@ -8,6 +8,7 @@ import { useNotebookLayout } from 'fumadocs-ui/layouts/notebook';
 import type { LinkItemType } from 'fumadocs-ui/layouts/shared';
 import { cn } from '@/lib/cn';
 import { AISearchTrigger } from '@/components/ai/search';
+import { useUiStrings } from '@/lib/ui-strings';
 
 function isSecondary(item: LinkItemType): boolean {
   if ('secondary' in item && item.secondary != null) return item.secondary;
@@ -98,6 +99,7 @@ export function DocsTopBar(props: React.ComponentPropsWithoutRef<'header'>) {
   const { isNavTransparent, navItems, slots } = useNotebookLayout();
 
   const { primaryItems, customActions, utilityItems } = splitNavItems(navItems);
+  const t = useUiStrings();
 
   return (
     <>
@@ -124,7 +126,7 @@ export function DocsTopBar(props: React.ComponentPropsWithoutRef<'header'>) {
           />
         ) : null}
         <AISearchTrigger
-          aria-label="Ask AI"
+          aria-label={t.askAi.button}
           className={cn(buttonVariants({ color: 'ghost', size: 'icon-sm', className: 'p-2' }))}
         >
           <MessageCircleIcon />
@@ -150,7 +152,7 @@ export function DocsTopBar(props: React.ComponentPropsWithoutRef<'header'>) {
         ) : null}
         <nav
           className="docs-topbar-nav flex min-w-0 items-center gap-1"
-          aria-label="Docs navigation"
+          aria-label={t.nav.docsNavigation}
         >
           {primaryItems.map((item, index) => (
             <HeaderLink key={index} item={item} />
@@ -171,7 +173,7 @@ export function DocsTopBar(props: React.ComponentPropsWithoutRef<'header'>) {
           ) : null}
           <AISearchTrigger className="docs-ask-ai inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground">
             <MessageCircleIcon className="size-4" aria-hidden="true" />
-            Ask AI
+            {t.askAi.button}
           </AISearchTrigger>
           {customActions.map((item, index) => (
             <HeaderLink key={index} item={item} />

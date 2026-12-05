@@ -12,6 +12,7 @@ import { useCopyButton } from 'fumadocs-ui/utils/use-copy-button';
 import { Popover, PopoverTrigger, PopoverContent } from '../ui/popover';
 import { buttonVariants } from '../ui/button';
 import { usePathname } from 'fumadocs-core/framework';
+import { useUiStrings } from '../../lib/ui-strings';
 
 const cache = new Map<string, Promise<string>>();
 
@@ -101,16 +102,17 @@ export function ViewOptionsPopover({
   githubUrl?: string;
 }) {
   const pathname = usePathname();
+  const t = useUiStrings().page;
   const items = useMemo(() => {
     const pageUrl =
       typeof window === 'undefined'
         ? pathname
         : new URL(pathname, window.location.origin);
-    const q = `Read ${pageUrl}, I want to ask questions about it.`;
+    const q = t.askAbout(String(pageUrl));
 
     return [
       githubUrl && {
-        title: 'Edit this page',
+        title: t.edit,
         href: githubUrl,
         icon: (
           <svg fill="currentColor" role="img" viewBox="0 0 24 24">
@@ -120,12 +122,12 @@ export function ViewOptionsPopover({
         ),
       },
       markdownUrl && {
-        title: 'View as Markdown',
+        title: t.viewMarkdown,
         href: markdownUrl,
         icon: <TextIcon />,
       },
       {
-        title: 'Open in Scira AI',
+        title: t.openIn('Scira AI'),
         href: `https://scira.ai/?${new URLSearchParams({
           q,
         })}`,
@@ -189,7 +191,7 @@ export function ViewOptionsPopover({
         ),
       },
       {
-        title: 'Open in ChatGPT',
+        title: t.openIn('ChatGPT'),
         href: `https://chatgpt.com/?${new URLSearchParams({
           hints: 'search',
           q,
@@ -207,7 +209,7 @@ export function ViewOptionsPopover({
         ),
       },
       {
-        title: 'Open in Claude',
+        title: t.openIn('Claude'),
         href: `https://claude.ai/new?${new URLSearchParams({
           q,
         })}`,
@@ -224,7 +226,7 @@ export function ViewOptionsPopover({
         ),
       },
       {
-        title: 'Open in Cursor',
+        title: t.openIn('Cursor'),
         icon: (
           <svg
             fill="currentColor"
@@ -241,7 +243,7 @@ export function ViewOptionsPopover({
         })}`,
       },
     ].filter((v) => !!v);
-  }, [githubUrl, markdownUrl, pathname]);
+  }, [githubUrl, markdownUrl, pathname, t]);
 
   return (
     <Popover>

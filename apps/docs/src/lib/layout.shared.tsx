@@ -1,8 +1,13 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { DOCS_PATHS, REPO_URL } from '@/lib/site';
 import { GetLicenseButton } from '@/components/licensing';
+import { DEFAULT_LOCALE, localizePath, type Locale } from '@/lib/i18n';
+import { UI_STRINGS } from '@/lib/ui-strings';
 
-export function baseOptions(): BaseLayoutProps {
+export function baseOptions(locale: Locale = DEFAULT_LOCALE): BaseLayoutProps {
+  const t = UI_STRINGS[locale].nav;
+  const link = (path: string) => localizePath(path, locale);
+
   return {
     nav: {
       transparentMode: 'top',
@@ -14,21 +19,21 @@ export function baseOptions(): BaseLayoutProps {
           <span>open-wa</span>
         </span>
       ),
-      url: '/',
+      url: link('/'),
     },
     links: [
-      { text: 'Create a project', url: DOCS_PATHS.projectBuilder },
-      { type: 'custom', secondary: true, children: <GetLicenseButton className="license-header-button" /> },
-      { text: 'Docs', url: DOCS_PATHS.overview },
-      { text: 'API reference', url: DOCS_PATHS.referenceClient },
-      { text: 'Tools', url: DOCS_PATHS.tools, active: 'nested-url' },
-      { text: 'Integrations', url: DOCS_PATHS.integrations },
-      { text: 'Blog', url: DOCS_PATHS.blog, active: 'nested-url' },
+      { text: t.createProject, url: DOCS_PATHS.projectBuilder },
+      { type: 'custom', secondary: true, children: <GetLicenseButton className="license-header-button" label={t.getLicense} manageLabel={t.manageLicenses} /> },
+      { text: t.docs, url: link(DOCS_PATHS.overview) },
+      { text: t.apiReference, url: link(DOCS_PATHS.referenceClient) },
+      { text: t.tools, url: link(DOCS_PATHS.tools), active: 'nested-url' },
+      { text: t.integrations, url: link(DOCS_PATHS.integrations) },
+      { text: t.blog, url: DOCS_PATHS.blog, active: 'nested-url' },
       {
-        text: 'Resources', type: 'menu', items: [
-          { text: 'API Explorer', url: DOCS_PATHS.apiExplorer },
-          { text: 'Pricing', url: DOCS_PATHS.pricing },
-          { text: 'Releases', url: DOCS_PATHS.releases, external: true },
+        text: t.resources, type: 'menu', items: [
+          { text: t.apiExplorer, url: DOCS_PATHS.apiExplorer },
+          { text: t.pricing, url: link(DOCS_PATHS.pricing) },
+          { text: t.releases, url: DOCS_PATHS.releases, external: true },
           { text: 'GitHub', url: REPO_URL, external: true },
           { text: 'Discord', url: 'https://discord.gg/dpan7EYE3t', external: true },
         ],

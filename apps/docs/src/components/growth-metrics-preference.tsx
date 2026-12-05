@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { GROWTH_METRICS_PREFERENCE, growthMetricsEnabled, recordGrowthEvent } from '@/lib/growth-metrics';
+import { useUiStrings } from '@/lib/ui-strings';
 
 export function GrowthMetricsPreference({ quickstart = false }: { quickstart?: boolean }) {
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState(false);
   const quickstartRecorded = useRef(false);
+  const t = useUiStrings().metrics;
 
   useEffect(() => {
     const refresh = () => setEnabled(growthMetricsEnabled());
@@ -31,10 +33,10 @@ export function GrowthMetricsPreference({ quickstart = false }: { quickstart?: b
             setError(true);
           }
         }} />
-        Share anonymous setup metrics
+        {t.label}
       </label>
-      <p className="my-1">Counts quick-start opens, setup command copies and guide clicks. Your choice applies to this browser.</p>
-      {error && <p role="status">This browser couldn’t save your preference.</p>}
+      <p className="my-1">{t.note}</p>
+      {error && <p role="status">{t.failed}</p>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   ViewOptionsPopover,
 } from '@/components/ai/page-actions';
 import type { Crumb } from '@/lib/page-tree';
+import { useUiStrings } from '@/lib/ui-strings';
 
 type DocsPageHeaderProps = Readonly<{
   title: string;
@@ -29,9 +30,11 @@ export function DocsPageHeader({
   crumbs = [],
   showActions = true,
 }: DocsPageHeaderProps) {
+  const t = useUiStrings().page;
+
   return (
     <header className="docs-page-header">
-      <nav className="docs-page-meta" aria-label="Breadcrumb">
+      <nav className="docs-page-meta" aria-label={t.breadcrumb}>
         <ol className="docs-breadcrumb">
           <li><a href={docsHome}>{docsLabel}</a></li>
           {crumbs.map((crumb) => (
@@ -52,6 +55,7 @@ export function DocsPageHeader({
 
 function PageActions({ pagePath, sourcePath }: Readonly<{ pagePath: string; sourcePath: string }>) {
   const docsUrlPath = getDocsUrlPath(pagePath);
+  const t = useUiStrings().page;
   const markdownUrl =
     docsUrlPath === '/docs' ? '/llms.mdx/docs/' : `/llms.mdx${docsUrlPath}`;
 
@@ -60,13 +64,15 @@ function PageActions({ pagePath, sourcePath }: Readonly<{ pagePath: string; sour
       <MarkdownCopyButton
         markdownUrl={markdownUrl}
         className="min-h-9 w-auto px-2.5 text-xs sm:min-h-10 sm:px-3 sm:text-sm"
-      />
+      >
+        {t.copyMarkdown}
+      </MarkdownCopyButton>
       <ViewOptionsPopover
         markdownUrl={markdownUrl}
         githubUrl={`https://github.com/open-wa/wa-automate-nodejs/edit/master/${getSourcePath(sourcePath)}`}
         className="min-h-9 w-auto px-2.5 text-xs sm:min-h-10 sm:px-3 sm:text-sm"
       >
-        Page options
+        {t.options}
       </ViewOptionsPopover>
     </div>
   );

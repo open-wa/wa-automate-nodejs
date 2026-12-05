@@ -3,11 +3,13 @@ import { useRouterState } from '@tanstack/react-router';
 import { cn } from '@/lib/cn';
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
 import { CURRENT_VERSION, REPO_URL } from '@/lib/site';
+import { useUiStrings } from '@/lib/ui-strings';
 
 const FEEDBACK_TIMEOUT_MS = 8_000;
 
 export function FeedbackCard({ className }: { className?: string }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const t = useUiStrings().feedback;
   const requestRef = useRef<AbortController | null>(null);
   const [submitted, setSubmitted] = useState<'yes' | 'no' | null>(null);
   const [pending, setPending] = useState<'yes' | 'no' | null>(null);
@@ -51,8 +53,8 @@ export function FeedbackCard({ className }: { className?: string }) {
       if (requestRef.current === controller) {
         setError(
           submissionError instanceof DOMException && submissionError.name === 'AbortError'
-            ? 'Saving your answer took too long. Please try again.'
-            : 'We couldn’t save your answer. Please try again.',
+            ? t.tooLong
+            : t.failed,
         );
       }
     } finally {
@@ -73,20 +75,20 @@ export function FeedbackCard({ className }: { className?: string }) {
   })();
 
   return (
-    <div role="group" aria-label="Documentation feedback" className={cn("mt-12 flex flex-col gap-4 rounded-2xl border border-border bg-muted p-5", className)}>
+    <div role="group" aria-label={t.label} className={cn("mt-12 flex flex-col gap-4 rounded-2xl border border-border bg-muted p-5", className)}>
 
       <div className="relative z-10 flex w-full flex-col items-center gap-4 sm:flex-row">
         <div className="flex-1 text-center sm:text-left">
-          <p className="mb-1 text-base font-semibold text-foreground">Was this helpful?</p>
+          <p className="mb-1 text-base font-semibold text-foreground">{t.question}</p>
           <p className="text-sm text-muted-foreground">
-            Your answer includes the page path and docs version.
+            {t.note}
           </p>
         </div>
 
         <div className="flex gap-3">
           {submitted ? (
             <div role="status" className="text-center text-sm font-semibold text-primary sm:text-left">
-              <p>Submitted as {submitted === 'yes' ? 'helpful' : 'not helpful'}.</p>
+              <p>{t.submitted(submitted === 'yes')}</p>
               {submitted === 'no' ? (
                 <a
                   href={issueHref}
@@ -94,7 +96,7 @@ export function FeedbackCard({ className }: { className?: string }) {
                   rel="noreferrer"
                   className="mt-1 inline-block font-bold underline underline-offset-2"
                 >
-                  Report what was missing
+                  {t.report}
                 </a>
               ) : null}
             </div>
@@ -107,7 +109,7 @@ export function FeedbackCard({ className }: { className?: string }) {
                 className="flex items-center gap-2 min-h-10 rounded-[10px] border border-border bg-card px-4 py-2 transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ThumbsUp className="size-4 text-primary" />
-                <span className="text-sm font-bold">{pending === 'yes' ? 'Sending…' : 'Yes'}</span>
+                <span className="text-sm font-bold">{pending === 'yes' ? t.sending : t.yes}</span>
               </button>
               <button
                 type="button"
@@ -116,7 +118,7 @@ export function FeedbackCard({ className }: { className?: string }) {
                 className="flex items-center gap-2 min-h-10 rounded-[10px] border border-border bg-card px-4 py-2 transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ThumbsDown className="size-4 text-destructive" />
-                <span className="text-sm font-bold">{pending === 'no' ? 'Sending…' : 'No'}</span>
+                <span className="text-sm font-bold">{pending === 'no' ? t.sending : t.no}</span>
               </button>
             </>
           )}
@@ -126,7 +128,7 @@ export function FeedbackCard({ className }: { className?: string }) {
         <p role="alert" className="relative z-10 w-full border-t border-destructive/30 pt-3 text-center text-sm font-semibold text-destructive sm:text-left">
           {error}{' '}
           <a href={issueHref} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-            Open an issue instead
+            {t.openIssue}
           </a>
         </p>
       ) : null}
