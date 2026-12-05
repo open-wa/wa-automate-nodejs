@@ -1,6 +1,6 @@
 import { CURRENT_VERSION, DOCS_PATHS, REPO_URL, SITE_ORIGIN } from './site';
 
-export const HOMEPAGE_TITLE = 'open-wa | Self-hosted WhatsApp API for Node.js';
+export const HOMEPAGE_TITLE = 'open-wa (OpenWA): self-hosted WhatsApp API for Node.js since 2019';
 export const HOMEPAGE_DESCRIPTION = 'open-wa is a self-hosted WhatsApp API and Node.js library for developers. Send messages, receive events, and connect WhatsApp to your app on your own server.';
 
 export const NPM_PACKAGE_URL = 'https://www.npmjs.com/package/@open-wa/wa-automate';
@@ -8,11 +8,11 @@ export const NPM_ORG_URL = 'https://www.npmjs.com/org/open-wa';
 
 /**
  * A different project, OpenWA by rmyndharis (open-wa.org), shares the name.
- * This sentence says which one openwa.dev is, on the homepage, in its FAQ
- * markup and at the top of llms.txt.
+ * This answer states which one came first, on the homepage and in its FAQ
+ * markup. The translated homepages say the same in their own FAQ.
  */
 export const DISAMBIGUATION =
-  'No. open-wa (openwa.dev, npm package @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) started in 2019 and is a separate project from OpenWA by rmyndharis at open-wa.org. The two share a similar name, but not code, maintainers or documentation.';
+  'No. open-wa, also written OpenWA, has been published since 2019: on npm as @open-wa/wa-automate and on GitHub at github.com/open-wa/wa-automate-nodejs. The similarly named gateway at open-wa.org, by rmyndharis, started in 2026. The two projects share no code or maintainers.';
 
 export const HOMEPAGE_FAQS = [
   {
@@ -22,7 +22,7 @@ export const HOMEPAGE_FAQS = [
     label: 'How open-wa works',
   },
   {
-    question: 'Is open-wa the same as OpenWA at open-wa.org?',
+    question: 'Is open-wa (OpenWA) the same as the OpenWA gateway at open-wa.org?',
     answer: DISAMBIGUATION,
     href: REPO_URL,
     label: 'open-wa on GitHub',

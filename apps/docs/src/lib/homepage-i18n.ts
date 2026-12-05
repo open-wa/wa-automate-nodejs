@@ -13,7 +13,7 @@ export type HomepageLocale = Exclude<Locale, 'en'>;
 type Link = [label: string, href: string];
 
 export type LocalHomeCopy = {
-  /** `<title>`: the target query, then ` | open-wa`. */
+  /** `<title>`: the target query, then ` | open-wa (OpenWA)`. */
   title: string;
   description: string;
   /** Three H1 lines; the last one is accented. */
@@ -73,7 +73,7 @@ const DISAMBIGUATION_LINK = REPO_URL;
 
 export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
   'pt-br': {
-    title: 'API WhatsApp auto-hospedada para desenvolvedores | open-wa',
+    title: 'API WhatsApp auto-hospedada desde 2019 | open-wa (OpenWA)',
     description:
       'Use a API WhatsApp do open-wa no seu próprio servidor. Envie mensagens, receba webhooks e conecte sua conta ao seu sistema por HTTP ou Node.js. Comece com um comando.',
     h1: ['Conecte o seu número', 'ao seu código.', 'No seu servidor.'],
@@ -131,9 +131,9 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         label: 'Como o open-wa funciona',
       },
       {
-        question: 'O open-wa é o mesmo projeto que o OpenWA do open-wa.org?',
+        question: 'O open-wa (OpenWA) é o mesmo projeto que o gateway OpenWA do open-wa.org?',
         answer:
-          'Não. O open-wa (openwa.dev, pacote npm @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) começou em 2019 e é um projeto separado do OpenWA de rmyndharis, em open-wa.org. Os dois têm nomes parecidos, mas não compartilham código, mantenedores nem documentação.',
+          'Não. O open-wa, também escrito OpenWA, é publicado desde 2019: no npm como @open-wa/wa-automate e no GitHub em github.com/open-wa/wa-automate-nodejs. O gateway de nome parecido em open-wa.org, de rmyndharis, começou em 2026. Os dois projetos não compartilham código nem mantenedores.',
         href: DISAMBIGUATION_LINK,
         label: 'O open-wa no GitHub',
       },
@@ -184,7 +184,7 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
     },
   },
   id: {
-    title: 'WhatsApp Gateway self-hosted, API WhatsApp gratis untuk developer | open-wa',
+    title: 'WhatsApp Gateway & API WhatsApp gratis | open-wa (OpenWA)',
     description:
       'open-wa adalah WA gateway self-hosted dan API WhatsApp gratis untuk Node.js dan HTTP. Kirim pesan, terima webhook, dan hubungkan nomor Anda ke aplikasi di server sendiri.',
     h1: ['Hubungkan nomor Anda', 'ke kode Anda.', 'Di server sendiri.'],
@@ -242,9 +242,9 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         label: 'Cara kerja open-wa',
       },
       {
-        question: 'Apakah open-wa sama dengan OpenWA di open-wa.org?',
+        question: 'Apakah open-wa (OpenWA) sama dengan gateway OpenWA di open-wa.org?',
         answer:
-          'Tidak. open-wa (openwa.dev, paket npm @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) dimulai pada 2019 dan merupakan proyek terpisah dari OpenWA milik rmyndharis di open-wa.org. Namanya mirip, tetapi kode, maintainer, dan dokumentasinya berbeda.',
+          'Tidak. open-wa, yang juga ditulis OpenWA, sudah dipublikasikan sejak 2019: di npm sebagai @open-wa/wa-automate dan di GitHub di github.com/open-wa/wa-automate-nodejs. Gateway dengan nama mirip di open-wa.org, buatan rmyndharis, dimulai pada 2026. Kedua proyek tidak berbagi kode maupun maintainer.',
         href: DISAMBIGUATION_LINK,
         label: 'open-wa di GitHub',
       },
@@ -295,7 +295,7 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
     },
   },
   es: {
-    title: 'API de WhatsApp auto-alojada para desarrolladores | open-wa',
+    title: 'API de WhatsApp auto-alojada desde 2019 | open-wa (OpenWA)',
     description:
       'Usa la API de WhatsApp de open-wa en tu propio servidor. Envía mensajes, recibe webhooks y conecta tu cuenta a tu aplicación por HTTP o Node.js. Empieza con un comando.',
     h1: ['Conecta tu número', 'a tu código.', 'En tu servidor.'],
@@ -353,9 +353,9 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
         label: 'Cómo funciona open-wa',
       },
       {
-        question: '¿open-wa es lo mismo que OpenWA en open-wa.org?',
+        question: '¿open-wa (OpenWA) es lo mismo que el gateway OpenWA de open-wa.org?',
         answer:
-          'No. open-wa (openwa.dev, paquete npm @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) empezó en 2019 y es un proyecto distinto de OpenWA de rmyndharis, en open-wa.org. Los nombres se parecen, pero no comparten código, mantenedores ni documentación.',
+          'No. open-wa, también escrito OpenWA, se publica desde 2019: en npm como @open-wa/wa-automate y en GitHub en github.com/open-wa/wa-automate-nodejs. El gateway de nombre parecido en open-wa.org, de rmyndharis, empezó en 2026. Los dos proyectos no comparten código ni mantenedores.',
         href: DISAMBIGUATION_LINK,
         label: 'open-wa en GitHub',
       },
