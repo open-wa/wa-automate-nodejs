@@ -2,7 +2,7 @@
 title: "Conectar ao n8n"
 seoTitle: "n8n e WhatsApp: webhook e resposta automática | open-wa"
 description: "Integre o n8n ao WhatsApp: importe um workflow, receba o webhook do WhatsApp pela Easy API local do open-wa e envie uma resposta automática para um chat de teste existente."
-sourceHash: 222ea1e7b7aa63d8b0c34fd9a13434aaaf77eeff
+sourceHash: fd2b81d4be1d650da816a6e8dd2ac5e1fb4fcd3b
 ---
 
 # Conectar o WhatsApp ao n8n
@@ -11,7 +11,7 @@ Envie `ping n8n` de uma segunda conta do WhatsApp em um chat direto que já exis
 
 <a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">Baixar o workflow do n8n em JSON</a>
 
-O OpenWA é uma integração não oficial com o WhatsApp Web que usa uma sessão vinculada na sua máquina. A Cloud API oficial da Meta faz parte da WhatsApp Business Platform e usa credenciais, endpoints e um formato de webhook próprios. [WhatsApp Business Platform da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+O open-wa é uma integração não oficial com o WhatsApp Web que usa uma sessão vinculada na sua máquina. A Cloud API oficial da Meta faz parte da WhatsApp Business Platform e usa credenciais, endpoints e um formato de webhook próprios. [WhatsApp Business Platform da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
 ## 1. Importe o workflow e configure as credenciais [#1-import-the-workflow-and-set-its-credentials]
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Inicie e vincule a Easy API local [#2-start-and-link-the-local-easy-api]
 
-Instale a Easy API e o plugin de webhook em um novo diretório local. O exemplo usa as interfaces do OpenWA 5.10.0.
+Instale a Easy API e o plugin de webhook em um novo diretório local. O exemplo usa as interfaces do open-wa 5.10.0.
 
 ```bash
 npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
@@ -88,7 +88,7 @@ Uma execução bem-sucedida do nó HTTP Request retorna uma saída com este form
 }
 ```
 
-Este exemplo mostra uma versão reduzida do evento do WhatsApp no campo `body` do nó Webhook. O envelope do OpenWA também inclui um timestamp e o ID do webhook. [Payload completo de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
+Este exemplo mostra uma versão reduzida do evento do WhatsApp no campo `body` do nó Webhook. O envelope do open-wa também inclui um timestamp e o ID do webhook. [Payload completo de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
 
 ```json
 {
@@ -111,8 +111,8 @@ Para rodar o workflow localmente sem reativar o listener a cada evento, publique
 
 ## O que acontece quando um evento é reenviado [#what-happens-when-an-event-is-retried]
 
-O nó Webhook responde imediatamente, então o `2xx` confirma que o n8n recebeu o evento. Para confirmar a resposta à mensagem, confira a saída do nó HTTP Request e o chat de teste. O OpenWA pode reenviar o evento se não receber a confirmação. O workflow usa o ID da sessão e o ID da mensagem recebida como parâmetros da consulta, gera um hash a partir dos dois valores e registra o hash no Postgres em uma operação atômica. A chave primária e `ON CONFLICT DO NOTHING` permitem que apenas uma entrega registre o evento, mesmo se várias tentativas chegarem ao mesmo tempo. Somente a execução que conseguiu gravar o registro chega ao nó de envio. [Parâmetros de consulta do Postgres no n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` do PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
+O nó Webhook responde imediatamente, então o `2xx` confirma que o n8n recebeu o evento. Para confirmar a resposta à mensagem, confira a saída do nó HTTP Request e o chat de teste. O open-wa pode reenviar o evento se não receber a confirmação. O workflow usa o ID da sessão e o ID da mensagem recebida como parâmetros da consulta, gera um hash a partir dos dois valores e registra o hash no Postgres em uma operação atômica. A chave primária e `ON CONFLICT DO NOTHING` permitem que apenas uma entrega registre o evento, mesmo se várias tentativas chegarem ao mesmo tempo. Somente a execução que conseguiu gravar o registro chega ao nó de envio. [Parâmetros de consulta do Postgres no n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` do PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
 
 Para ver a deduplicação em ação, copie o objeto `body` da execução bem-sucedida de `ping n8n`. Reative o listener de teste e envie o mesmo objeto via POST à URL de teste com `Content-Type: application/json` e seu cabeçalho `X-Webhook-Secret`. Mantenha o mesmo ID de mensagem. **Claim message ID** deve retornar `claimed: false`. O nó de envio deve ficar inativo e o chat deve continuar com uma única resposta. Enviar outro `ping n8n` pelo WhatsApp gera um novo ID de mensagem e aciona outra resposta.
 
-Enquanto a linha de registro existir, o workflow faz no máximo uma tentativa automática de envio por evento. O nó de envio tem **Retry On Fail** desativado. Se o n8n parar após confirmar o webhook ou se o envio falhar depois de registrar o ID, o chat pode ficar sem resposta. Se o envio exceder o tempo limite, a mensagem ainda pode ter chegado ao WhatsApp. Confira o chat antes de responder manualmente e mantenha a linha de registro para ignorar reenvios tardios. [Configurações dos nós do n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Resultados de envio do OpenWA](/docs/guides/send-message-api#what-the-message-id-tells-you)
+Enquanto a linha de registro existir, o workflow faz no máximo uma tentativa automática de envio por evento. O nó de envio tem **Retry On Fail** desativado. Se o n8n parar após confirmar o webhook ou se o envio falhar depois de registrar o ID, o chat pode ficar sem resposta. Se o envio exceder o tempo limite, a mensagem ainda pode ter chegado ao WhatsApp. Confira o chat antes de responder manualmente e mantenha a linha de registro para ignorar reenvios tardios. [Configurações dos nós do n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Resultados de envio do open-wa](/docs/guides/send-message-api#what-the-message-id-tells-you)

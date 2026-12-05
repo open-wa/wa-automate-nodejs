@@ -71,7 +71,7 @@ export function WebhookInspector() {
     const event = envelope?.event;
     const payload = record(envelope?.payload);
     if (typeof event !== 'string' || !/^[\w.:-]{1,128}$/.test(event) || !payload) {
-      throw new Error('Use an OpenWA webhook object with an event name and a payload object.');
+      throw new Error('Use an open-wa webhook object with an event name and a payload object.');
     }
     const details = { event, fields: Object.keys(payload), formatted: JSON.stringify(envelope, null, 2) };
     try {
@@ -107,7 +107,7 @@ export function WebhookInspector() {
         {job.result ? <>
           <div><h3>{job.result.event}</h3>
             {job.result.contract ? <p>{job.result.summary} <a href={`/docs/reference/event-contracts/generated/${job.result.contract}`}>View payload reference</a></p> :
-              <p>{job.result.catalogUnavailable ? 'The event catalog is unavailable. The payload is formatted below.' : 'This event has no webhook contract in the public OpenWA catalog.'}</p>}
+              <p>{job.result.catalogUnavailable ? 'The event catalog is unavailable. The payload is formatted below.' : 'This event has no webhook contract in the public open-wa catalog.'}</p>}
           </div>
           <p>Payload fields: {job.result.fields.join(', ') || 'none'}</p>
           <pre aria-label="Formatted webhook JSON">{job.result.formatted}</pre>
@@ -167,7 +167,7 @@ export function ConfigChecker() {
       </Panel>
       <Panel title="Validation results">
         {job.result ? <>
-          {job.result.issues.length ? <ul>{job.result.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul> : <p role="status">Config matches the OpenWA schema.</p>}
+          {job.result.issues.length ? <ul>{job.result.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul> : <p role="status">Config matches the open-wa schema.</p>}
           {job.result.unknownEnv.length > 0 && <p>These names do not match the config adapter: {job.result.unknownEnv.join(', ')}.</p>}
           {job.result.missingEnv.length > 0 && <p>Referenced names missing from your list: {job.result.missingEnv.join(', ')}.</p>}
           <p><a href="/docs/guides/config-explorer">Open Config Explorer</a> for default values and CLI flags.</p>

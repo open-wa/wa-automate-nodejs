@@ -132,7 +132,7 @@ function SoundResult({ result }: { result: StickerResult }) {
       'sticker.webp': result.bytes,
       [audioName]: audio.bytes,
       'send.ts': strToU8(soundExample(audioName)),
-      'README.txt': strToU8('Install Bun and run bun add @open-wa/wa-automate. Set WA_CHAT_ID to a chat you control and WA_LICENSE_KEY to your OpenWA license. Run bun send.ts when you want to send the sticker.'),
+      'README.txt': strToU8('Install Bun and run bun add @open-wa/wa-automate. Set WA_CHAT_ID to a chat you control and WA_LICENSE_KEY to your open-wa license. Run bun send.ts when you want to send the sticker.'),
     });
     return new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
   }, [audio, audioName, result.bytes]);
@@ -235,7 +235,7 @@ export function WebpInspector() {
             ['Duration', result.animated ? `${result.durationMs} ms` : 'Still image'],
           ]} />
           <h3>WhatsApp sticker limits</h3>
-          {result.limits.length ? <ul>{result.limits.map((issue) => <li key={issue}>{issue}</li>)}</ul> : <p>Dimensions, frame count, duration, and size fit the OpenWA sticker limits.</p>}
+          {result.limits.length ? <ul>{result.limits.map((issue) => <li key={issue}>{issue}</li>)}</ul> : <p>Dimensions, frame count, duration, and size fit the open-wa sticker limits.</p>}
           {result.delays.length > 0 && <div className="tool-frame-table"><table>
             <thead><tr><th scope="col">Frame</th><th scope="col">Duration (ms)</th></tr></thead>
             <tbody>{result.delays.map((delay, index) => <tr key={index}><td>{index + 1}</td><td>{delay}</td></tr>)}</tbody>
@@ -275,7 +275,7 @@ export function VoiceNoteConverter() {
           <audio controls src={url} preload="metadata" aria-label="Converted voice note" />
           <Facts values={ [['Format', 'Mono Ogg Opus · 48 kHz'], ['File size', sizeLabel(job.result.bytes.length)]] } />
           <div><DownloadButton href={url} filename="voice-note.ogg" label="Download voice note" /></div>
-          <p>To send it in a chat, use <a href="/docs/guides/media#voice-notes">OpenWA’s voice note method</a>.</p>
+          <p>To send it in a chat, use <a href="/docs/guides/media#voice-notes">open-wa’s voice note method</a>.</p>
         </> : <p className="tools-empty" role="status">{job.running ? 'Converting your audio…' : 'Your converted audio and download will appear here.'}</p>}
       </Panel>
     </Workspace>

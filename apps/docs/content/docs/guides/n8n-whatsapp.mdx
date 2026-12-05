@@ -1,7 +1,7 @@
 ---
 title: Connect WhatsApp to n8n
-seoTitle: "WhatsApp webhook and auto-reply in n8n with OpenWA"
-description: Import an n8n workflow, receive a WhatsApp webhook from your local OpenWA Easy API, and send one reply to an existing test chat.
+seoTitle: "WhatsApp webhook and auto-reply in n8n with open-wa"
+description: Import an n8n workflow, receive a WhatsApp webhook from your local open-wa Easy API, and send one reply to an existing test chat.
 ---
 
 # Connect WhatsApp to n8n
@@ -10,7 +10,7 @@ Send `ping n8n` from a second WhatsApp account in an existing one-to-one chat. T
 
 <a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">Download the n8n workflow JSON</a>
 
-OpenWA is an unofficial WhatsApp Web integration that uses a linked session on your machine. Meta's official Cloud API is part of the WhatsApp Business Platform and uses its own credentials, endpoints and webhook format. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+open-wa is an unofficial WhatsApp Web integration that uses a linked session on your machine. Meta's official Cloud API is part of the WhatsApp Business Platform and uses its own credentials, endpoints and webhook format. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
 ## 1. Import the workflow and set its credentials
 
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Start and link the local Easy API
 
-In a fresh local directory, install the Easy API and webhook plugin. This example uses the interfaces from OpenWA 5.10.0.
+In a fresh local directory, install the Easy API and webhook plugin. This example uses the interfaces from open-wa 5.10.0.
 
 ```bash
 npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
@@ -87,7 +87,7 @@ A successful HTTP Request output has this shape. The illustrative ID in `data` d
 }
 ```
 
-This is a shortened example of the WhatsApp event under the Webhook node's `body` field. The OpenWA envelope also carries a timestamp and webhook ID. [Full `message.received` payload](/docs/reference/event-contracts/generated/webhook_message_received)
+This is a shortened example of the WhatsApp event under the Webhook node's `body` field. The open-wa envelope also carries a timestamp and webhook ID. [Full `message.received` payload](/docs/reference/event-contracts/generated/webhook_message_received)
 
 ```json
 {
@@ -110,8 +110,8 @@ For local runs without re-arming the listener, publish or activate the workflow 
 
 ## What happens when an event is retried
 
-The Webhook node responds immediately, so its `2xx` acknowledges receipt by n8n. Check the HTTP Request output and test chat for the reply itself. OpenWA can retry if it misses that acknowledgement. The workflow uses the session ID and incoming message ID as bound query parameters, hashes the pair, and atomically claims it in Postgres. The primary key and `ON CONFLICT DO NOTHING` allow only one delivery to claim that event, even if retries arrive together. Only the successful claim reaches the send node. [n8n Postgres query parameters](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [PostgreSQL `INSERT`](https://www.postgresql.org/docs/current/sql-insert.html)
+The Webhook node responds immediately, so its `2xx` acknowledges receipt by n8n. Check the HTTP Request output and test chat for the reply itself. open-wa can retry if it misses that acknowledgement. The workflow uses the session ID and incoming message ID as bound query parameters, hashes the pair, and atomically claims it in Postgres. The primary key and `ON CONFLICT DO NOTHING` allow only one delivery to claim that event, even if retries arrive together. Only the successful claim reaches the send node. [n8n Postgres query parameters](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [PostgreSQL `INSERT`](https://www.postgresql.org/docs/current/sql-insert.html)
 
 To see the guard, copy the successful `ping n8n` run's `body` object, re-arm the test listener and POST that same object to the Test URL with `Content-Type: application/json` and your `X-Webhook-Secret` header. Keep the message ID unchanged. **Claim message ID** should output `claimed: false`, the send node should stay idle, and the chat should still show one reply. Sending a fresh `ping n8n` from WhatsApp creates a different message ID and exercises a new reply.
 
-With the claim row retained, this gives at most one automatic send attempt per event. **Retry On Fail** is off for the send node. If n8n acknowledges the webhook and then stops, or if the send fails after the claim, the chat can go unanswered. If the send times out, it may still have reached WhatsApp. Check the chat before sending manually, and keep the claim row so delayed replays are skipped. [n8n node settings](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [OpenWA send outcomes](/docs/guides/send-message-api#what-the-message-id-tells-you)
+With the claim row retained, this gives at most one automatic send attempt per event. **Retry On Fail** is off for the send node. If n8n acknowledges the webhook and then stops, or if the send fails after the claim, the chat can go unanswered. If the send times out, it may still have reached WhatsApp. Check the chat before sending manually, and keep the claim row so delayed replays are skipped. [n8n node settings](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [open-wa send outcomes](/docs/guides/send-message-api#what-the-message-id-tells-you)

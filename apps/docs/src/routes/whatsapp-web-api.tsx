@@ -91,12 +91,12 @@ function WhatsAppWebApi() {
             Choose a self-hosted HTTP gateway if another app needs to call WhatsApp from any language, or a Node.js library if your app should own the session. For Meta’s official business messaging API, use the WhatsApp Business Platform.
           </p>
           <p className="text-sm text-fd-muted-foreground">
-            Sources checked <time dateTime="2026-11-20">20 November 2026</time>. OpenWA source checked against <a className={linkStyle} href={`${REPO_URL}/releases/tag/v5.10.0`}>v5.10.0</a>.
+            Sources checked <time dateTime="2026-11-20">20 November 2026</time>. open-wa source checked against <a className={linkStyle} href={`${REPO_URL}/releases/tag/v5.10.0`}>v5.10.0</a>.
           </p>
         </header>
 
         <section aria-labelledby="openwa" className="space-y-4">
-          <h2 id="openwa" className="text-2xl font-semibold [overflow-wrap:anywhere]">OpenWA at openwa.dev (<code className="text-[0.85em]">@open-wa/wa-automate</code>)</h2>
+          <h2 id="openwa" className="text-2xl font-semibold [overflow-wrap:anywhere]">open-wa at openwa.dev (<code className="text-[0.85em]">@open-wa/wa-automate</code>)</h2>
           <p className="max-w-3xl leading-relaxed">
             Easy API and the Node.js SDK share the <a className={linkStyle} href={`${release}/LICENSE.md`}>Hippocratic + Do Not Harm 1.1 software license</a>, which sets use and redistribution conditions. Product feature keys are separate.
           </p>

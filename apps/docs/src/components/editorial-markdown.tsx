@@ -31,7 +31,7 @@ function EditorialLink({ href, children, ...props }: ComponentProps<'a'>) {
   if (!releaseFilm) return <a href={href} {...props}>{children}</a>;
   return <span className="my-8 block">
     <video controls playsInline preload="metadata" poster={href!.replace(/\.mp4$/, '-poster.png')}
-      aria-label="OpenWA product demonstration" className="aspect-video w-full rounded-xl bg-black">
+      aria-label="open-wa product demonstration" className="aspect-video w-full rounded-xl bg-black">
       <source src={href} type="video/mp4" />
       <a href={href}>{children}</a>
     </video>

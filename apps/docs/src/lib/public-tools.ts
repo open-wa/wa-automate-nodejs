@@ -5,7 +5,7 @@ export const publicTools = [
   { id: 'voice-note-converter', title: 'Voice note converter', category: 'Media', description: 'Convert an audio file to mono Ogg Opus for WhatsApp voice notes.', icon: 'audio' },
   { id: 'whatsapp-link-builder', title: 'WhatsApp link and QR builder', category: 'Messaging', description: 'Create a click-to-chat link with a prefilled message and a downloadable QR code.', icon: 'qr' },
   { id: 'message-templates', title: 'Interactive message templates', category: 'Messaging', description: 'Start with ready-to-edit examples for bookings, orders, support, or lead capture.', icon: 'templates' },
-  { id: 'webhook-inspector', title: 'Webhook payload inspector', category: 'Developer', description: 'Identify an OpenWA event, inspect its payload, and copy a Bun handler.', icon: 'webhook' },
+  { id: 'webhook-inspector', title: 'Webhook payload inspector', category: 'Developer', description: 'Identify an open-wa event, inspect its payload, and copy a Bun handler.', icon: 'webhook' },
   { id: 'config-checker', title: 'Config checker', category: 'Developer', description: 'Validate JSON settings and check which WA_ variables your config references.', icon: 'settings' },
 ] as const;
 

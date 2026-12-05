@@ -1,17 +1,17 @@
 ---
-title: Gerencie comunidades com o OpenWA
+title: Gerencie comunidades com o open-wa
 seoTitle: "Gerenciar comunidades do WhatsApp com Node.js | open-wa"
 description: "Gerencie comunidades do WhatsApp com o SDK do open-wa para Node.js: liste comunidades, consulte membros e administradores, gerencie grupos vinculados e envie figurinhas com som."
-sourceHash: 13641f2f085b0a3a7459b4790659b1a79e309d1d
+sourceHash: cd966d69cc72f49c52aaefa4944f2fba6144b3c6
 ---
 
-# Gerencie comunidades com o OpenWA
+# Gerencie comunidades com o open-wa
 
-Com o OpenWA 5.15.0 e uma licença Insiders, você pode listar as comunidades do WhatsApp que a conta conectada consegue ver. Você também pode consultar detalhes, grupos vinculados, membros e administradores. Use a API de grupos para alterar um grupo vinculado específico. Use `sendSticker` para publicar uma figurinha com som no grupo de avisos da comunidade.
+Com o open-wa 5.15.0 e uma licença Insiders, você pode listar as comunidades do WhatsApp que a conta conectada consegue ver. Você também pode consultar detalhes, grupos vinculados, membros e administradores. Use a API de grupos para alterar um grupo vinculado específico. Use `sendSticker` para publicar uma figurinha com som no grupo de avisos da comunidade.
 
 ## Liste as comunidades e consulte os detalhes [#list-communities-and-read-their-details]
 
-Conecte uma conta do WhatsApp pelo SDK para Node.js e defina `licenseKey` com a chave Insiders dessa conta. Os exemplos usam o `client` que `create()` retorna. [Primeiros passos com o OpenWA](/docs/getting-started/quickstart) · [Configuração da licença](/docs/guides/configuration-and-cli) · [Licenças Insiders](/docs/licensing/pricing)
+Conecte uma conta do WhatsApp pelo SDK para Node.js e defina `licenseKey` com a chave Insiders dessa conta. Os exemplos usam o `client` que `create()` retorna. [Primeiros passos com o open-wa](/docs/getting-started/quickstart) · [Configuração da licença](/docs/guides/configuration-and-cli) · [Licenças Insiders](/docs/licensing/pricing)
 
 ```ts
 const communityIds = await client.getAllCommunities();
@@ -32,14 +32,14 @@ A API é de leitura. Ela não cria comunidades, não vincula grupos nem altera o
 
 ## Qual ID do WhatsApp você deve usar? [#which-whatsapp-id-should-you-use]
 
-Uma comunidade do WhatsApp reúne grupos relacionados. A comunidade, seu grupo de avisos e cada grupo vinculado têm seus próprios IDs. Todos podem terminar em `@g.us`. Antes de usar um ID, confira a qual chat ele pertence. [Sobre as comunidades do WhatsApp](https://faq.whatsapp.com/495856382464992) · [IDs de chat no OpenWA](/docs/guides/chatid-primer)
+Uma comunidade do WhatsApp reúne grupos relacionados. A comunidade, seu grupo de avisos e cada grupo vinculado têm seus próprios IDs. Todos podem terminar em `@g.us`. Antes de usar um ID, confira a qual chat ele pertence. [Sobre as comunidades do WhatsApp](https://faq.whatsapp.com/495856382464992) · [IDs de chat no open-wa](/docs/guides/chatid-primer)
 
-| Destino | O que faz | Método do OpenWA |
+| Destino | O que faz | Método do open-wa |
 | --- | --- | --- |
 | Comunidade | Organiza grupos, membros da comunidade e funções de administração | Use o ID da comunidade com os métodos de leitura de comunidades. |
 | Grupo de avisos da comunidade | Permite que administradores da comunidade publiquem avisos para todos os membros | Use o ID do próprio grupo de avisos com `sendSticker`. |
-| Grupo de discussão vinculado | Tem suas próprias conversas, seus participantes e suas configurações | Use o ID do grupo de discussão com os métodos de grupo do OpenWA. |
-| Canal do WhatsApp | Publica novidades para seguidores na aba Atualizações | Trate `@newsletter` como ID de canal. No teste com canais, o OpenWA 5.14.2 rejeitou figurinhas com som. |
+| Grupo de discussão vinculado | Tem suas próprias conversas, seus participantes e suas configurações | Use o ID do grupo de discussão com os métodos de grupo do open-wa. |
+| Canal do WhatsApp | Publica novidades para seguidores na aba Atualizações | Trate `@newsletter` como ID de canal. No teste com canais, o open-wa 5.14.2 rejeitou figurinhas com som. |
 
 ## Encontre o ID do grupo de avisos ou de um grupo vinculado [#find-the-id-for-announcements-or-a-linked-group]
 
@@ -55,11 +55,11 @@ console.table(
 );
 ```
 
-Se vários chats tiverem o mesmo título, use `onAnyMessage` para capturar `message.chatId` de uma mensagem que você consiga identificar no chat desejado. Guarde o ID completo que o OpenWA retornar. [Consulte todos os chats](/docs/reference/client/chats#getallchats) · [Escute mensagens do WhatsApp](/docs/guides/messages#receive-messages)
+Se vários chats tiverem o mesmo título, use `onAnyMessage` para capturar `message.chatId` de uma mensagem que você consiga identificar no chat desejado. Guarde o ID completo que o open-wa retornar. [Consulte todos os chats](/docs/reference/client/chats#getallchats) · [Escute mensagens do WhatsApp](/docs/guides/messages#receive-messages)
 
 ## Como gerenciar um grupo vinculado do WhatsApp? [#how-do-you-manage-a-linked-whatsapp-group]
 
-Use a API de grupos do OpenWA com o ID do grupo de discussão existente. Por exemplo, `getGroupMembersId` lista os participantes do grupo. Para adicionar ou remover um participante, promovê-lo a administrador ou remover essa função, a conta conectada precisa ser administradora do grupo. Essas ações afetam os membros e as funções daquele grupo. [Referência da API de grupos](/docs/reference/client/groups)
+Use a API de grupos do open-wa com o ID do grupo de discussão existente. Por exemplo, `getGroupMembersId` lista os participantes do grupo. Para adicionar ou remover um participante, promovê-lo a administrador ou remover essa função, a conta conectada precisa ser administradora do grupo. Essas ações afetam os membros e as funções daquele grupo. [Referência da API de grupos](/docs/reference/client/groups)
 
 ```ts
 const groupId = '120363000000000000@g.us'; // Replace with the discussion group's ID.

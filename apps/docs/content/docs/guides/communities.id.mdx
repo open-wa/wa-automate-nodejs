@@ -1,17 +1,17 @@
 ---
-title: Kelola komunitas dengan OpenWA
+title: Kelola komunitas dengan open-wa
 seoTitle: "Kelola komunitas WhatsApp dengan Node.js | open-wa"
 description: "Kelola komunitas WhatsApp dengan SDK Node.js open-wa: tampilkan daftar komunitas, lihat anggota dan admin, kelola grup tertaut, dan kirim stiker bersuara."
-sourceHash: 13641f2f085b0a3a7459b4790659b1a79e309d1d
+sourceHash: cd966d69cc72f49c52aaefa4944f2fba6144b3c6
 ---
 
-# Kelola komunitas dengan OpenWA
+# Kelola komunitas dengan open-wa
 
-Dengan OpenWA 5.15.0 dan lisensi Insiders, Anda dapat melihat daftar komunitas WhatsApp yang bisa diakses akun tertaut beserta detail, grup tertaut, anggota, dan adminnya. Gunakan API Grup untuk mengubah satu grup tertaut dan `sendSticker` untuk mengirim stiker bersuara ke grup Pengumuman komunitas.
+Dengan open-wa 5.15.0 dan lisensi Insiders, Anda dapat melihat daftar komunitas WhatsApp yang bisa diakses akun tertaut beserta detail, grup tertaut, anggota, dan adminnya. Gunakan API Grup untuk mengubah satu grup tertaut dan `sendSticker` untuk mengirim stiker bersuara ke grup Pengumuman komunitas.
 
 ## Lihat daftar komunitas dan detailnya [#list-communities-and-read-their-details]
 
-Hubungkan akun WhatsApp lewat SDK Node.js dan atur `licenseKey` ke kunci Insiders akun tersebut. Contoh ini menggunakan `client` yang dikembalikan oleh `create()`. [Panduan mulai cepat OpenWA](/docs/getting-started/quickstart) · [Konfigurasi lisensi](/docs/guides/configuration-and-cli) · [Lisensi Insiders](/docs/licensing/pricing)
+Hubungkan akun WhatsApp lewat SDK Node.js dan atur `licenseKey` ke kunci Insiders akun tersebut. Contoh ini menggunakan `client` yang dikembalikan oleh `create()`. [Panduan mulai cepat open-wa](/docs/getting-started/quickstart) · [Konfigurasi lisensi](/docs/guides/configuration-and-cli) · [Lisensi Insiders](/docs/licensing/pricing)
 
 ```ts
 const communityIds = await client.getAllCommunities();
@@ -32,14 +32,14 @@ API baca tidak mendukung pembuatan komunitas, penautan grup, atau perubahan kean
 
 ## ID WhatsApp mana yang harus Anda gunakan? [#which-whatsapp-id-should-you-use]
 
-Komunitas WhatsApp menghimpun grup yang saling berkaitan. Komunitas, grup Pengumumannya, dan setiap grup tertaut punya ID masing-masing. Semuanya bisa berakhiran `@g.us`, jadi periksa ID itu milik chat yang mana sebelum menggunakannya. [Tentang komunitas WhatsApp](https://faq.whatsapp.com/495856382464992) · [ID chat OpenWA](/docs/guides/chatid-primer)
+Komunitas WhatsApp menghimpun grup yang saling berkaitan. Komunitas, grup Pengumumannya, dan setiap grup tertaut punya ID masing-masing. Semuanya bisa berakhiran `@g.us`, jadi periksa ID itu milik chat yang mana sebelum menggunakannya. [Tentang komunitas WhatsApp](https://faq.whatsapp.com/495856382464992) · [ID chat open-wa](/docs/guides/chatid-primer)
 
-| Tujuan | Fungsi | Metode OpenWA |
+| Tujuan | Fungsi | Metode open-wa |
 | --- | --- | --- |
 | Komunitas | Mengelola daftar grup, keanggotaan komunitas, dan peran admin | Gunakan ID komunitas dengan metode baca komunitas. |
 | Pengumuman komunitas | Memungkinkan admin komunitas mengirim kabar terbaru ke semua anggota | Gunakan ID grup Pengumuman dengan `sendSticker`. |
-| Grup diskusi tertaut | Memiliki percakapan, peserta, dan pengaturan sendiri | Gunakan ID grup diskusi dengan metode grup OpenWA. |
-| Saluran WhatsApp | Menerbitkan kabar terbaru untuk pengikut di tab Pembaruan | Perlakukan `@newsletter` sebagai ID saluran. OpenWA 5.14.2 menolak stiker bersuara saat diuji di saluran. |
+| Grup diskusi tertaut | Memiliki percakapan, peserta, dan pengaturan sendiri | Gunakan ID grup diskusi dengan metode grup open-wa. |
+| Saluran WhatsApp | Menerbitkan kabar terbaru untuk pengikut di tab Pembaruan | Perlakukan `@newsletter` sebagai ID saluran. open-wa 5.14.2 menolak stiker bersuara saat diuji di saluran. |
 
 ## Temukan ID grup Pengumuman atau grup tertaut [#find-the-id-for-announcements-or-a-linked-group]
 
@@ -55,11 +55,11 @@ console.table(
 );
 ```
 
-Jika beberapa chat punya judul yang sama, gunakan `onAnyMessage` untuk mengambil `message.chatId` dari pesan yang bisa Anda kenali di chat tujuan. Simpan ID lengkap yang dikembalikan OpenWA. [Ambil semua chat](/docs/reference/client/chats#getallchats) · [Pantau pesan WhatsApp](/docs/guides/messages#receive-messages)
+Jika beberapa chat punya judul yang sama, gunakan `onAnyMessage` untuk mengambil `message.chatId` dari pesan yang bisa Anda kenali di chat tujuan. Simpan ID lengkap yang dikembalikan open-wa. [Ambil semua chat](/docs/reference/client/chats#getallchats) · [Pantau pesan WhatsApp](/docs/guides/messages#receive-messages)
 
 ## Bagaimana cara mengelola grup WhatsApp yang tertaut? [#how-do-you-manage-a-linked-whatsapp-group]
 
-Gunakan API Grup OpenWA dengan ID grup diskusi yang sudah ada. Misalnya, `getGroupMembersId` menampilkan daftar peserta grup tersebut. Untuk menambah atau mengeluarkan peserta, memberikan peran admin, atau mencabutnya, akun yang terhubung harus menjadi admin grup itu. Tindakan ini berlaku untuk keanggotaan dan peran dalam grup tersebut. [Referensi API Grup](/docs/reference/client/groups)
+Gunakan API Grup open-wa dengan ID grup diskusi yang sudah ada. Misalnya, `getGroupMembersId` menampilkan daftar peserta grup tersebut. Untuk menambah atau mengeluarkan peserta, memberikan peran admin, atau mencabutnya, akun yang terhubung harus menjadi admin grup itu. Tindakan ini berlaku untuk keanggotaan dan peran dalam grup tersebut. [Referensi API Grup](/docs/reference/client/groups)
 
 ```ts
 const groupId = '120363000000000000@g.us'; // Replace with the discussion group's ID.

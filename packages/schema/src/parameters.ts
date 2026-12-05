@@ -90,7 +90,7 @@ export const userAgentParam = z.string().optional().describe('User agent string'
 );
 
 export const nameParam = z.string().describe('Display name').register(parameterRegistry, {
-    example: 'OpenWA Bot',
+    example: 'open-wa Bot',
     keyAliases: ['newName'],
     deprecatedKeyAliases: ['newName'],
 });

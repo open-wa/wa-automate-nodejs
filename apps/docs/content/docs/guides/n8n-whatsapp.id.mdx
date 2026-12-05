@@ -2,7 +2,7 @@
 title: Hubungkan akun ke n8n
 seoTitle: "n8n WhatsApp: webhook dan balasan otomatis | open-wa"
 description: "Hubungkan n8n ke WhatsApp: impor workflow, terima webhook WhatsApp dari Easy API open-wa lokal, lalu kirim satu balasan otomatis ke chat uji yang sudah ada."
-sourceHash: 222ea1e7b7aa63d8b0c34fd9a13434aaaf77eeff
+sourceHash: fd2b81d4be1d650da816a6e8dd2ac5e1fb4fcd3b
 ---
 
 # Hubungkan WhatsApp ke n8n
@@ -11,7 +11,7 @@ Kirim `ping n8n` dari akun WhatsApp kedua di chat pribadi yang sudah ada. Node W
 
 <a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">Unduh JSON workflow n8n</a>
 
-OpenWA adalah integrasi WhatsApp Web tidak resmi yang memakai sesi tertaut di mesin Anda. Cloud API resmi dari Meta adalah bagian dari WhatsApp Business Platform dan memakai kredensial, endpoint, serta format webhook sendiri. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+open-wa adalah integrasi WhatsApp Web tidak resmi yang memakai sesi tertaut di mesin Anda. Cloud API resmi dari Meta adalah bagian dari WhatsApp Business Platform dan memakai kredensial, endpoint, serta format webhook sendiri. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
 ## 1. Impor workflow dan atur kredensial [#1-import-the-workflow-and-set-its-credentials]
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Jalankan dan tautkan Easy API lokal [#2-start-and-link-the-local-easy-api]
 
-Pasang Easy API dan plugin webhook di direktori lokal baru. Contoh ini memakai antarmuka dari OpenWA 5.10.0.
+Pasang Easy API dan plugin webhook di direktori lokal baru. Contoh ini memakai antarmuka dari open-wa 5.10.0.
 
 ```bash
 npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
@@ -88,7 +88,7 @@ Output HTTP Request yang berhasil berbentuk seperti berikut. ID contoh di `data`
 }
 ```
 
-Berikut contoh ringkas event WhatsApp di kolom `body` milik node Webhook. Objek pembungkus OpenWA juga memuat timestamp dan ID webhook. [Payload lengkap `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
+Berikut contoh ringkas event WhatsApp di kolom `body` milik node Webhook. Objek pembungkus open-wa juga memuat timestamp dan ID webhook. [Payload lengkap `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
 
 ```json
 {
@@ -111,8 +111,8 @@ Agar workflow lokal berjalan tanpa perlu mengaktifkan ulang listener, publikasik
 
 ## Saat event dikirim ulang [#what-happens-when-an-event-is-retried]
 
-Node Webhook langsung mengirim response `2xx` untuk mengonfirmasi bahwa n8n sudah menerima event. Untuk melihat hasil balasan, periksa output HTTP Request dan chat uji. OpenWA bisa mencoba lagi jika tidak menerima konfirmasi itu. Workflow memakai ID sesi dan ID pesan masuk sebagai parameter query terikat, menghitung hash pasangan ID tersebut, lalu mencatat klaimnya secara atomik di Postgres. Primary key dan `ON CONFLICT DO NOTHING` memastikan hanya satu pengiriman yang bisa mengklaim event, sekalipun beberapa percobaan tiba bersamaan. Hanya klaim yang berhasil diteruskan ke node pengiriman. [Parameter query Postgres di n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` di PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
+Node Webhook langsung mengirim response `2xx` untuk mengonfirmasi bahwa n8n sudah menerima event. Untuk melihat hasil balasan, periksa output HTTP Request dan chat uji. open-wa bisa mencoba lagi jika tidak menerima konfirmasi itu. Workflow memakai ID sesi dan ID pesan masuk sebagai parameter query terikat, menghitung hash pasangan ID tersebut, lalu mencatat klaimnya secara atomik di Postgres. Primary key dan `ON CONFLICT DO NOTHING` memastikan hanya satu pengiriman yang bisa mengklaim event, sekalipun beberapa percobaan tiba bersamaan. Hanya klaim yang berhasil diteruskan ke node pengiriman. [Parameter query Postgres di n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` di PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
 
 Untuk melihat cara pencegahan duplikat bekerja, salin objek `body` dari eksekusi `ping n8n` yang berhasil. Aktifkan ulang listener uji. Kirim objek yang sama lewat POST ke Test URL dengan `Content-Type: application/json` dan header `X-Webhook-Secret` Anda. Pertahankan ID pesan. **Claim message ID** semestinya menghasilkan `claimed: false`, node pengiriman tetap tidak berjalan, dan chat tetap berisi satu balasan. Mengirim `ping n8n` yang baru dari WhatsApp menghasilkan ID pesan berbeda dan memicu balasan baru.
 
-Selama baris klaim disimpan, hanya ada maksimal satu percobaan kirim otomatis per event. **Retry On Fail** dinonaktifkan pada node pengiriman. Jika n8n berhenti setelah mengonfirmasi webhook atau pengiriman gagal setelah klaim tercatat, pesan bisa tidak terbalas. Jika percobaan kirim mengalami timeout, pesan mungkin sudah sampai ke WhatsApp. Periksa chat sebelum mengirim manual dan simpan baris klaim agar pengiriman ulang yang terlambat dilewati. [Pengaturan node n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Hasil pengiriman OpenWA](/docs/guides/send-message-api#what-the-message-id-tells-you)
+Selama baris klaim disimpan, hanya ada maksimal satu percobaan kirim otomatis per event. **Retry On Fail** dinonaktifkan pada node pengiriman. Jika n8n berhenti setelah mengonfirmasi webhook atau pengiriman gagal setelah klaim tercatat, pesan bisa tidak terbalas. Jika percobaan kirim mengalami timeout, pesan mungkin sudah sampai ke WhatsApp. Periksa chat sebelum mengirim manual dan simpan baris klaim agar pengiriman ulang yang terlambat dilewati. [Pengaturan node n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Hasil pengiriman open-wa](/docs/guides/send-message-api#what-the-message-id-tells-you)

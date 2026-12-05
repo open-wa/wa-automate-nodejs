@@ -1,17 +1,17 @@
 ---
-title: Conectar OpenWA a n8n
+title: Conectar open-wa a n8n
 seoTitle: "n8n y WhatsApp: webhook y respuesta automática | open-wa"
 description: "Conecta n8n con WhatsApp: importa un flujo de trabajo, recibe el webhook de WhatsApp desde tu Easy API local de open-wa y envía una respuesta automática a un chat de prueba existente."
-sourceHash: 222ea1e7b7aa63d8b0c34fd9a13434aaaf77eeff
+sourceHash: fd2b81d4be1d650da816a6e8dd2ac5e1fb4fcd3b
 ---
 
-# Conectar OpenWA a n8n
+# Conectar open-wa a n8n
 
 Envía `ping n8n` desde una segunda cuenta de WhatsApp en un chat directo existente. El nodo Webhook de n8n mostrará el mensaje entrante y un nodo HTTP Request enviará `pong from n8n` a ese chat mediante tu Easy API local.
 
 <a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">Descargar el flujo de trabajo de n8n en JSON</a>
 
-OpenWA es una integración no oficial con WhatsApp Web que usa una sesión vinculada en tu equipo. La API Cloud oficial de Meta forma parte de WhatsApp Business Platform y usa sus propias credenciales, endpoints y formato de webhook. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+open-wa es una integración no oficial con WhatsApp Web que usa una sesión vinculada en tu equipo. La API Cloud oficial de Meta forma parte de WhatsApp Business Platform y usa sus propias credenciales, endpoints y formato de webhook. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
 ## 1. Importar el flujo de trabajo y configurar sus credenciales [#1-import-the-workflow-and-set-its-credentials]
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Iniciar y vincular la Easy API local [#2-start-and-link-the-local-easy-api]
 
-Instala la Easy API y el plugin de webhooks en un directorio local nuevo. Este ejemplo usa las interfaces de OpenWA 5.10.0.
+Instala la Easy API y el plugin de webhooks en un directorio local nuevo. Este ejemplo usa las interfaces de open-wa 5.10.0.
 
 ```bash
 npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
@@ -88,7 +88,7 @@ La salida de una solicitud HTTP correcta tiene esta estructura. El ID de ejemplo
 }
 ```
 
-Este ejemplo abreviado muestra el evento de WhatsApp en el campo `body` del nodo Webhook. El objeto que envuelve el evento de OpenWA también incluye una marca de tiempo y un ID de webhook. [Payload completo de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
+Este ejemplo abreviado muestra el evento de WhatsApp en el campo `body` del nodo Webhook. El objeto que envuelve el evento de open-wa también incluye una marca de tiempo y un ID de webhook. [Payload completo de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
 
 ```json
 {
@@ -111,8 +111,8 @@ Para ejecutar el flujo localmente sin volver a activar el listener cada vez, pub
 
 ## Qué pasa cuando se reintenta un evento [#what-happens-when-an-event-is-retried]
 
-El nodo Webhook responde de inmediato, así que su `2xx` confirma que n8n recibió el evento. Comprueba la respuesta en la salida de HTTP Request y en el chat de prueba. OpenWA puede reintentar si no recibe esa confirmación. El flujo pasa el ID de sesión y el ID del mensaje entrante como parámetros de la consulta. Calcula un hash del par y lo registra en Postgres en una operación atómica. La clave primaria y `ON CONFLICT DO NOTHING` permiten que una sola entrega registre ese evento, incluso si varios reintentos llegan al mismo tiempo. Solo el registro que tiene éxito llega al nodo de envío. [Parámetros de consulta de Postgres en n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` de PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
+El nodo Webhook responde de inmediato, así que su `2xx` confirma que n8n recibió el evento. Comprueba la respuesta en la salida de HTTP Request y en el chat de prueba. open-wa puede reintentar si no recibe esa confirmación. El flujo pasa el ID de sesión y el ID del mensaje entrante como parámetros de la consulta. Calcula un hash del par y lo registra en Postgres en una operación atómica. La clave primaria y `ON CONFLICT DO NOTHING` permiten que una sola entrega registre ese evento, incluso si varios reintentos llegan al mismo tiempo. Solo el registro que tiene éxito llega al nodo de envío. [Parámetros de consulta de Postgres en n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [`INSERT` de PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
 
 Para ver cómo se evitan los duplicados, busca la ejecución correcta de `ping n8n` y copia su objeto `body`, vuelve a activar el listener de prueba y envía el mismo objeto mediante POST a la URL de prueba con `Content-Type: application/json` y el encabezado `X-Webhook-Secret`. Conserva el mismo ID de mensaje. **Claim message ID** debe devolver `claimed: false`, el nodo de envío debe quedar inactivo y el chat debe seguir mostrando una sola respuesta. Si envías otro `ping n8n` desde WhatsApp, se genera un ID de mensaje distinto y el flujo envía otra respuesta.
 
-Mientras conserves la fila del registro, habrá como máximo un intento de envío automático por evento. **Retry On Fail** está desactivado en el nodo de envío. Si n8n confirma el webhook y luego se detiene, o si el envío falla después de registrar el evento, el chat puede quedar sin respuesta. Si se agota el tiempo de espera del envío, el mensaje podría haber llegado a WhatsApp. Revisa el chat antes de enviar una respuesta manual y conserva la fila para omitir las entregas repetidas que lleguen más tarde. [Configuración de nodos de n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Resultados de envío de OpenWA](/docs/guides/send-message-api#what-the-message-id-tells-you)
+Mientras conserves la fila del registro, habrá como máximo un intento de envío automático por evento. **Retry On Fail** está desactivado en el nodo de envío. Si n8n confirma el webhook y luego se detiene, o si el envío falla después de registrar el evento, el chat puede quedar sin respuesta. Si se agota el tiempo de espera del envío, el mensaje podría haber llegado a WhatsApp. Revisa el chat antes de enviar una respuesta manual y conserva la fila para omitir las entregas repetidas que lleguen más tarde. [Configuración de nodos de n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [Resultados de envío de open-wa](/docs/guides/send-message-api#what-the-message-id-tells-you)
