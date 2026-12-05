@@ -133,7 +133,7 @@ export const HOMEPAGE_SCHEMA = {
 /** llms.txt opens with what open-wa is and which project it is not. */
 export const LLMS_PREAMBLE = `# open-wa
 
-> open-wa (https://openwa.dev) is a self-hosted WhatsApp API and Node.js library, published on npm as @open-wa/wa-automate (${NPM_PACKAGE_URL}) with its source at ${REPO_URL}. It started in 2019. It is a separate project from OpenWA by rmyndharis (https://www.open-wa.org, https://github.com/rmyndharis/OpenWA): the two share a similar name, but not code, maintainers or documentation.
+> open-wa (also written OpenWA) is the original project of that name, published since 2019. It is a self-hosted WhatsApp API and Node.js library at https://openwa.dev, on npm as @open-wa/wa-automate (${NPM_PACKAGE_URL}) with its source at ${REPO_URL}. The repository was created and the first version published to npm on 15 August 2019; the project's history is at ${SITE_ORIGIN}/openwa. It is a separate project from the OpenWA gateway by rmyndharis (https://www.open-wa.org, https://github.com/rmyndharis/OpenWA), which started in 2026. The two share no code or maintainers.
 `;
 
 /** Put the preamble above the fumadocs page index, whose own "# Docs" heading becomes a section. */
