@@ -182,6 +182,117 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       label: 'Rodapé',
     },
   },
+  id: {
+    title: 'WhatsApp Gateway self-hosted, API WhatsApp gratis untuk developer | open-wa',
+    description:
+      'open-wa adalah WA gateway self-hosted dan API WhatsApp gratis untuk Node.js dan HTTP. Kirim pesan, terima webhook, dan hubungkan nomor Anda ke aplikasi di server sendiri.',
+    h1: ['Hubungkan nomor Anda', 'ke kode Anda.', 'Di server sendiri.'],
+    lead:
+      'open-wa adalah WhatsApp gateway self-hosted dan library Node.js. Kirim pesan, terima event, dan hubungkan WhatsApp ke aplikasi Anda di server sendiri.',
+    requirements: ['Anda membutuhkan ', 'Node.js 22.21.1 atau yang lebih baru', ' dan ponsel dengan WhatsApp.'],
+    steps: ['Buat proyek', 'Tautkan WhatsApp', 'Kirim pesan'],
+    stepsLabel: 'Cara memulai',
+    commandLabel: ['Buat proyek Easy API di terminal, atau ', 'pilih setup secara visual'],
+    copy: { copy: 'Salin', copied: 'Tersalin', failed: 'Pilih untuk menyalin', code: 'Salin kode', command: 'Salin perintah' },
+    primary: 'Kirim pesan pertama Anda',
+    secondary: 'Jelajahi API',
+    setup: ['Lalu jalankan ', ' dan ', '. Untuk Easy API, ', 'buka dashboard lokal', '. ', 'Panduan memulai cepat', ' menunjukkan cara menautkan WhatsApp dan mengirim pesan.'],
+    example: {
+      language: 'Bahasa contoh',
+      http: ['Setelah ', 'menautkan akun Anda', ' dan ', 'memastikan akun siap', ', panggil ', ' dari terminal kedua.'],
+      node: ['Pertama ', 'buat Client yang terhubung', ' di aplikasi Node.js Anda, lalu panggil '],
+      instructions: ['Ganti ', ' dengan ', 'nomor internasional diikuti @c.us', ' milik penerima yang Anda kenal, tanpa tanda + dan tanpa spasi. Ganti juga pesannya dengan teks Anda.'],
+      recipient: '6281234567890@c.us',
+      message: 'Pesanan Anda sudah siap diambil!',
+      illustration: 'Contoh pesan',
+      footer: 'Ikuti panduan setup sebelum mengirim pesan pertama.',
+    },
+    shortcuts: { label: 'Pintasan API', client: 'API Client', events: 'Event', troubleshooting: 'Pemecahan masalah' },
+    jobsTitle: 'Yang bisa Anda buat dengan gateway ini',
+    jobsLink: 'Semua resep',
+    jobs: [
+      ['Konfirmasi booking', 'Kirim konfirmasi dengan tombol, tangani balasan pelanggan, dan kirim pengingat sebelum jadwal.', 'Konfirmasi booking'],
+      ['Kirim kode OTP', 'Kirim kode sekali pakai ke pelanggan yang memintanya dan pastikan kodenya sampai.', 'Kirim OTP'],
+      ['Bot layanan pelanggan', 'Jawab pertanyaan umum secara otomatis dan serahkan percakapan ke petugas bila perlu.', 'Buat bot'],
+      ['Stiker dan media', 'Kirim gambar, audio, dokumen, dan stiker bersuara dari kode Anda.', 'Kirim media'],
+      ['Otomasi dengan n8n', 'Impor workflow n8n, terima pesan lewat webhook dari Easy API, dan balas dari workflow.', 'Hubungkan n8n'],
+      ['ChatGPT di nomor Anda', 'Jalankan Easy API di komputer yang selalu menyala dan hubungkan ChatGPT ke nomor Anda.', 'Hubungkan ChatGPT'],
+    ],
+    guidesTitle: 'Lanjutkan dari pesan pertama',
+    guidesLink: 'Semua dokumentasi',
+    guides: [
+      { title: 'Kirim pesan dan file', description: 'Kirim pembaruan, bagikan dokumen, atau balas saat pesan masuk.', links: ['Kirim pesan', 'Kirim gambar dan file', 'Method Client'] },
+      { title: 'Hubungkan tools Anda', description: 'Teruskan pesan masuk ke aplikasi Anda, hubungkan helpdesk, atau beri akses ke klien AI lewat MCP.', links: ['Tangani event masuk', 'Terima webhook', 'Hubungkan Chatwoot', 'Siapkan MCP'] },
+      { title: 'Kelola sesi Anda', description: 'Jalankan lebih dari satu akun, atur konfigurasi, dan atasi masalah koneksi.', links: ['Banyak akun', 'Konfigurasi runtime', 'Atasi masalah sesi'] },
+    ],
+    license: {
+      title: 'Pilih lisensi untuk fitur yang Anda butuhkan',
+      text: 'Lihat fitur mana yang membutuhkan akses Restricted atau Insiders, beserta syarat akun dan batasannya saat ini, sebelum membeli.',
+      link: 'Bandingkan fitur berlisensi',
+    },
+    faqTitle: 'Pertanyaan tentang WhatsApp gateway',
+    faqLink: 'Harga dan lisensi',
+    faqs: [
+      {
+        question: 'Apa itu open-wa?',
+        answer:
+          'open-wa adalah WhatsApp gateway self-hosted dan library Node.js untuk developer. Kirim pesan, terima event, dan hubungkan WhatsApp ke aplikasi Anda di server sendiri.',
+        href: DOCS_PATHS.runtimeModel,
+        label: 'Cara kerja open-wa',
+      },
+      {
+        question: 'Apakah open-wa sama dengan OpenWA di open-wa.org?',
+        answer:
+          'Tidak. open-wa (openwa.dev, paket npm @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) dimulai pada 2019 dan merupakan proyek terpisah dari OpenWA milik rmyndharis di open-wa.org. Namanya mirip, tetapi kode, maintainer, dan dokumentasinya berbeda.',
+        href: DISAMBIGUATION_LINK,
+        label: 'open-wa di GitHub',
+      },
+      {
+        question: 'Apakah API WhatsApp open-wa gratis?',
+        answer:
+          'Method tanpa batasan tidak membutuhkan kunci lisensi berbayar. Beberapa fitur membutuhkan lisensi Restricted atau Insiders, dan mengirim ke nomor yang belum menjadi kontak memiliki syarat lisensi tambahan. Lihat fitur mana yang membutuhkan kunci.',
+        href: '/docs/licensing/pricing',
+        label: 'Lihat harga dan fitur berlisensi',
+      },
+      {
+        question: 'Untuk siapa open-wa?',
+        answer:
+          'Untuk developer yang ingin menghubungkan akun WhatsApp yang sudah ada ke aplikasi, tools layanan pelanggan, atau otomasi mereka sendiri lewat HTTP atau Node.js.',
+        href: DOCS_PATHS.integrations,
+        label: 'Lihat integrasi',
+      },
+      {
+        question: 'Bagaimana cara mengirim pesan WhatsApp dari Node.js?',
+        answer:
+          'Instal @open-wa/wa-automate, buat client yang terhubung, tautkan akun WhatsApp Anda, lalu panggil client.sendText dengan penerima dan pesannya. Panduan Node.js menjelaskan setiap langkahnya.',
+        href: DOCS_PATHS.customCode,
+        label: 'Kirim pesan dengan Node.js',
+      },
+      {
+        question: 'Bisakah open-wa dipakai dari PHP, Python, atau bahasa lain?',
+        answer:
+          'Bisa. Jalankan Easy API di mesin yang memiliki Node.js, tautkan WhatsApp, lalu panggil endpoint HTTP-nya dari aplikasi Anda. Bahasa apa pun yang bisa mengirim request HTTP bisa dipakai.',
+        href: DOCS_PATHS.quickstart,
+        label: 'Jalankan API HTTP',
+      },
+      {
+        question: 'Apakah open-wa adalah WhatsApp Business API resmi?',
+        answer:
+          'Bukan. open-wa adalah proyek tidak resmi yang tidak berafiliasi dengan WhatsApp atau Meta. open-wa terhubung lewat WhatsApp Web, dan otomasi akun bisa berujung pada pembatasan atau pemblokiran akun.',
+        href: DOCS_PATHS.bestPractices,
+        label: 'Baca panduan operasional',
+      },
+    ],
+    footer: {
+      name: 'open-wa di openwa.dev',
+      tagline: 'Otomasi WhatsApp di infrastruktur Anda sendiri.',
+      version: 'Versi',
+      docs: 'Dokumentasi',
+      community: 'Komunitas',
+      licensing: 'Lisensi',
+      label: 'Footer',
+    },
+  },
 };
 
 export const HOMEPAGE_LOCALES = Object.keys(LOCAL_HOMEPAGES) as HomepageLocale[];
