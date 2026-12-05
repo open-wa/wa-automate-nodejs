@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, LOCALE_TAGS, localizePath, type Locale } from './i18n';
+import { ORGANIZATION_ENTITY, SOFTWARE_ENTITY } from './homepage';
 import { DOCS_PATHS, REPO_URL, SITE_ORIGIN } from './site';
 
 /**
@@ -444,13 +445,15 @@ export function homepageAlternateLinks() {
   }));
 }
 
-/** JSON-LD for a translated homepage: a WebPage in its language plus its FAQ. */
+/** JSON-LD for a translated homepage: the shared project entities, a WebPage in its language and its FAQ. */
 export function localHomepageSchema(locale: HomepageLocale) {
   const copy = LOCAL_HOMEPAGES[locale]!;
   const url = `${SITE_ORIGIN}${localizePath('/', locale)}`;
   return {
     '@context': 'https://schema.org',
     '@graph': [
+      ORGANIZATION_ENTITY,
+      SOFTWARE_ENTITY,
       {
         '@type': 'WebPage',
         '@id': `${url}#webpage`,

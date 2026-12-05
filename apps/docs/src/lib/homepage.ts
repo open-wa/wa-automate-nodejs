@@ -59,49 +59,64 @@ export const HOMEPAGE_FAQS = [
   },
 ] as const;
 
+/** First release: the repository was created and version 1.1.1 went to npm on 15 August 2019. */
+export const FOUNDING_DATE = '2019-08-15';
+
+/** Names people and AI tools use for this project. "open-wa" stays the written form in prose. */
+export const ALTERNATE_NAMES = ['OpenWA', 'wa-automate'] as const;
+
+export const ENTITY_DISAMBIGUATION =
+  'The original project published as open-wa (OpenWA) since 2019. Not affiliated with the OpenWA gateway by rmyndharis (open-wa.org), which started in 2026.';
+
+/** The project as an organization. Every homepage, translated ones included, carries the same node. */
+export const ORGANIZATION_ENTITY = {
+  '@type': 'Organization',
+  '@id': `${SITE_ORIGIN}/#organization`,
+  name: 'open-wa',
+  alternateName: [...ALTERNATE_NAMES],
+  url: SITE_ORIGIN,
+  logo: `${SITE_ORIGIN}/logo.png`,
+  foundingDate: FOUNDING_DATE,
+  disambiguatingDescription: ENTITY_DISAMBIGUATION,
+  sameAs: [REPO_URL, 'https://github.com/open-wa', NPM_PACKAGE_URL, NPM_ORG_URL],
+};
+
+/** The software itself, shared by every homepage. */
+export const SOFTWARE_ENTITY = {
+  '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
+  '@id': `${SITE_ORIGIN}/#software`,
+  name: 'open-wa',
+  alternateName: [...ALTERNATE_NAMES, '@open-wa/wa-automate'],
+  url: SITE_ORIGIN,
+  description: HOMEPAGE_DESCRIPTION,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Linux, macOS, Windows',
+  runtimePlatform: 'Node.js >=22.21.1',
+  programmingLanguage: ['JavaScript', 'TypeScript'],
+  softwareVersion: CURRENT_VERSION,
+  codeRepository: REPO_URL,
+  dateCreated: FOUNDING_DATE,
+  disambiguatingDescription: ENTITY_DISAMBIGUATION,
+  sameAs: [REPO_URL, NPM_PACKAGE_URL],
+  license: `${REPO_URL}/blob/master/LICENSE.md`,
+  publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+};
+
 export const HOMEPAGE_SCHEMA = {
   '@context': 'https://schema.org',
   '@graph': [
-    {
-      '@type': 'Organization',
-      '@id': `${SITE_ORIGIN}/#organization`,
-      name: 'open-wa',
-      alternateName: 'wa-automate',
-      url: SITE_ORIGIN,
-      logo: `${SITE_ORIGIN}/logo.png`,
-      foundingDate: '2019',
-      disambiguatingDescription: 'Not affiliated with OpenWA by rmyndharis (open-wa.org).',
-      sameAs: [REPO_URL, 'https://github.com/open-wa', NPM_PACKAGE_URL, NPM_ORG_URL],
-    },
+    ORGANIZATION_ENTITY,
     {
       '@type': 'WebSite',
       '@id': `${SITE_ORIGIN}/#website`,
       name: 'open-wa',
-      alternateName: 'wa-automate',
+      alternateName: [...ALTERNATE_NAMES],
       url: SITE_ORIGIN,
       description: HOMEPAGE_DESCRIPTION,
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
       inLanguage: 'en',
     },
-    {
-      '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
-      '@id': `${SITE_ORIGIN}/#software`,
-      name: 'open-wa',
-      alternateName: ['wa-automate', '@open-wa/wa-automate'],
-      url: SITE_ORIGIN,
-      description: HOMEPAGE_DESCRIPTION,
-      applicationCategory: 'DeveloperApplication',
-      operatingSystem: 'Linux, macOS, Windows',
-      runtimePlatform: 'Node.js >=22.21.1',
-      programmingLanguage: ['JavaScript', 'TypeScript'],
-      softwareVersion: CURRENT_VERSION,
-      codeRepository: REPO_URL,
-      dateCreated: '2019',
-      disambiguatingDescription: 'A separate project from OpenWA by rmyndharis (open-wa.org).',
-      sameAs: [REPO_URL, NPM_PACKAGE_URL],
-      license: `${REPO_URL}/blob/master/LICENSE.md`,
-      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
-    },
+    SOFTWARE_ENTITY,
     {
       '@type': 'FAQPage',
       '@id': `${SITE_ORIGIN}/#faq`,
