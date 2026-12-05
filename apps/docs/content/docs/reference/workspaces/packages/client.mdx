@@ -32,7 +32,7 @@ const session = await createClient({
 const client = new Client({ client: session, transport: session.getTransport() });
 
 await client.start();
-await client.sendText('447700900123@c.us', 'Hello from Open-WA');
+await client.sendText('447700900123@c.us', 'Hello from open-wa');
 
 await client.stop();
 ```
@@ -78,7 +78,7 @@ await client.editMessage(messageId, 'Updated text');
 
 ## Documentation
 
-See the [custom code guide](https://openwa.dev/docs/getting-started/custom-code) for setup and [how Open-WA works](https://openwa.dev/docs/concepts/how-it-works) for the package roles.
+See the [custom code guide](https://openwa.dev/docs/getting-started/custom-code) for setup and [how open-wa works](https://openwa.dev/docs/concepts/how-it-works) for the package roles.
 
 ## License
 

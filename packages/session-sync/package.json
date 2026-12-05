@@ -26,7 +26,7 @@
     "type": "git",
     "url": "https://github.com/open-wa/wa-automate-nodejs.git"
   },
-  "description": "Synchronize Open-WA sessions to remote storage",
+  "description": "Synchronize open-wa sessions to remote storage",
   "exports": {
     ".": {
       "bun": "./src/index.ts",
