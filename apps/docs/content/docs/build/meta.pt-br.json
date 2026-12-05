@@ -5,6 +5,7 @@
     "send-otp",
     "booking-confirmation",
     "support-bot",
-    "whatsapp-bot-python"
+    "whatsapp-bot-python",
+    "send-whatsapp-message-php"
   ]
 }

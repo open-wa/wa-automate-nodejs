@@ -15,6 +15,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const LANGUAGES = ['id', 'pt-br', 'es'];
+// Links a translation may carry before its English page does. English
+// send-message-api is frozen for search measurement until 2026-12-20; add the
+// PHP link there after that date and remove this entry.
+const TRANSLATION_ONLY_LINKS = {
+  'guides/send-message-api.mdx': ['/docs/build/send-whatsapp-message-php'],
+};
 const args = process.argv.slice(2);
 const staleOnly = args.includes('--stale');
 const rootFlag = args.indexOf('--root');
@@ -169,7 +175,8 @@ for (const enPath of targets) {
       const d = diffMulti(eh, th.ids);
       errs.push(`heading anchors differ; English-only: ${d.onlyA.slice(0, 5).join(', ')}; translation-only: ${d.onlyB.slice(0, 5).join(', ')}`);
     }
-    const dl = diffMulti(links(en.body), links(tr.body));
+    const extraLinks = new Set(TRANSLATION_ONLY_LINKS[rel] ?? []);
+    const dl = diffMulti(links(en.body), links(tr.body).filter((link) => !extraLinks.has(link)));
     if (dl.onlyA.length || dl.onlyB.length) errs.push(`link targets differ; English-only: ${dl.onlyA.slice(0, 5).join(', ')}; translation-only: ${dl.onlyB.slice(0, 5).join(', ')}`);
     const ei = lines(en.body, /^(import|export)\s/), ti = lines(tr.body, /^(import|export)\s/);
     if (ei.join('\n') !== ti.join('\n')) errs.push('import/export lines differ');
