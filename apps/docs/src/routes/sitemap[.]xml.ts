@@ -5,6 +5,7 @@ import { DOCS_PATHS, SITE_ORIGIN } from '@/lib/site';
 import { TOOL_PAGES } from '@/lib/og';
 import { getEditorialSource } from '@/lib/editorial.server';
 import { DEFAULT_LOCALE, LOCALE_TAGS, i18n, isTranslatedPagePath } from '@/lib/i18n';
+import { homepageAlternates } from '@/lib/homepage-i18n';
 
 type SitemapEntry = { path: string; lastmod?: string | null; alternates?: { hreflang: string; path: string }[] };
 
@@ -62,7 +63,10 @@ export const Route = createFileRoute('/sitemap.xml')({
     handlers: {
       async GET() {
         const entries: SitemapEntry[] = [
-          { path: '/' },
+          // The homepage and its translations, each listing all of them as alternates.
+          ...homepageAlternates()
+            .filter(({ hreflang }) => hreflang !== 'x-default')
+            .map(({ path }) => ({ path, alternates: homepageAlternates() })),
           { path: DOCS_PATHS.whatsappWebApi },
           ...Object.values(TOOL_PAGES).map((tool) => ({ path: tool.path })),
           { path: '/blog' },

@@ -9,6 +9,8 @@ import { baseOptions } from '@/lib/layout.shared';
 import { CURRENT_VERSION, DOCS_PATHS, REPO_URL } from '@/lib/site';
 import { HOMEPAGE_DESCRIPTION, HOMEPAGE_FAQS, NPM_PACKAGE_URL } from '@/lib/homepage';
 import { WallyPicture } from '@/components/wally-picture';
+import { LOCALE_TAGS } from '@/lib/i18n';
+import { otherHomepages } from '@/lib/homepage-i18n';
 
 const runCommand = 'npm init @open-wa@latest my-bot';
 const examples = {
@@ -16,7 +18,9 @@ const examples = {
   'Node.js': `await client.sendText(\n  '447123456789@c.us',\n  'Your order is ready to collect!'\n);`,
 };
 
-function CopyButton({ value, label = 'Copy code', onCopied }: { value: string; label?: string; onCopied?: () => void }) {
+const COPY_TEXT = { copy: 'Copy', copied: 'Copied', failed: 'Select to copy' };
+
+export function CopyButton({ value, label = 'Copy code', onCopied, text = COPY_TEXT }: { value: string; label?: string; onCopied?: () => void; text?: typeof COPY_TEXT }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -27,7 +31,7 @@ function CopyButton({ value, label = 'Copy code', onCopied }: { value: string; l
     timer.current = setTimeout(() => setState('idle'), 2000);
   }}>
     {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-    <span aria-live="polite">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select to copy' : 'Copy'}</span>
+    <span aria-live="polite">{state === 'copied' ? text.copied : state === 'failed' ? text.failed : text.copy}</span>
   </Button>;
 }
 
@@ -88,7 +92,7 @@ export function DocsHomepage() {
         <div className="landing-faq">{HOMEPAGE_FAQS.map(({ question, answer, href, label }) => <article key={question}><h3>{question}</h3><p>{answer}</p><a className="landing-arrow-link" href={href}>{label}<ArrowRight size={15} /></a></article>)}</div>
       </section>
       <GrowthMetricsPreference />
-      <footer className="landing-footer"><div><strong>open-wa at openwa.dev</strong><span>WhatsApp automation on your own infrastructure. <a href={DOCS_PATHS.releases}>Version {CURRENT_VERSION}</a></span></div><nav aria-label="Footer"><a href={DOCS_PATHS.overview}>Documentation</a><a href={NPM_PACKAGE_URL}>@open-wa/wa-automate ↗</a><a href={REPO_URL}>GitHub ↗</a><a href="https://discord.gg/dpan7EYE3t">Community ↗</a><a href={DOCS_PATHS.licensedFeatures}>Licensing</a></nav></footer>
+      <footer className="landing-footer"><div><strong>open-wa at openwa.dev</strong><span>WhatsApp automation on your own infrastructure. <a href={DOCS_PATHS.releases}>Version {CURRENT_VERSION}</a></span></div><nav aria-label="Footer"><a href={DOCS_PATHS.overview}>Documentation</a><a href={NPM_PACKAGE_URL}>@open-wa/wa-automate ↗</a><a href={REPO_URL}>GitHub ↗</a><a href="https://discord.gg/dpan7EYE3t">Community ↗</a><a href={DOCS_PATHS.licensedFeatures}>Licensing</a>{otherHomepages('en').map(({ locale, href, name }) => <a key={locale} href={href} hrefLang={LOCALE_TAGS[locale]}>{name}</a>)}</nav></footer>
     </main>
   </HomeLayout>;
 }
