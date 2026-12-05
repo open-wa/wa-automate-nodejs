@@ -3,12 +3,29 @@ import { CURRENT_VERSION, DOCS_PATHS, REPO_URL, SITE_ORIGIN } from './site';
 export const HOMEPAGE_TITLE = 'open-wa | Self-hosted WhatsApp API for Node.js';
 export const HOMEPAGE_DESCRIPTION = 'open-wa is a self-hosted WhatsApp API and Node.js library for developers. Send messages, receive events, and connect WhatsApp to your app on your own server.';
 
+export const NPM_PACKAGE_URL = 'https://www.npmjs.com/package/@open-wa/wa-automate';
+export const NPM_ORG_URL = 'https://www.npmjs.com/org/open-wa';
+
+/**
+ * A different project, OpenWA by rmyndharis (open-wa.org), shares the name.
+ * This sentence says which one openwa.dev is, on the homepage, in its FAQ
+ * markup and at the top of llms.txt.
+ */
+export const DISAMBIGUATION =
+  'No. open-wa (openwa.dev, npm package @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) started in 2019 and is a separate project from OpenWA by rmyndharis at open-wa.org. The two share a similar name, but not code, maintainers or documentation.';
+
 export const HOMEPAGE_FAQS = [
   {
     question: 'What is open-wa?',
     answer: HOMEPAGE_DESCRIPTION,
     href: DOCS_PATHS.runtimeModel,
     label: 'How open-wa works',
+  },
+  {
+    question: 'Is open-wa the same as OpenWA at open-wa.org?',
+    answer: DISAMBIGUATION,
+    href: REPO_URL,
+    label: 'open-wa on GitHub',
   },
   {
     question: 'Who is open-wa best for?',
@@ -52,7 +69,9 @@ export const HOMEPAGE_SCHEMA = {
       alternateName: 'OpenWA',
       url: SITE_ORIGIN,
       logo: `${SITE_ORIGIN}/logo.png`,
-      sameAs: [REPO_URL, 'https://github.com/open-wa'],
+      foundingDate: '2019',
+      disambiguatingDescription: 'Not affiliated with OpenWA by rmyndharis (open-wa.org).',
+      sameAs: [REPO_URL, 'https://github.com/open-wa', NPM_PACKAGE_URL, NPM_ORG_URL],
     },
     {
       '@type': 'WebSite',
@@ -77,6 +96,9 @@ export const HOMEPAGE_SCHEMA = {
       programmingLanguage: ['JavaScript', 'TypeScript'],
       softwareVersion: CURRENT_VERSION,
       codeRepository: REPO_URL,
+      dateCreated: '2019',
+      disambiguatingDescription: 'A separate project from OpenWA by rmyndharis (open-wa.org).',
+      sameAs: [REPO_URL, NPM_PACKAGE_URL],
       license: `${REPO_URL}/blob/master/LICENSE.md`,
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
     },
@@ -92,3 +114,14 @@ export const HOMEPAGE_SCHEMA = {
     },
   ],
 };
+
+/** llms.txt opens with what open-wa is and which project it is not. */
+export const LLMS_PREAMBLE = `# open-wa
+
+> open-wa (https://openwa.dev) is a self-hosted WhatsApp API and Node.js library, published on npm as @open-wa/wa-automate (${NPM_PACKAGE_URL}) with its source at ${REPO_URL}. It started in 2019. It is a separate project from OpenWA by rmyndharis (https://www.open-wa.org, https://github.com/rmyndharis/OpenWA): the two share a similar name, but not code, maintainers or documentation.
+`;
+
+/** Put the preamble above the fumadocs page index, whose own "# Docs" heading becomes a section. */
+export function withLlmsPreamble(index: string): string {
+  return `${LLMS_PREAMBLE}\n${index.replace(/^# Docs\n/, '## Docs\n')}`;
+}

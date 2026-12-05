@@ -3,6 +3,7 @@ import { redirect } from '@tanstack/react-router';
 import { source } from '@/lib/source';
 import { llms } from 'fumadocs-core/source';
 import { getLLMText } from '@/lib/get-llm-text';
+import { withLlmsPreamble } from '@/lib/homepage';
 
 // Hardening for every Worker response. public/_headers sends the same values
 // with static assets such as the prerendered /new/ and /api-explorer/ pages.
@@ -52,7 +53,7 @@ const llmMiddleware = createMiddleware().server(async ({ next, request }) => {
 
     try {
       if (url.pathname === '/') {
-        markdownContent = llms(source).index('en');
+        markdownContent = withLlmsPreamble(llms(source).index('en'));
       } else if (url.pathname.startsWith('/docs')) {
         const slugs = url.pathname
           .replace(/^\/docs\/?/, '')
