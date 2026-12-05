@@ -293,6 +293,117 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       label: 'Footer',
     },
   },
+  es: {
+    title: 'API de WhatsApp auto-alojada para desarrolladores | open-wa',
+    description:
+      'Usa la API de WhatsApp de open-wa en tu propio servidor. Envía mensajes, recibe webhooks y conecta tu cuenta a tu aplicación por HTTP o Node.js. Empieza con un comando.',
+    h1: ['Conecta tu número', 'a tu código.', 'En tu servidor.'],
+    lead:
+      'open-wa es una API de WhatsApp auto-alojada y una biblioteca para Node.js. Envía mensajes, recibe eventos y conecta WhatsApp a tu aplicación en tu propio servidor.',
+    requirements: ['Necesitas ', 'Node.js 22.21.1 o posterior', ' y un teléfono con WhatsApp.'],
+    steps: ['Crea el proyecto', 'Vincula WhatsApp', 'Envía un mensaje'],
+    stepsLabel: 'Cómo empezar',
+    commandLabel: ['Crea el proyecto con la Easy API en la terminal, o ', 'elige la configuración visualmente'],
+    copy: { copy: 'Copiar', copied: 'Copiado', failed: 'Selecciona para copiar', code: 'Copiar código', command: 'Copiar comando' },
+    primary: 'Envía tu primer mensaje',
+    secondary: 'Explora la API',
+    setup: ['Después ejecuta ', ' y ', '. Con la Easy API, ', 'abre el panel local', '. El ', 'inicio rápido', ' explica cómo vincular WhatsApp y enviar un mensaje.'],
+    example: {
+      language: 'Lenguaje del ejemplo',
+      http: ['Después de ', 'vincular tu cuenta', ' y ', 'comprobar que está lista', ', llama a ', ' desde otra terminal.'],
+      node: ['Primero ', 'crea un Client conectado', ' en tu app de Node.js y después llama a '],
+      instructions: ['Cambia ', ' por el ', 'número internacional seguido de @c.us', ' de un destinatario conocido, sin el signo + y sin espacios. Cambia también el mensaje por tu texto.'],
+      recipient: '5215512345678@c.us',
+      message: '¡Tu pedido está listo para recoger!',
+      illustration: 'Ejemplo de mensaje',
+      footer: 'Sigue la guía de configuración antes de enviar tu primer mensaje.',
+    },
+    shortcuts: { label: 'Atajos de la API', client: 'API del Client', events: 'Eventos', troubleshooting: 'Solución de problemas' },
+    jobsTitle: 'Lo que puedes crear con la API',
+    jobsLink: 'Todas las recetas',
+    jobs: [
+      ['Confirmar reservas', 'Envía la confirmación con botones, gestiona la respuesta del cliente y manda un recordatorio antes de la cita.', 'Confirmar una reserva'],
+      ['Enviar códigos OTP', 'Envía códigos de un solo uso a los clientes que los pidieron y comprueba que llegaron.', 'Enviar un OTP'],
+      ['Bot de soporte', 'Responde las preguntas frecuentes automáticamente y pasa la conversación a una persona cuando haga falta.', 'Crear el bot'],
+      ['Stickers y multimedia', 'Envía imágenes, audios, documentos y stickers con sonido desde tu código.', 'Enviar multimedia'],
+      ['Automatización con n8n', 'Importa un flujo de n8n, recibe mensajes por webhook desde la Easy API y responde desde el flujo.', 'Conectar n8n'],
+      ['ChatGPT en tu número', 'Ejecuta la Easy API en un equipo siempre encendido y conecta ChatGPT a tu número.', 'Conectar ChatGPT'],
+    ],
+    guidesTitle: 'Sigue a partir del primer mensaje',
+    guidesLink: 'Toda la documentación',
+    guides: [
+      { title: 'Envía mensajes y archivos', description: 'Envía una actualización, comparte un documento o responde cuando llegue un mensaje.', links: ['Enviar un mensaje', 'Enviar imágenes y archivos', 'Métodos del Client'] },
+      { title: 'Conecta tus herramientas', description: 'Pasa los mensajes entrantes a tu aplicación, conecta un helpdesk o da acceso a un cliente de IA mediante MCP.', links: ['Gestionar eventos entrantes', 'Recibir webhooks', 'Conectar Chatwoot', 'Configurar MCP'] },
+      { title: 'Gestiona tus sesiones', description: 'Usa más de una cuenta, ajusta la configuración y resuelve problemas de conexión.', links: ['Varias cuentas', 'Configurar el runtime', 'Resolver problemas de sesión'] },
+    ],
+    license: {
+      title: 'Elige una licencia para las funciones que necesitas',
+      text: 'Consulta qué funciones requieren acceso Restricted o Insiders, con los requisitos de cuenta y las limitaciones actuales, antes de comprar.',
+      link: 'Comparar funciones con licencia',
+    },
+    faqTitle: 'Preguntas sobre la API de WhatsApp',
+    faqLink: 'Precios y licencias',
+    faqs: [
+      {
+        question: '¿Qué es open-wa?',
+        answer:
+          'open-wa es una API de WhatsApp auto-alojada y una biblioteca para Node.js pensada para desarrolladores. Envía mensajes, recibe eventos y conecta WhatsApp a tu aplicación en tu propio servidor.',
+        href: DOCS_PATHS.runtimeModel,
+        label: 'Cómo funciona open-wa',
+      },
+      {
+        question: '¿open-wa es lo mismo que OpenWA en open-wa.org?',
+        answer:
+          'No. open-wa (openwa.dev, paquete npm @open-wa/wa-automate, github.com/open-wa/wa-automate-nodejs) empezó en 2019 y es un proyecto distinto de OpenWA de rmyndharis, en open-wa.org. Los nombres se parecen, pero no comparten código, mantenedores ni documentación.',
+        href: DISAMBIGUATION_LINK,
+        label: 'open-wa en GitHub',
+      },
+      {
+        question: '¿Para quién es open-wa?',
+        answer:
+          'Para desarrolladores que quieren conectar una cuenta de WhatsApp existente a sus propias aplicaciones, herramientas de soporte o automatizaciones, por HTTP o Node.js.',
+        href: DOCS_PATHS.integrations,
+        label: 'Ver integraciones',
+      },
+      {
+        question: '¿Cómo envío mensajes de WhatsApp desde Node.js?',
+        answer:
+          'Instala @open-wa/wa-automate, crea un client conectado, vincula tu cuenta de WhatsApp y llama a client.sendText con el destinatario y el mensaje. La guía de Node.js explica cada paso.',
+        href: DOCS_PATHS.customCode,
+        label: 'Enviar un mensaje con Node.js',
+      },
+      {
+        question: '¿Puedo usar open-wa desde PHP, Python u otro lenguaje?',
+        answer:
+          'Sí. Inicia la Easy API en una máquina con Node.js, vincula WhatsApp y llama a sus endpoints HTTP desde tu aplicación. Sirve cualquier lenguaje que pueda hacer peticiones HTTP.',
+        href: DOCS_PATHS.quickstart,
+        label: 'Iniciar la API HTTP',
+      },
+      {
+        question: '¿open-wa es gratis?',
+        answer:
+          'Los métodos sin restricción no necesitan una clave de licencia de pago. Algunas funciones requieren una licencia Restricted o Insiders, y enviar a un número que todavía no es contacto tiene un requisito de licencia adicional. Consulta qué funciones necesitan una clave.',
+        href: '/docs/licensing/pricing',
+        label: 'Ver precios y funciones con licencia',
+      },
+      {
+        question: '¿open-wa es la API oficial de WhatsApp Business?',
+        answer:
+          'No. open-wa es un proyecto no oficial, sin relación con WhatsApp ni con Meta. Se conecta a través de WhatsApp Web, y automatizar una cuenta puede provocar restricciones o bloqueos.',
+        href: DOCS_PATHS.bestPractices,
+        label: 'Leer las recomendaciones de operación',
+      },
+    ],
+    footer: {
+      name: 'open-wa en openwa.dev',
+      tagline: 'Automatización de WhatsApp en tu propia infraestructura.',
+      version: 'Versión',
+      docs: 'Documentación',
+      community: 'Comunidad',
+      licensing: 'Licencias',
+      label: 'Pie de página',
+    },
+  },
 };
 
 export const HOMEPAGE_LOCALES = Object.keys(LOCAL_HOMEPAGES) as HomepageLocale[];
