@@ -3,6 +3,16 @@
   "type": "module",
   "version": "5.15.1",
   "description": "WhatsApp automation CLI and API server",
+  "keywords": [
+    "openwa",
+    "open-wa",
+    "wa-automate",
+    "easy-api",
+    "self-hosted",
+    "api",
+    "nodejs",
+    "bot"
+  ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
   "exports": {

@@ -24,6 +24,7 @@
     "clean": "rimraf dist"
   },
   "keywords": [
+    "openwa",
     "typescript",
     "ts",
     "types",

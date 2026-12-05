@@ -26,6 +26,7 @@
     "check:public-events": "node checks/public-api.mjs"
   },
   "keywords": [
+    "openwa",
     "eventemitter",
     "events",
     "pubsub",
