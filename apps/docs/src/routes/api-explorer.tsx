@@ -269,7 +269,7 @@ function ApiExplorerPage() {
       <DocsPage full>
         <main className="w-full max-w-full">
           <section className="mx-auto flex w-full flex-col gap-5 px-4 py-6">
-            <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+            <div className="rounded-lg border border-border bg-card p-5 md:p-6">
               <div className="flex flex-col gap-5">
                 <div className="max-w-3xl">
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary">
@@ -300,7 +300,7 @@ function ApiExplorerPage() {
                       }}
                       placeholder={DEFAULT_HOST}
                       aria-invalid={Boolean(hostState.error)}
-                      className="min-h-11 rounded-[10px] border border-input bg-background px-3 py-2 font-mono text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-h-11 rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <span className="text-[13px] font-normal text-muted-foreground">
                       The explorer applies this base URL immediately and Save remembers it. Keep any supported path prefix, such as https://example.test/wa.
@@ -320,7 +320,7 @@ function ApiExplorerPage() {
                       }}
                       type="password"
                       placeholder="Optional X-API-Key"
-                      className="min-h-11 rounded-[10px] border border-input bg-background px-3 py-2 font-mono text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-h-11 rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <label className="flex items-center gap-2 text-[13px] font-normal text-muted-foreground">
                       <input
@@ -337,7 +337,7 @@ function ApiExplorerPage() {
                       onClick={saveSettings}
                       className={cn(
                         buttonVariants({ variant: 'primary' }),
-                        'min-h-11 w-full rounded-xl px-5 font-bold sm:w-auto',
+                        'min-h-11 w-full rounded-lg px-5 font-bold sm:w-auto',
                       )}
                     >
                       Save
@@ -358,7 +358,7 @@ function ApiExplorerPage() {
                   Forget credentials
                 </button>
               </div>
-              <div className="mt-3 rounded-xl border border-border bg-muted/40 p-3 text-[13px] text-muted-foreground">
+              <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-[13px] text-muted-foreground">
                 <p>
                   <span className="font-bold text-foreground">Catalog:</span>{' '}
                   {spec?.info?.version ?? 'loading'} from <code>{catalogOrigin || 'this docs site'}/openapi.json</code>. This catalog version comes from the document and may differ from the site&apos;s release label; it does not discover the selected instance&apos;s schema.
@@ -375,7 +375,7 @@ function ApiExplorerPage() {
               </div>
             </div>
 
-            <div className="api-explorer-shell min-h-[720px] overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="api-explorer-shell min-h-[720px] overflow-hidden rounded-lg border border-border bg-card">
               {error ? (
                 <div className="p-6 text-sm font-medium text-destructive">
                   {error}

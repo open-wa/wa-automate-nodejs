@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import {
-  ArrowRight, BookOpen, Bot, CalendarCheck, KeyRound, MessageSquare, Server, ShieldCheck, Sticker, Workflow, Zap, Sparkles,
+  ArrowRight, BookOpen, Bot, CalendarCheck, Copy, KeyRound, MessageSquare, Server, ShieldCheck, Sticker, Workflow, Zap, Sparkles,
 } from 'lucide-react';
-import { CopyButton } from '@/components/homepage';
+import { CopyButton } from '@/components/landing/copy-button';
 import { GrowthMetricsPreference } from '@/components/growth-metrics-preference';
-import { WorkbenchTexture } from '@/components/workbench-texture';
-import { WallyPicture } from '@/components/wally-picture';
+import chatGlass from '@/assets/chat-glass.webp';
 import { recordGrowthEvent } from '@/lib/growth-metrics';
 import { baseOptions } from '@/lib/layout.shared';
 import { CURRENT_VERSION, DOCS_PATHS, REPO_URL } from '@/lib/site';
@@ -27,13 +26,13 @@ function MessageExample({ copy, link }: { copy: LocalHomeCopy; link: (path: stri
   const sendText = <a href={`${link(DOCS_PATHS.referenceClient)}#sendtext`}><code>sendText</code></a>;
 
   return <div className="landing-example">
-    <div className="landing-example-art" aria-hidden="true"><WorkbenchTexture /><WallyPicture width={230} sizes="(max-width: 800px) 155px, 202px" alt="" /></div>
+    <div className="landing-example-art" aria-hidden="true"><img src={chatGlass} alt="" /></div>
     <div className="landing-code">
       <div className="landing-code-toolbar">
         <div className="landing-example-switch" role="group" aria-label={example.language}>
           {(['HTTP', 'Node.js'] as const).map((language) => <button type="button" key={language} aria-pressed={mode === language} onClick={() => setMode(language)}>{language}</button>)}
         </div>
-        <CopyButton value={code} label={copy.copy.code} text={copy.copy} />
+        <CopyButton className="landing-copy" icon={Copy} value={code} label={copy.copy.code} text={copy.copy} />
       </div>
       <div className="landing-code-body">
         <p>{mode === 'HTTP'
@@ -62,7 +61,7 @@ export function LocalizedHomepage({ locale }: { locale: HomepageLocale }) {
           <p className="landing-requirements">{copy.requirements[0]}<a href={`${link(DOCS_PATHS.quickstart)}#1-create-your-project`}>{copy.requirements[1]}</a>{copy.requirements[2]}</p>
           <ol className="landing-steps" aria-label={copy.stepsLabel}>{copy.steps.map((step, index) => <li key={step}><span>{index + 1}</span> {step}</li>)}</ol>
           <p className="landing-command-label">{copy.commandLabel[0]}<a href={DOCS_PATHS.projectBuilder}>{copy.commandLabel[1]}</a>:</p>
-          <div className="landing-command"><span aria-hidden="true">$</span><code>{runCommand}</code><CopyButton value={runCommand} label={copy.copy.command} text={copy.copy} onCopied={() => recordGrowthEvent({ event: 'setup_command_copy', source: 'homepage', setup: 'undecided' })} /></div>
+          <div className="landing-command"><span aria-hidden="true">$</span><code>{runCommand}</code><CopyButton className="landing-copy" icon={Copy} value={runCommand} label={copy.copy.command} text={copy.copy} onCopied={() => recordGrowthEvent({ event: 'setup_command_copy', source: 'homepage', setup: 'undecided' })} /></div>
           <div className="landing-actions"><a className="landing-button landing-primary" href={link(DOCS_PATHS.quickstart)}>{copy.primary} <ArrowRight size={17} /></a><a className="landing-button landing-secondary" href={link(DOCS_PATHS.referenceClient)}>{copy.secondary}</a></div>
           <p className="landing-setup-link">{copy.setup[0]}<code>cd my-bot</code>{copy.setup[1]}<code>npm start</code>{copy.setup[2]}<a href="http://localhost:8080/dashboard/" target="_blank" rel="noreferrer">{copy.setup[3]}</a>{copy.setup[4]}<a href={link(DOCS_PATHS.quickstart)}>{copy.setup[5]}</a>{copy.setup[6]}</p>
         </div>

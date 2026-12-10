@@ -14,8 +14,7 @@ import {
 import { CURRENT_VERSION, DOCS_PATHS, REPO_URL } from '@/lib/site';
 import { localizePath, type Locale } from '@/lib/i18n';
 import { UI_STRINGS, useLocale } from '@/lib/ui-strings';
-import { WorkbenchTexture } from './workbench-texture';
-import { WallyPicture } from './wally-picture';
+import chatGlass from '@/assets/chat-glass.webp';
 
 const CREATE_COMMAND = 'npm init @open-wa@latest my-bot';
 
@@ -58,7 +57,7 @@ const COPY: Record<Locale, HubCopy> = {
   en: {
     title: 'WhatsApp API documentation',
     intro:
-      'open-wa runs WhatsApp on your own server and gives you an HTTP API and a Node.js SDK. One command creates a project, starts the API and shows a QR code to link your phone.',
+      'Turn a linked WhatsApp account into an API you run yourself. Create a project, link your account and send your first message.',
     quickstart: 'Walk through the quick start',
     source: 'Source on GitHub',
     jobsTitle: 'What do you want to build?',
@@ -221,9 +220,8 @@ export function DocsHomepage() {
             <a href={REPO_URL}>{copy.source}</a>
           </p>
         </div>
-        <div className="docs-hub-wally" aria-hidden="true">
-          <WorkbenchTexture />
-          <WallyPicture width={180} sizes="(max-width: 640px) 80px, 180px" alt="" loading="priority" />
+        <div className="docs-hub-art" aria-hidden="true">
+          <img src={chatGlass} alt="" />
         </div>
       </header>
 

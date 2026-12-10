@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { DocsHomepage } from '@/components/homepage';
+import { LandingPage } from '@/components/homepage';
 import { getAbsoluteDocsUrl, getDocsSocialMeta, getPageImage } from '@/lib/og';
 import { HOMEPAGE_DESCRIPTION, HOMEPAGE_SCHEMA, HOMEPAGE_TITLE } from '@/lib/homepage';
 import { homepageAlternateLinks } from '@/lib/homepage-i18n';
@@ -17,9 +17,5 @@ export const Route = createFileRoute('/')({
       imageUrl: getAbsoluteDocsUrl(getPageImage([]).url),
     }), { 'script:ld+json': HOMEPAGE_SCHEMA }],
   }),
-  component: Home,
+  component: LandingPage,
 });
-
-function Home() {
-  return <DocsHomepage />;
-}
