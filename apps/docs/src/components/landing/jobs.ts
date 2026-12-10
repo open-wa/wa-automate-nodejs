@@ -263,28 +263,32 @@ export const starterPrompt = `Build with open-wa (https://openwa.dev), the self-
 Before you write code, read https://openwa.dev/llms.txt. Then fetch the Markdown for each feature you use from ${markdown}/<path>.
 
 1. Scaffold: npm init @open-wa@latest my-bot -- --mode easy-api
-2. Put a long random WA_API_KEY in .env and run npm start. I'll scan the QR code.
+2. In my-bot, put a long random WA_API_KEY in .env and run npm start. I'll scan the QR code.
 3. Poll http://127.0.0.1:8080/health until connected and session.ready are true.
 4. Then build this: <describe the job>`;
 
 export const starts = {
   prompt: {
-    label: 'Prompt',
+    label: 'Setup prompt',
+    copyLabel: 'Copy prompt',
     text: starterPrompt,
-    note: 'Describe what to build in the last line. Scan the QR code when Easy API starts.',
+    note: 'Paste into your coding agent and describe what to build on the last line.',
   },
   cli: {
     label: 'CLI',
-    text: 'npm init @open-wa@latest',
+    copyLabel: 'Copy command',
+    text: 'npm init @open-wa@latest my-bot',
     note: 'Choose Easy API or SDK in the project wizard.',
   },
   mcp: {
     label: 'Docs MCP',
+    copyLabel: 'Copy command',
     text: 'claude mcp add --transport http open-wa-docs https://openwa.dev/mcp',
     note: 'For other clients, add https://openwa.dev/mcp as an HTTP server. It needs no key.',
   },
   llms: {
     label: 'llms.txt',
+    copyLabel: 'Copy instruction',
     text: 'Read https://openwa.dev/llms.txt before writing open-wa code.',
     note: 'Add this line to your AGENTS.md or CLAUDE.md.',
   },

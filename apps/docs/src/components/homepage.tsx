@@ -132,34 +132,60 @@ function ThemeToggle() {
   );
 }
 
-function SetupBox() {
-  const [selected, setSelected] = useState<Start>('prompt');
-  const start = starts[selected];
+function SetupBox({ kind }: { kind: Start }) {
+  const setup = starts[kind];
+
   return (
     <div className="start">
       <div className="start-toolbar">
-        <div className="start-tabs" role="group" aria-label="How to start">
-          {(Object.keys(starts) as Start[]).map((id) => (
-            <button key={id} type="button" aria-pressed={id === selected} onClick={() => setSelected(id)}>
-              {starts[id].label}
-            </button>
-          ))}
-        </div>
+        <span className="setup-label">{setup.label}</span>
         <CopyButton
-          className="icon-copy"
-          icon={Copy}
-          label={'Copy ' + start.label}
-          value={start.text}
-          onCopied={selected === 'cli'
+          className="btn small ghost"
+          label={setup.copyLabel}
+          value={setup.text}
+          onCopied={kind === 'cli'
             ? () => recordGrowthEvent({ event: 'setup_command_copy', source: 'homepage', setup: 'undecided' })
             : undefined}
         />
       </div>
-      <div className="start-body" tabIndex={0} role="region" aria-label="Setup instructions">
-        <pre className="mono">{start.text}</pre>
+      <div className="start-body" tabIndex={0} role="region" aria-label={setup.label}>
+        <pre>{setup.text}</pre>
       </div>
-      <p className="start-note">{start.note}</p>
+      <p className="start-note">{setup.note}</p>
     </div>
+  );
+}
+
+const exeDevPrompt = [
+  'Set up open-wa Easy API on this exe.dev VM from the latest published @open-wa/wa-automate npm release. Resolve the version once and pin it for restarts. Use Node.js 22.21.1 or newer and a supported browser.',
+  'Follow https://openwa.dev/docs/getting-started/easy-api and https://openwa.dev/docs/operations/security-and-deployment. Run it as a systemd service with a dedicated working directory on the persistent disk. Keep the session there and store a generated WA_API_KEY in a file readable only by the service user.',
+  'Bind Easy API to 127.0.0.1:8080. Point the exe.dev HTTPS proxy at port 8080 and keep it private. Verify the service starts, then tell me how to open the private /dashboard/ and link my own account by QR. Treat pairing as pending until I scan. Keep the API key and pairing data out of your reply.',
+].join('\n\n');
+const exeDevDeployUrl = 'https://exe.dev/new?' + new URLSearchParams({ prompt: exeDevPrompt });
+const dockerGuide = '/docs/getting-started/docker';
+
+function DeploymentOptions() {
+  return (
+    <section className="deployment-options" id="deploy" aria-labelledby="deploy-title">
+      <h3 id="deploy-title">Deploy open-wa</h3>
+      <ul className="deploy-grid">
+        <li>
+          <h4>exe.dev</h4>
+          <p>Shelley sets up Easy API on a private VM. You link your WhatsApp account.</p>
+          <a className="btn ghost small" href={exeDevDeployUrl}>Deploy on exe.dev ↗</a>
+        </li>
+        <li>
+          <h4>DigitalOcean</h4>
+          <p>Start with a Docker Droplet, then install open-wa with the Docker guide.</p>
+          <a className="btn ghost small" href="https://marketplace.digitalocean.com/apps/docker">Create a Docker Droplet ↗</a>
+        </li>
+        <li>
+          <h4>Your own server</h4>
+          <p>Run the open-wa Docker image with a persistent session volume.</p>
+          <a className="btn ghost small" href={dockerGuide}>Open the Docker guide ↗</a>
+        </li>
+      </ul>
+    </section>
   );
 }
 
@@ -169,7 +195,7 @@ export function LandingPage() {
   const [activeSection, setActiveSection] = useState<string>('readme');
 
   useEffect(() => {
-    const content = Array.from(body.current?.querySelectorAll<HTMLElement>('section[id]') ?? []);
+    const content = Array.from(body.current?.querySelectorAll<HTMLElement>(':scope > section[id]') ?? []);
     let frame = 0;
 
     function update() {
@@ -238,8 +264,11 @@ export function LandingPage() {
           <main id="main" className="body" ref={body}>
             <section id="readme" aria-labelledby="readme-title">
               <h2 className="sr-only" id="readme-title">Readme</h2>
-              <p className="lede">Paste the prompt into Claude Code, Cursor or Codex to start an Easy API project.</p>
-              <SetupBox />
+              <div className="setup-stack">
+                <SetupBox kind="prompt" />
+                <SetupBox kind="cli" />
+                <DeploymentOptions />
+              </div>
             </section>
 
             <section id="features" aria-labelledby="features-title">
@@ -274,6 +303,13 @@ export function LandingPage() {
                   ))}
                 </div>
               </div>
+              <details className="agent-setup">
+                <summary>Connect your agent to the docs</summary>
+                <div className="setup-stack">
+                  <SetupBox kind="mcp" />
+                  <SetupBox kind="llms" />
+                </div>
+              </details>
             </section>
 
             <section id="pricing" aria-labelledby="pricing-title">
