@@ -279,7 +279,7 @@ export const starts = {
     note: 'Choose Easy API or SDK in the project wizard.',
   },
   mcp: {
-    label: 'MCP',
+    label: 'Docs MCP',
     text: 'claude mcp add --transport http open-wa-docs https://openwa.dev/mcp',
     note: 'For other clients, add https://openwa.dev/mcp as an HTTP server. It needs no key.',
   },

@@ -18,6 +18,7 @@ const sections = [
   ['readme', 'Readme'],
   ['features', 'Features'],
   ['playground', 'Playground'],
+  ['mcp', 'MCP'],
   ['agents', 'Agents'],
   ['pricing', 'Pricing'],
   ['faq', 'FAQ'],
@@ -39,10 +40,10 @@ const agentColumns = [
     link: 'Open llms.txt',
   },
   {
-    title: 'Connect over MCP',
-    description: 'Search the public docs or call tools on your own linked Easy API instance.',
-    url: '/docs/guides/mcp',
-    link: 'Read the MCP guide',
+    title: 'Start a local project',
+    description: 'Use the generator to start Easy API and link a WhatsApp account.',
+    url: DOCS_PATHS.quickstart,
+    link: 'Follow the quick start',
   },
   {
     title: 'Check what happened',
@@ -51,6 +52,60 @@ const agentColumns = [
     link: 'Read about send errors',
   },
 ];
+
+const mcpConfig = `const apiKey = process.env.WA_API_KEY;
+if (!apiKey) throw new Error('Set WA_API_KEY first.');
+
+export default {
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey,
+  mcp: { enabled: true, events: { enabled: true } },
+};`;
+
+const mcpEvents = [
+  ['message.received', 'An incoming message arrives.'],
+  ['ack.changed', 'A message’s delivery or read status changes.'],
+  ['session.state.changed', 'The linked account changes connection state.'],
+] as const;
+
+function EasyApiMcpSection() {
+  return (
+    <section id="mcp" aria-labelledby="mcp-title">
+      <h2 className="label" id="mcp-title">WhatsApp tools and events over MCP</h2>
+      <p className="lede">Connect an MCP client to your Easy API instance to read chats, send replies, and follow WhatsApp updates.</p>
+      <div className="mcp-panel">
+        <div className="mcp-setup">
+          <div className="start-toolbar">
+            <code>wa.config.mjs</code>
+            <CopyButton className="icon-copy" icon={Copy} label="Copy MCP configuration" value={mcpConfig} />
+          </div>
+          <div className="start-body" tabIndex={0} role="region" aria-label="Local Easy API MCP configuration">
+            <pre>{mcpConfig}</pre>
+          </div>
+          <div className="mcp-links">
+            <a href="/docs/guides/mcp">Set up MCP locally ↗</a>
+            <a href="/docs/guides/chatgpt-always-on">Connect ChatGPT Work ↗</a>
+          </div>
+        </div>
+
+        <div className="mcp-events">
+          <h3>MCP Events</h3>
+          <p>Poll, stream, or subscribe by webhook.</p>
+          <dl>
+            {mcpEvents.map(([name, description]) => (
+              <div key={name}>
+                <dt><code>{name}</code></dt>
+                <dd>{description}</dd>
+              </div>
+            ))}
+          </dl>
+          <a href="/docs/guides/mcp-events">Read the MCP Events guide ↗</a>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function HeroActions() {
   return (
@@ -194,6 +249,7 @@ export function LandingPage() {
             </section>
 
             <Playground />
+            <EasyApiMcpSection />
 
             <section id="agents" aria-labelledby="agents-title">
               <h2 className="label" id="agents-title">Build with a coding agent</h2>

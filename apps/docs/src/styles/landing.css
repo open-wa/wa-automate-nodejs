@@ -450,6 +450,20 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
 .log li.event span { color: var(--strong); }
 .log li.info span { color: var(--muted); }
 
+/* Easy API MCP */
+
+.mcp-panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); margin-top: var(--s4); border: 1px solid var(--line-strong); }
+.mcp-setup { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+.mcp-setup .start-toolbar > code { font-size: var(--t-xs); color: var(--muted); }
+.mcp-links { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s2) var(--s4); border-top: 1px solid var(--line); }
+.mcp-events { display: grid; align-content: start; gap: var(--s2); min-width: 0; padding: var(--s4); border-left: 1px solid var(--line); }
+.mcp-events h3 { font-size: var(--t-body); font-weight: 600; }
+.mcp-events p, .mcp-events dd { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+.mcp-events dl { margin: 0; }
+.mcp-events dl > div { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.mcp-events dt { font-size: var(--t-xs); }
+.mcp-links a, .mcp-events > a { justify-self: start; font-size: var(--t-sm); text-decoration: underline; text-underline-offset: 3px; }
+
 /* For agents */
 
 .agents { display: grid; margin-top: var(--s4); min-width: 0; border: 1px solid var(--line-strong); }
@@ -530,6 +544,8 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
 }
 
 @container (max-width: 560px) {
+  .mcp-panel { grid-template-columns: minmax(0, 1fr); }
+  .mcp-events { border-left: 0; border-top: 1px solid var(--line); }
   .body { padding: 0 var(--s4) var(--s6); }
   .foot { padding: var(--s5); }
   .tabs a { flex: 1 1 auto; padding-inline: var(--s1); font-size: var(--t-xs); }
@@ -548,6 +564,11 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
   .steps div { grid-template-columns: 92px minmax(0, 1fr); }
   .start-tabs,
   .formats { gap: var(--s5); }
+}
+
+@container (max-width: 360px) {
+  .tabs a { padding-inline: 1px; }
+  .start-tabs { gap: var(--s3); }
 }
 
 @media (max-width: 1020px) {
