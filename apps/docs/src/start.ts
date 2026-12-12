@@ -6,7 +6,7 @@ import { getLLMText } from '@/lib/get-llm-text';
 import { withLlmsPreamble } from '@/lib/homepage';
 
 // Hardening for every Worker response. public/_headers sends the same values
-// with static assets such as the prerendered /new/ and /api-explorer/ pages.
+// with static assets such as the prerendered /new and /api-explorer pages.
 // HSTS leaves out includeSubDomains because other openwa.dev hosts exist, and
 // framing is limited to this origin: no other site embeds these pages.
 const SECURITY_HEADERS = {

@@ -24,14 +24,14 @@ export const SCHEMA_IDS = {
 /** Public tools outside the docs tree. Each path is the URL that answers 200. */
 export const TOOL_PAGES = {
   new: {
-    path: '/new/',
+    path: '/new',
     title: 'Create your open-wa project',
     documentTitle: 'Create a WhatsApp API project | open-wa',
     description:
       'Set up an open-wa Easy API or Node.js SDK project. Choose JavaScript or TypeScript, a browser and plugins, then copy one setup command.',
   },
   'api-explorer': {
-    path: '/api-explorer/',
+    path: '/api-explorer',
     title: 'API Explorer',
     documentTitle: 'WhatsApp HTTP API Explorer | open-wa',
     description:
