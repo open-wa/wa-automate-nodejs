@@ -1,6 +1,6 @@
 {
   "name": "@open-wa/plugin-sdk",
-  "version": "5.15.1",
+  "version": "5.15.2",
   "description": "SDK for building open-wa plugins — types, helpers, and the createPlugin() factory",
   "type": "module",
   "exports": {
@@ -56,6 +56,7 @@
   "author": "Mohammed Shah <@smashah>",
   "license": "SEE LICENSE IN LICENSE.md",
   "keywords": [
+    "openwa",
     "open-wa",
     "plugin",
     "sdk",

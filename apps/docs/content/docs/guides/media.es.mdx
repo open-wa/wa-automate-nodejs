@@ -1,0 +1,210 @@
+---
+title: Enviar y recibir archivos multimedia
+seoTitle: "Enviar imágenes, audios y stickers por WhatsApp | open-wa"
+description: "Envía imágenes, videos, audio, documentos, stickers con sonido, archivos de visualización única y notas de video con la API de WhatsApp. Guarda también los archivos que recibes."
+sourceHash: c3fc96d6bf1b75c53a70698bbbdc00a64e206ba2
+---
+
+# Enviar y recibir archivos multimedia
+
+[`sendFile(to, input, filename?, options?)`](/docs/reference/client/messages#sendfile) y [`sendImage`](/docs/reference/client/messages#sendimage) envían imágenes, videos, audio y documentos desde una ruta local, una URL, una URL de datos, una cadena base64 o un `Buffer`. El nombre del archivo es opcional. open-wa lo deduce de la ruta, la URL o el tipo MIME. Agrega los textos descriptivos y los ID de los mensajes citados en `options`.
+
+```ts
+await client.sendImage(chatId, './photo.jpg', 'photo.jpg', { caption: 'Hello' });
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { caption: 'Watch this' });
+await client.sendFile(chatId, './report.pdf', 'report.pdf', { caption: 'Report' });
+await client.sendAudio(chatId, './sound.mp3');
+await client.sendPtt(chatId, './voice.ogg');
+await client.sendVideoAsGif(chatId, './loop.mp4');
+```
+
+Cada llamada devuelve una promesa que se resuelve con el ID del mensaje enviado. Consulta las opciones de [`sendAudio`](/docs/reference/client/messages#sendaudio), [`sendPtt`](/docs/reference/client/messages#sendptt) y [`sendVideoAsGif`](/docs/reference/client/messages#sendvideoasgif).
+
+En la Easy API, las rutas apuntan a archivos del equipo donde se ejecuta la API. Si haces la solicitud desde otro equipo, envía una URL accesible o una URL de datos completa.
+
+## Elegir cómo se muestran los archivos multimedia [#choose-how-the-media-appears]
+
+La opción `type` determina cómo se muestra el archivo y qué otras opciones se aplican. open-wa rechaza los campos desconocidos y las combinaciones no válidas antes de enviar el archivo. El tipo `MediaSendOptions` se exporta desde `@open-wa/schema`.
+
+| `type` | Opciones | Comportamiento |
+| --- | --- | --- |
+| Sin especificar o `auto` | `caption`, `quotedMsgId`, `viewOnce` | Detecta el tipo MIME. La visualización única requiere una imagen o un video. |
+| `image` | `caption`, `quotedMsgId`, `viewOnce` | Requiere una imagen. |
+| `video` | `caption`, `quotedMsgId`, `viewOnce`, `isGif`, `videoNote` | Requiere un video. Los GIF y las notas de video requieren MP4. |
+| `audio` | `quotedMsgId`, `ptt`, `viewOnce` | Requiere audio. La visualización única requiere `ptt: true`. |
+| `document` | `caption`, `quotedMsgId` | Envía cualquier archivo como documento, incluidas las imágenes, los videos y el audio. |
+
+open-wa carga el archivo multimedia tal como lo proporcionas, sin recodificarlo, recortarlo ni acortarlo. Una [nota de voz](#voice-notes) se convierte cuando hace falta. Se aplican los límites de tamaño de WhatsApp. Si recibes un ID de mensaje, el envío se realizó. Usa `onAck` para confirmar la entrega. Si tienes dudas sobre el resultado de un envío, revisa el chat antes de reintentarlo.
+
+## Visualización única [#view-once]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'photo.jpg', {
+  type: 'image', viewOnce: true, quotedMsgId: messageId,
+});
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { type: 'video', viewOnce: true });
+await client.sendPtt(chatId, './voice.ogg', { viewOnce: true });
+```
+
+Con `sendFile`, una nota de voz de visualización única se especifica con `{ type: 'audio', ptt: true, viewOnce: true }`. Esta opción no admite documentos ni audio común.
+
+## Notas de video y GIF [#video-notes-and-gifs]
+
+```ts
+await client.sendFile(chatId, './square-note.mp4', 'note.mp4', { type: 'video', videoNote: true });
+await client.sendFile(chatId, './loop.mp4', 'loop.mp4', {
+  type: 'video', isGif: true, caption: 'Looping clip',
+});
+```
+
+Una nota de video se muestra en un círculo. Proporciona un MP4 cuadrado de 60 segundos o menos. Las notas de video no admiten texto descriptivo ni se pueden enviar como GIF. Un GIF es un MP4 que se reproduce en bucle y no admite visualización única.
+
+## Notas de voz [#voice-notes]
+
+Usa el [convertidor de notas de voz](/docs/tools/voice-note-converter) para preparar un archivo Ogg Opus mono en tu navegador.
+
+```ts
+await client.sendPtt(chatId, './reply.mp3');
+await client.sendPtt(chatId, './voice.ogg', { quotedMsgId: messageId });
+```
+
+[`sendPtt`](/docs/reference/client/messages#sendptt) envía una nota de voz a partir de cualquier audio que pueda leer el navegador de la sesión, como MP3, M4A, WAV u Ogg. Para que la nota de voz se reproduzca en cualquier teléfono, primero convierte el audio a Ogg Opus mono si hace falta. Si el archivo ya está en ese formato, lo envía tal como está. `sendFile` con `{ type: 'audio', ptt: true }` funciona igual.
+
+open-wa convierte archivos de hasta 20 MB y 10 minutos. Si el archivo supera alguno de esos límites, devuelve un error que indica el límite y cancela el envío. Convierte el archivo a Ogg Opus mono para que open-wa lo envíe tal como está. Para convertir audio, necesitas un navegador que pueda codificarlo, como Chrome. Si usas el controlador experimental de Lightpanda, proporciona audio en Ogg Opus mono.
+
+[`sendAudio`](/docs/reference/client/messages#sendaudio) envía el archivo como audio adjunto sin convertirlo.
+
+## Enviar archivos multimedia como documentos [#send-media-as-a-document]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'original.jpg', {
+  type: 'document', caption: 'Original file', quotedMsgId: messageId,
+});
+```
+
+Los documentos conservan el tipo MIME y el nombre del archivo. El texto descriptivo se guarda por separado.
+
+## Enviar desde una URL que requiere autenticación [#send-from-a-url-that-needs-authentication]
+
+[`sendFileFromUrl(to, url, filename, options, headers)`](/docs/reference/client/messages#sendfilefromurl) descarga el archivo con los encabezados que le pasas. Luego lo envía con las mismas opciones de presentación. La URL debe devolver el archivo directamente.
+
+```ts
+await client.sendFileFromUrl(
+  chatId,
+  'https://files.example.com/invoices/123.pdf',
+  'invoice-123.pdf',
+  { type: 'document', caption: 'Invoice 123' },
+  { Authorization: `Bearer ${Bun.env.FILE_API_TOKEN}` },
+);
+```
+
+## URL de datos y tipos MIME [#data-urls-and-mime-types]
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const buffer = await readFile('./photo.jpg');
+const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
+```
+
+Usa el tipo MIME real del archivo. Si indicas `application/octet-stream`, open-wa recurre a la extensión del nombre o a la firma del archivo. Si no reconoce el tipo, lo envía como documento. Base64 aumenta el tamaño del archivo en aproximadamente un tercio y lo mantiene en memoria. Para archivos grandes, haz la transferencia por streaming desde una URL.
+
+## Guardar los archivos multimedia que recibes [#save-incoming-media]
+
+[`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) devuelve el archivo multimedia como una URL de datos, lista para reenviar o decodificar:
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+  const dataUrl = await client.decryptMedia(message);
+  const buffer = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64');
+  console.log(message.mimetype, buffer.length);
+});
+```
+
+Para obtener los bytes directamente, usa `decryptMedia` de `@open-wa/decrypt`, que devuelve un `Buffer`. Este ejemplo guarda cada archivo con la extensión correspondiente a su tipo MIME:
+
+```ts
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import mime from 'mime-types';
+import { decryptMedia } from '@open-wa/decrypt';
+
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+
+  const buffer = await decryptMedia(message);
+  const extension = mime.extension(message.mimetype) || 'bin';
+  await mkdir('media', { recursive: true });
+  await writeFile(path.join('media', `${message.id}.${extension}`), buffer);
+});
+```
+
+Si usas almacenamiento de objetos, carga los mismos bytes y conserva el tipo MIME como metadato. También puedes usar la [integración de archivos multimedia con S3](/docs/guides/s3-media) para hacerlo con cada mensaje. Para intercambiar notas de voz en una conversación, consulta el [asistente de voz con Voxtral](/docs/guides/voxtral).
+
+Los enlaces a los archivos multimedia vencen, así que guarda los archivos cuando lleguen. Es posible que ya no puedas recuperar los archivos de mensajes antiguos que no descargaste al recibirlos.
+
+## Enviar un sticker [#send-a-sticker]
+
+[`sendSticker(to, input, job?)`](/docs/reference/client/messages#sendsticker) convierte una imagen o un video en un sticker y lo envía. Acepta una ruta local, una URL, una URL de datos o bytes.
+
+```ts
+await client.sendSticker(chatId, './muffin.png', {
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+`author` y `pack` son las etiquetas que aparecen en los detalles del sticker. Cada sticker incluye un enlace a Sticker Maker, la aplicación que patrocina el soporte para stickers en open-wa. Ese enlace es fijo y `sendSticker` es el único método para enviar stickers. open-wa ajusta la imagen a 512 × 512 píxeles. Configura `fit: 'cover'` para llenar el cuadrado o `circle: true` para recortar la imagen en círculo.
+
+### Crear stickers animados a partir de videos [#animated-stickers-from-video]
+
+open-wa convierte el video en un sticker animado. Indica con `trim` qué fragmento quieres usar, en milisegundos:
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', {
+  trim: [0, 2000],
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+Un sticker dura como máximo 10 segundos. Si el video dura más, open-wa usa los primeros 10 segundos, salvo que configures `trim`. Los clips cortos se ven mejor porque toda la animación tiene que caber en unos 500 KB. Si el clip tiene demasiado detalle para su duración, el envío falla y te pide acortar `trim` o reducir `fps`.
+
+Los videos MP4 con H.264 y los videos WebM funcionan en todos los entornos. El navegador de la sesión normalmente no puede leer video HEVC (H.265), el formato que usan los iPhone de forma predeterminada. Si instalaste [ffmpeg](https://ffmpeg.org/download.html) en el equipo donde se ejecuta open-wa, open-wa lo usa para convertir ese video. ffmpeg se instala por separado. Si falta, el envío falla y el registro te indica que lo instales. Los archivos GIF y WebP animados también se convierten en stickers animados.
+
+### Enviar un sticker con sonido [#send-a-sound-sticker]
+
+Usa [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para preparar un WebP y un clip de audio. Para revisar una animación existente, usa el [inspector de WebP animado](/docs/tools/webp-inspector).
+
+Configura `audio` para enviar un sticker con sonido que el destinatario pueda reproducir. `audio: true` conserva el audio del video y lo recorta para que coincida con el fragmento del sticker:
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
+```
+
+Para agregar sonido a una imagen o cambiar el audio de un video, pasa el sonido como ruta local, URL, URL de datos o bytes:
+
+```ts
+await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
+```
+
+El sonido del sticker se envía en Ogg Opus mono, el mismo formato de las notas de voz, para que se reproduzca en cualquier teléfono. Los clips Ogg Opus mono y M4A de hasta 1 MB se envían tal como están. open-wa convierte los demás formatos, como MP3, WAV y Ogg Opus estéreo. También convierte el audio original de un video. Usa sonidos de pocos segundos. Para enviar cualquier sticker como respuesta, pasa `quotedMsgId`.
+
+Si usas un WebP animado, omite `fps` para conservar la duración variable de los fotogramas. El renderizador usa la duración que obtiene al decodificar cada fotograma, con un mínimo de 10 ms. Si configuras `fps`, se vuelve a muestrear la animación. El recorte y los efectos de tiempo como `slow` y `freeze` también pueden cambiar la duración. Si adjuntas un clip Opus por separado, ajusta su inicio y duración para que coincidan con la animación antes de enviarlo.
+
+Los stickers con sonido son una novedad en WhatsApp. Quienes usan una versión de la app que aún no los admite ven un sticker común. Si la cuenta que envía el sticker todavía no tiene esa función, el método lanza una excepción.
+
+Por HTTP, `input` y `audio` son URL de datos o URL HTTP(S):
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 2000], "audio": true, "author": "Muffin", "pack": "Bakery pack"}}'
+```
+
+## Probar los archivos en el entorno de despliegue [#test-what-youll-run]
+
+El procesamiento multimedia depende de varios factores. El servidor de open-wa debe poder acceder a las URL remotas y las URL de datos mantienen el archivo completo en memoria. El envío de videos, GIF, stickers y notas de voz depende del navegador que uses. Prueba los tipos y tamaños exactos con el navegador que planeas desplegar antes de usar ese flujo en producción.

@@ -43,12 +43,15 @@ export function StudioSelect({ label, value, onChange, choices, id, hideLabel = 
   </div>
 }
 
-export function StudioLayout({ title, description, actions, mobileActions, navigation, view, onViewChange, inspector, preview, code, previewLabel = "Preview" }: {
+export function StudioLayout({ title, description, actions, mobileActions, navigation, view, onViewChange, inspector, preview, code, previewLabel = "Preview", embedded = false }: {
   title: string; description: string; actions: ReactNode; navigation?: ReactNode; view: StudioView;
-  onViewChange: (value: StudioView) => void; inspector: ReactNode; preview: ReactNode; code: ReactNode; mobileActions?: ReactNode; previewLabel?: string
+  onViewChange: (value: StudioView) => void; inspector: ReactNode; preview: ReactNode; code: ReactNode; mobileActions?: ReactNode; previewLabel?: string; embedded?: boolean
 }) {
   return <div className="dashboard-page studio space-y-5">
-    <div className="studio-heading"><PageHeader title={title} description={description} actions={actions} /></div>
+    <div className="studio-heading">{embedded
+      ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
+      : <PageHeader title={title} description={description} actions={actions} />}
+    </div>
     {navigation}
     <Tabs selectedKey={view} onSelectionChange={key => onViewChange(key as StudioView)}>
     <div className="studio-mobile-navigation"><TabList aria-label="Workspace view"><Tab id="edit" className="min-h-11">Edit</Tab><Tab id="preview" className="min-h-11">{previewLabel}</Tab><Tab id="code" className="min-h-11">Code</Tab></TabList></div>

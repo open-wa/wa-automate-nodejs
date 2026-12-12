@@ -1,0 +1,87 @@
+---
+title: Fitur berlisensi
+description: Lihat metode open-wa yang membutuhkan lisensi, cara menerapkan kunci, dan cara memeriksa apakah kunci berfungsi.
+sourceHash: d77251fb6f0fe804d7d2bb8c7a2c6d0b3c5beb9f
+---
+
+# Fitur berlisensi
+
+Sebagian besar fitur open-wa bisa digunakan tanpa lisensi. Satu lisensi membuka fitur di bawah untuk nomor WhatsApp yang terdaftar pada lisensi itu. Lihat [harga](/docs/licensing/pricing) untuk biayanya.
+
+## Fitur yang dibuka oleh lisensi [#what-a-license-unlocks]
+
+Lisensi yang dibeli di [openwa.cloud](https://openwa.cloud) membuka semua fitur dalam tabel ini.
+
+| Fitur | Yang bisa Anda lakukan | Metode |
+| --- | --- | --- |
+| Pesan ke nomor baru | Mulai chat dengan nomor yang belum pernah diajak berkomunikasi oleh akun | `sendText` dan metode pengiriman lain ke chat baru |
+| Status dan cerita | Posting, baca, dan hapus pembaruan Status | `postTextStatus`, `postImageStatus`, `postVideoStatus`, `getStories`, `getStatus`, `deleteStatus`, `deleteAllStatus` |
+| Metode Insiders | Cari nomor dan profil, baca pesan berbintang serta pesanan, dan ubah foto profil | `checkNumberStatus`, `getNumberProfile`, `getStarredMessages`, `getOrder`, `setProfilePicture` |
+| Pesan interaktif | Kirim tombol, daftar, formulir, carousel, dan kartu pemesanan | `sendInteractive`, `sendRawMessage`, serta metode lama `sendButtons`, `sendAdvancedButtons`, dan `sendListMessage` |
+| Panggilan audio (pratinjau) | Jawab, lakukan, dan akhiri panggilan suara WhatsApp. Panggilan video belum tersedia. | Lihat [panggilan](/docs/guides/calls) |
+
+Lisensi juga mencakup `createGroup` dan `joinGroupViaLink`, yang ditandai `restricted` dalam referensi API. Semua metode lain dapat digunakan gratis. Pengiriman ke chat yang sudah ada tidak memerlukan lisensi. Referensi API menandai metode yang memerlukan lisensi dengan label lisensi.
+
+### Kunci yang dibeli di Gumroad [#keys-bought-on-gumroad]
+
+Kunci yang dibeli di Gumroad tetap berfungsi dan membuka fitur sesuai paket saat pembelian.
+
+| Paket Gumroad | Fitur yang dibuka |
+| --- | --- |
+| Kunci lisensi Restricted atau Premium | Semua fitur di atas |
+| Insiders Program | Metode Insiders, pesan interaktif, dan panggilan audio |
+| Kunci cerita teks, gambar, atau video (termasuk Early Bird untuk cerita gambar) | Status dan cerita, metode Insiders, pesan interaktif, dan panggilan audio |
+
+## Terapkan kunci [#apply-a-key]
+
+Di SDK, teruskan kunci ke `create()`.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+```
+
+Untuk Easy API, gunakan flag `--license-key`, variabel environment `WA_LICENSE_KEY`, atau `licenseKey` di `wa.config.js`.
+
+```bash
+WA_LICENSE_KEY='YOUR-LICENSE-KEY' npx @open-wa/wa-automate --session-id sales
+```
+
+Anda juga bisa menerapkan kunci ke sesi Easy API yang sedang berjalan lewat label lisensi di dashboard. Lihat [muat ulang sesi](/docs/sessions/refresh). Perlakukan kunci sebagai secret dan simpan di luar repositori.
+
+## Periksa apakah kunci berfungsi [#check-that-it-worked]
+
+Baca objek `license` dari `/health`.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Sesi yang dimulai tanpa kunci melaporkan hasil berikut.
+
+```json
+{
+  "license": {
+    "status": "missing",
+    "source": "none",
+    "keyType": "none",
+    "detail": "No license is applied."
+  }
+}
+```
+
+Jika kunci berfungsi, `status` bernilai `valid`. Di SDK, `await client.getLicenseFeatures()` mengembalikan `status` yang sama.
+
+| Status | Arti |
+| --- | --- |
+| `valid` | Kunci diterima untuk nomor ini dan fitur berlisensi aktif. |
+| `missing` | Sesi tidak menerima kunci. Metode yang tidak memerlukan lisensi tetap berfungsi seperti biasa. |
+| `invalid` | Kunci ditolak, biasanya karena terdaftar untuk nomor lain atau langganan sudah berakhir. |
+| `expired` | Masa berlaku lisensi sudah berakhir. |
+| `metadata_only` | Kunci belum bisa dikonfirmasi. Fitur berlisensi tetap nonaktif hingga konfirmasi berhasil. |
+
+Jika ada masalah dengan kunci, sesi tetap mencapai status siap. Hanya fitur berlisensi yang tetap nonaktif. Jika metode berlisensi gagal saat statusnya `valid`, pastikan Anda memanggil metode pada sesi yang menerima kunci. Saat meminta bantuan, sertakan objek `license` dengan kunci dan nomor yang disamarkan.

@@ -1,0 +1,377 @@
+---
+title: Asisten suara Voxtral
+seoTitle: "Asisten suara AI WhatsApp dengan Mistral Voxtral | open-wa"
+description: "Balas pesan suara dan panggilan audio WhatsApp dengan asisten suara AI, memakai akun Mistral Anda dan kontrol di dashboard Neo."
+sourceHash: c101167715877731b6007aa1e8782ff4de7819bc
+---
+
+# Asisten suara Voxtral
+
+Gunakan plugin `@open-wa/integration-voxtral` untuk menjawab pesan suara
+dan panggilan audio WhatsApp dengan asisten percakapan. Tambahkan plugin ke
+konfigurasi Easy API, berikan kunci API Mistral, lalu jelaskan bagaimana asisten
+harus menjawab.
+
+Plugin menangani transkripsi, konteks percakapan, pembuatan jawaban, dan
+sintesis suara. Balasan dikirim sebagai pesan suara WhatsApp. Panggilan memakai koneksi audio
+langsung, sehingga penelepon bisa berbicara secara alami dan menyela asisten.
+
+## 1. Buat asisten suara Anda [#1-create-your-voice-assistant]
+
+Gunakan **Node.js 22.21.1 atau yang lebih baru** dan npm.
+
+```bash
+npm init @open-wa@latest voice-assistant -- --mode easy-api --plugins voxtral
+cd voice-assistant
+```
+
+Wizard akan meminta Anda memilih JavaScript atau TypeScript, browser, dan apakah Voxtral
+perlu menangani **pesan suara**, **panggilan**, atau **keduanya**. Anda juga bisa memakai
+[pembuat proyek](/new/?mode=easy-api&plugins=voxtral) untuk memilih opsi lewat antarmuka, melihat pratinjau
+file, dan menyalin perintah lengkap.
+
+File `wa.config.js` atau `wa.config.ts` yang dihasilkan sudah memuat plugin dan
+mode yang Anda pilih. Easy API menemukannya secara otomatis. Anda tidak perlu memakai flag konfigurasi
+atau menjalankan perintah pemasangan plugin terpisah.
+
+## 2. Tambahkan kunci Anda [#2-add-your-keys]
+
+Salin `.env.example` ke `.env` dan atur
+[kunci API Mistral](https://console.mistral.ai/api-keys/).
+
+```dotenv
+MISTRAL_API_KEY=YOUR_MISTRAL_API_KEY
+# Enable intent-based chat actions with Jev
+JEV_API_KEY=YOUR_JEV_API_KEY
+```
+
+Dapatkan kunci Jev dari [TypeSafe](https://typesafe.ai/) agar asisten bisa memilih
+tindakan di chat. Tanpa kunci ini, percakapan suara tetap berjalan, tetapi tindakan di chat
+tidak tersedia. Plugin membaca kedua kunci dari environment.
+
+Untuk panggilan, isi juga `OPENWA_LICENSE_KEY` dengan kunci lisensi open-wa Anda.
+Konfigurasi yang dihasilkan meneruskannya ke `licenseKey` dan memuat `.env`. Mistral menagih biaya transkripsi, pembuatan
+jawaban, dan sintesis suara secara terpisah lewat akun Anda. Lihat
+[harga Mistral saat ini](https://mistral.ai/pricing).
+
+## 3. Jalankan asisten [#3-start-the-assistant]
+
+```bash
+npm start
+```
+
+Hanya plugin yang dipilih yang dipasang sesuai kebutuhan saat startup. Pada pemakaian berikutnya, paket diambil dari
+cache proyek. Browser mengikuti kebijakan penggunaan ulang atau pengunduhan yang Anda pilih.
+
+Tautkan WhatsApp melalui QR code yang ditampilkan Easy API. Buka
+[dashboard](http://localhost:8080/dashboard/) di mesin Anda, lalu pilih **Plugins → Voxtral**.
+Plugin berjalan di dalam Easy API dan memakai sesi WhatsApp yang tersambung.
+Asisten tetap berfungsi saat dashboard ditutup.
+
+Kirim pesan suara ke akun tertaut dari akun WhatsApp lain.
+Asisten membalas dengan pesan suara. Kirim pertanyaan lanjutan seperti “Bisa jelaskan
+poin kedua?” dan asisten akan menggunakan percakapan sebelumnya untuk menjawab.
+
+## Tambahkan Voxtral ke proyek yang sudah ada [#add-voxtral-to-an-existing-project]
+
+Atur `MISTRAL_API_KEY` di environment yang menjalankan Easy API. Tambahkan plugin ke
+`wa.config.js` atau `wa.config.ts` yang sudah ada.
+
+```js
+plugins: ['@open-wa/integration-voxtral'],
+```
+
+Plugin mulai dengan asisten pesan suara default. Tambahkan `pluginConfig.voxtral` untuk
+menyesuaikannya atau edit pengaturannya di Neo. Instruksi bisa berupa string atau
+array. Plugin akan menggabungkan entri array.
+
+## Pilih pesan suara, panggilan, atau keduanya [#choose-voice-notes-calls-or-both]
+
+Atur `mode` di `pluginConfig.voxtral` atau ubah **Conversation mode** di
+halaman Voxtral pada dashboard.
+
+| Mode | Perilaku |
+| --- | --- |
+| `voice-notes` | Membalas pesan suara masuk dengan pesan suara. Ini adalah mode default. |
+| `calls` | Menjawab panggilan audio WhatsApp yang masuk dengan asisten suara langsung. Pesan suara tetap masuk ke kotak masuk biasa. |
+| `both` | Menangani pesan suara dan panggilan audio dengan pengaturan asisten yang sama. |
+
+Asisten menangani percakapan pribadi. Asisten mengabaikan grup, siaran,
+pembaruan Status, dan pesannya sendiri. Dalam mode `voice-notes` atau `both`, Anda
+juga bisa mengaktifkan `voiceNotes.acceptText` untuk membalas pesan teks pribadi biasa.
+
+### Percakapan lewat pesan suara [#voice-note-conversations]
+
+Setiap rekaman yang selesai menjadi satu giliran percakapan. Plugin mendekripsi rekaman,
+mengenali ucapan, membuat jawaban, dan mengirim audio Ogg Opus yang sudah disiapkan
+sebagai pesan suara WhatsApp. Anda tidak perlu memasang FFmpeg atau
+menulis handler media sendiri.
+
+Asisten mengingat giliran terbaru untuk orang yang sama dalam satu sesi WhatsApp.
+Secara default, konteks kedaluwarsa setelah 30 menit tanpa aktivitas.
+Konteks juga dihapus saat Easy API dimulai ulang. Pilih **Clear AI context** di tampilan **Chat** orang tersebut
+untuk langsung menghapus konteksnya.
+
+Untuk menyertakan versi teks dari jawaban asisten dan mengizinkan orang mengetik pesan
+lanjutan, tambahkan pengaturan berikut di `voxtral`.
+
+```js
+voiceNotes: {
+  includeText: true,
+  acceptText: true,
+},
+```
+
+`includeText` mengirim jawaban asisten sebagai teks bersama pesan suaranya.
+Transkrip pesan yang masuk tidak dikirim kembali sebagai jawaban.
+
+### Panggilan audio langsung [#live-audio-calls]
+
+Beralih ke `calls` atau `both`, lalu berikan kunci lisensi open-wa ke Easy API.
+Easy API membaca `WA_LICENSE_KEY` dari environment. Anda juga bisa menetapkan
+`licenseKey` di tingkat teratas konfigurasi.
+
+```bash
+export WA_LICENSE_KEY='YOUR_LICENSE_KEY'
+```
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-voxtral'],
+  pluginConfig: {
+    voxtral: {
+      mode: 'both',
+    },
+  },
+};
+```
+
+Jalankan `npm start` seperti sebelumnya. Panggilan memakai fitur
+[panggilan audio](/docs/guides/calls) open-wa yang memerlukan lisensi.
+Jika panggilan tidak tersedia, dashboard menampilkan alasannya. Easy API dan
+penanganan pesan suara yang sedang aktif tetap berjalan.
+
+Dengan `answer: 'auto'`, asisten menjawab panggilan masuk dan memutar
+salam setelah panggilan tersambung. Dengan `answer: 'manual'`, panggilan masuk berdering
+di dashboard dan Anda memilih **Answer with Voxtral**, **Answer myself**, atau
+**Reject**. Untuk menelepon, pilih kontak di **Calls**, atur
+**Voxtral assistant** sebagai sumber audio, lalu pilih **Call**. Di **Chat**, buka
+chat orang tersebut dan pilih **Call with Voxtral**.
+
+Penelepon bisa menyela jawaban yang sedang diucapkan. Asisten berhenti
+berbicara, mendengarkan, lalu menjawab giliran baru. **Take over** mengalihkan panggilan yang aktif
+ke mikrofon dan speaker Anda. **Return to assistant** mengembalikan percakapan
+ke asisten. Kontrol ini juga tersedia di panel panggilan mengambang pada
+dashboard. open-wa mendukung satu panggilan aktif per sesi WhatsApp.
+
+Saat Anda mengambil alih, asisten bisa terus mentranskripsikan ucapan penelepon.
+Suara dari mikrofon Anda tidak ditranskripsikan. Tambahkan ringkasan serah terima sebelum mengembalikan
+panggilan ke Voxtral jika asisten perlu mengetahui hal yang Anda sampaikan.
+
+Dalam mode `both`, pesan suara dan panggilan dari orang yang sama memakai konteks
+percakapan terbaru yang sama. Pesan suara dari orang itu selama panggilan menunggu hingga
+panggilan selesai, agar asisten tidak menjawab di dua tempat sekaligus.
+
+## Pilih tindakan di chat dengan Jev [#choose-chat-actions-with-jev]
+
+Dalam panggilan atau percakapan lewat pesan suara, orang tersebut bisa meminta, “Kirim konfirmasi
+pemesanan ke chat WhatsApp ini.” Jev mengklasifikasikan permintaan itu dengan melihat
+konteks percakapan terbaru dan memilih format yang sesuai. Voxtral mengisi
+format tersebut dengan detail yang diketahui dan mengirimkannya kepada orang yang sama. Asisten memakai
+hasil pengiriman yang sebenarnya saat mengonfirmasi lewat suara.
+
+| Maksud pengguna | Tindakan yang tersedia |
+| --- | --- |
+| Jawaban tertulis, ringkasan, atau tautan | Pesan teks |
+| Konfirmasi pesanan atau struk | Templat konfirmasi dengan format teks |
+| Beberapa pilihan cepat atau tindakan untuk membuka tautan, menelepon, atau menyalin | Pesan bertombol |
+| Beberapa opsi yang sudah diketahui, seperti jenis layanan | Daftar pilihan |
+| Mengumpulkan beberapa jawaban | Formulir |
+| Detail janji temu atau reservasi | Kartu pemesanan bawaan |
+| “Bukan, tadi saya bilang jam dua siang” setelah kartu pemesanan dikirim | Kartu yang sudah diperbaiki menggantikan kartu sebelumnya |
+| Percakapan biasa | Tanpa tindakan di chat |
+| Permintaan di chat yang kurang jelas | Ajukan pertanyaan untuk memperjelas |
+
+Anda bisa mengoreksi kartu pemesanan terakhir saat menelepon atau lewat pesan
+suara berikutnya. Voxtral hanya mengubah bagian yang dikoreksi dan mempertahankan detail lain.
+Voxtral mengirim kartu pengganti sebelum menghapus kartu lama. Jika kartu lama
+gagal dihapus, Voxtral akan memberitahukannya. Perbaikan ini berlaku pada pesan di chat.
+Reservasi di sistem pemesanan eksternal tetap harus diubah di sistem tersebut. Kartu awal harus
+masih ada dalam konteks percakapan terbaru asisten.
+
+Atur `JEV_API_KEY` di host Easy API. Model klasifikasi default adalah
+`jev-latest`. Ubah di **Edit assistant → Chat actions**. Tombol,
+daftar, formulir, dan kartu pemesanan memerlukan [lisensi](/docs/licensing/pricing) yang sudah diterapkan.
+Jev hanya diberi format yang bisa dikirim sesi. Templat konfirmasi di sini berupa
+teks WhatsApp yang diformat, di luar templat bisnis yang disetujui Meta.
+
+Jev meninjau setiap giliran pengguna, draf isi pesan, hasil tindakan, dan jawaban lisan.
+Model ini memakai percakapan dan hasil yang teramati untuk menentukan langkah berikutnya, seperti melanjutkan
+pembicaraan, menyelesaikan tindakan yang tertunda, memperbaiki argumen yang ditolak, meminta
+informasi yang kurang, atau memastikan hasil pengiriman yang belum jelas. Satu permintaan bisa menghasilkan beberapa
+pesan, seperti kartu pemesanan yang diikuti tombol, tanpa mengulang tindakan yang
+sudah selesai. Siklus yang sama menangani pesan suara, panggilan, dan balasan interaktif.
+Isi pesan dibuat dari skema OpenUI bersama.
+
+Tindakan di chat aktif secara default. Nonaktifkan **Send messages when asked** di
+**Plugins → Voxtral → Edit assistant → Chat actions**, atau atur
+`actions: { sendMessage: false }` di `pluginConfig.voxtral`. **Choose format**
+menampilkan pratinjau keputusan Jev dengan model pilihan Anda tanpa mengirim pesan WhatsApp.
+
+Feed Chat biasa memakai [katalog OpenUI bersama](/docs/guides/openui) untuk
+menampilkan pratinjau pesan. Di **Plugins → Voxtral → Preview messages**, Anda bisa mencoba kartu,
+tombol, daftar, formulir, dan balasannya tanpa mengirim pesan WhatsApp.
+Feed menampilkan format terpilih, pratinjau detail, serta status pengajuan dan
+status pengiriman yang teramati. Balasan terhadap tombol, daftar, dan formulir
+dari pesan asisten menjadi giliran percakapan. Saat menelepon, asisten
+menjawab lewat audio panggilan. Dalam mode pesan suara, asisten mengirim pesan suara.
+Dalam mode khusus panggilan, pilihan yang dibuat di luar panggilan tetap tersimpan dalam konteks
+untuk panggilan berikutnya. Kontrol balasan ini bisa digunakan tanpa `voiceNotes.acceptText`.
+
+Asisten hanya menanyakan detail wajib yang belum tersedia. Kartu pemesanan memerlukan
+tanggal, waktu lokal, zona waktu, serta lokasi, URL pemesanan, atau nomor telepon.
+Nama dan email bersifat opsional. Plugin
+menghitung timestamp dan tanggal serta waktu yang ditampilkan berdasarkan aturan zona waktu
+pada tanggal janji temu, termasuk waktu musim panas. Jika perubahan jam membuat waktu setempat
+ambigu atau tidak berlaku, asisten meminta klarifikasi. Formulir dan tombol
+tidak memerlukan detail pemesanan.
+Pengiriman kartu, templat, atau tombol tidak membuat, memverifikasi, atau membatalkan reservasi
+di sistem pemesanan. Jika hasil pengiriman tidak pasti, asisten tidak mencoba lagi secara otomatis. Menjeda
+asisten atau mengambil alih panggilan menghentikan tindakan baru. Jika Jev tidak tersedia,
+asisten tetap berbicara dan menjelaskan bahwa tindakan di chat tidak dapat dilakukan.
+Model jawaban yang dipilih harus mendukung [function calling Mistral](https://docs.mistral.ai/studio/conversations/function-calling).
+
+## Kelola asisten di dashboard [#manage-the-assistant-in-the-dashboard]
+
+Buka chat seseorang di **Chat** untuk melihat transkrip di bawah pesan suara, balasan
+asisten beserta status pengirimannya, dan giliran panggilan di linimasa pesan biasa.
+Bilah alat percakapan menampilkan status terkini dan kontrol asisten.
+Buka **Plugins → Voxtral** untuk melihat pengaturan sesi, mode, pratinjau suara, dan penggunaan.
+Daftar percakapannya mengarah ke tampilan Chat yang sama.
+
+| Kontrol | Fungsi |
+| --- | --- |
+| **Conversation mode** | Pilih Voice notes, Calls, atau Both. |
+| **Pause AI** | Hentikan balasan otomatis baru di seluruh sesi. Panggilan aktif tetap bisa diambil alih atau diakhiri. |
+| **Edit assistant** | Ubah instruksi, suara, bahasa, dan pengaturan balasan. |
+| **Send messages when asked** | Izinkan Jev memilih format chat dan asisten mengirim detail yang disepakati saat percakapan lewat panggilan atau pesan suara. |
+| **Choose format** | Lihat pratinjau keputusan Jev tanpa mengirim pesan WhatsApp. |
+| **Preview voice** | Putar contoh suara secara lokal tanpa mengirim pesan WhatsApp. Fitur ini memakai akun Mistral Anda. |
+| **Open chat** | Buka feed Chat orang tersebut dari daftar percakapan plugin. |
+| **Pause AI here** | Serahkan chat ini kepada manusia sementara asisten menangani chat lain. |
+| **Clear AI context** | Hapus konteks terkini untuk orang ini tanpa menghapus pesan WhatsApp. |
+| **Usage** | Lihat durasi audio yang diproses, jumlah karakter yang diubah menjadi suara, dan pemakaian token model yang dilaporkan. |
+
+Tampilan aktivitas pesan suara menunjukkan **Queued**, **Transcribing**, **Thinking**,
+**Generating voice**, **Sending**, dan konfirmasi pengiriman yang teramati.
+Panggilan menampilkan status koneksi secara terpisah dari **Listening**, **Thinking**,
+dan **Speaking**. Dengan begitu, Anda bisa melihat apakah panggilan sudah tersambung dan
+asisten sedang menghasilkan audio.
+
+Penghitung penggunaan menampilkan periode pelaporan dan angka dari penyedia jika tersedia.
+Durasi transkripsi langsung dan request yang terputus mungkin tidak tercatat. Gunakan
+tagihan Mistral untuk melihat biaya yang ditagihkan.
+
+Pengaturan dashboard disimpan untuk sesi ini dan menggantikan nilai yang sesuai di file
+konfigurasi setelah restart. Mereset pengaturan akan menghapus pengaturan pengganti yang tersimpan.
+Gunakan **Copy config** untuk menyalin pengaturan yang sedang berlaku ke file Anda. Contoh
+hasil ekspor merujuk ke variabel environment tanpa menyertakan kunci API.
+Perubahan suara dan instruksi berlaku mulai giliran percakapan berikutnya. Perubahan mode
+berlaku untuk tugas baru dan membiarkan panggilan aktif tetap berjalan.
+
+## Referensi konfigurasi [#configuration-reference]
+
+Untuk menyesuaikan asisten di file konfigurasi, tambahkan `pluginConfig` seperti pada contoh berikut.
+
+```js
+pluginConfig: {
+  voxtral: {
+    agent: {
+      instructions: [
+        'You are a patient language tutor.',
+        'Keep replies short and ask one question at a time.',
+      ],
+    },
+  },
+},
+```
+
+Kolom berikut masuk ke `pluginConfig.voxtral`.
+
+| Kolom | Default | Fungsi |
+| --- | --- | --- |
+| `apiKey` | Variabel environment `MISTRAL_API_KEY` | Kunci API Mistral yang bisa diisi langsung jika diperlukan. Biasanya plugin membacanya dari environment. |
+| `jevApiKey` | Variabel environment `JEV_API_KEY` | Kunci Jev opsional yang dapat diisi langsung untuk klasifikasi tindakan di chat. |
+| `mode` | `'voice-notes'` | `'voice-notes'`, `'calls'`, atau `'both'`. |
+| `agent.instructions` | Asisten yang menjawab singkat dan membantu | String atau array string. Plugin menggabungkan entri array secara berurutan dengan baris baru. |
+| `agent.model` | `'mistral-small-latest'` | Model bahasa Mistral yang membuat jawaban. |
+| `voice.id` | `'voice_478'` | Suara untuk membacakan jawaban. Gunakan **Preview voice** untuk mendengarnya. |
+| `language` | `'auto'` | Deteksi bahasa lawan bicara atau gunakan kode bahasa yang didukung. |
+| `voiceNotes.includeText` | `false` | Kirim jawaban asisten sebagai teks dan audio. |
+| `voiceNotes.acceptText` | `false` | Tangani juga pesan teks pribadi yang masuk sebagai giliran percakapan. |
+| `calls.answer` | `'auto'` | Jawab panggilan masuk otomatis, atau gunakan `'manual'` untuk menunggu tindakan dari dashboard. |
+| `calls.greeting` | Perkenalan sebagai asisten AI | Pesan suara pertama setelah panggilan tersambung. |
+| `actions.sendMessage` | `true` | Izinkan tindakan di chat yang dipilih Jev untuk lawan bicara dalam percakapan saat ini. |
+| `actions.classifierModel` | `'jev-latest'` | Model Jev untuk merencanakan giliran, memilih tindakan, dan meninjau jawaban. |
+| `conversation.idleTimeoutSeconds` | `1800` | Lama konteks percakapan terbaru bertahan setelah giliran terakhir. |
+| `models.transcription` | `'voxtral-mini-transcribe-3-0'` | Model transkripsi untuk pesan suara yang sudah selesai direkam. |
+| `models.realtimeTranscription` | `'voxtral-mini-transcribe-realtime-3-0'` | Model transkripsi untuk panggilan langsung. |
+| `models.speech` | `'voxtral-mini-tts-3-0'` | Model suara untuk menghasilkan balasan. |
+| `contextBias` | `[]` | Nama dan istilah khusus yang perlu dikenali model transkripsi. |
+
+Konfigurasi parsial memakai nilai default untuk kolom yang tidak diisi, termasuk di dalam
+`agent`, `voiceNotes`, `calls`, dan `actions`. Untuk mengubah satu opsi, cukup isi
+kolom yang ingin diubah. Dengan `language: 'auto'`, plugin mengatur
+deteksi bahasa untuk setiap request ke penyedia.
+
+Agar ucapan lebih mudah dikenali pada rekaman yang sulit, atur `models.transcription` ke
+`'voxtral-small-transcribe-3-0'`. Pilih suara yang cocok dengan bahasa jawaban
+dari [perpustakaan suara Mistral](https://docs.mistral.ai/studio/audio/text-to-speech/voices).
+Akses model dan bahasa yang didukung bergantung pada akun Mistral Anda dan
+model yang dipilih. Lihat referensi
+[speech-to-text](https://docs.mistral.ai/studio/audio/speech-to-text/overview)
+dan [text-to-speech](https://docs.mistral.ai/studio/audio/text-to-speech/overview)
+untuk detailnya.
+
+## Data percakapan dan pemulihan [#conversation-data-and-recovery]
+
+Transkrip dan jawaban terbaru disimpan di memori hingga batas waktu percakapan tanpa
+aktivitas tercapai. Secara default, plugin tidak menyimpan pesan suara mentah atau rekaman panggilan.
+Pengaturan, status jeda, penghitung penggunaan, dan pengenal pemrosesan pesan
+disimpan secara lokal untuk sesi WhatsApp tersebut. Audio dan teks percakapan yang diperlukan untuk
+menjawab dikirim ke Mistral. Saat tindakan di chat aktif, Jev menerima
+permintaan terbaru, cuplikan terbatas dari percakapan terkini, draf isi
+pesan, hasil tindakan, dan draf jawaban untuk memilih tindakan berikutnya serta
+meninjau jawabannya. Klasifikasi Jev memakai akun TypeSafe Anda secara terpisah dari Mistral.
+
+Jika tidak ada ucapan yang dapat dikenali dalam pesan suara, asisten meminta orang tersebut
+mengirimnya lagi atau mengetik pesan. Jika Mistral menolak kunci atau melaporkan adanya
+batas, dashboard menampilkan layanan yang terdampak dan cara memulihkannya. Balasan
+yang gagal tidak ditandai sudah sampai. Plugin juga tidak mengulang otomatis
+pengiriman WhatsApp yang hasilnya belum pasti.
+
+Jika saat membuat jawaban model terpilih melaporkan kuota request nol,
+buka **Plugins → Voxtral → Edit assistant** dan ubah **Answer model** ke
+model yang bisa digunakan akun Mistral Anda. Dalam file konfigurasi, atur `agent.model` di
+`pluginConfig.voxtral`. Contohnya, pilih `ministral-3b-latest` jika akun Anda
+memiliki kuota untuk model itu. Menunggu tidak akan memulihkan model yang kuotanya nol.
+
+Jika panggilan aktif kehilangan koneksi audio AI, kontrol panggilan menawarkan **Take
+over**, **Reconnect assistant**, dan **End call**. Menyambungkan kembali akan membuka
+koneksi audio AI baru pada panggilan yang sama tanpa menelepon ulang orang tersebut.
+
+## Panduan terkait [#related-guides]
+
+- [Memulai dengan Easy API](/docs/getting-started/easy-api)
+- [Panggilan](/docs/guides/calls)
+- [Penanganan media](/docs/guides/media)
+- [Konfigurasi plugin](/docs/plugins/getting-started#configure-the-plugin)
+
+## Percakapan teks dengan Jev [#text-conversations-with-jev]
+
+Voxtral memakai mesin keputusan dan tindakan Jev yang sama. Tambahkan
+`@open-wa/integration-jev` ke `plugins` untuk membalas pesan teks biasa juga,
+atau pilih Jev bersama Voxtral di wizard penyiapan. Keduanya berbagi konteks terbaru,
+kartu pemesanan, dan hasil pengiriman. Saat panggilan berlangsung, balasan tombol dan formulir
+ditanggapi lewat audio panggilan. Lihat [panduan Jev](/docs/guides/jev) untuk cara menyiapkan,
+aturan koreksi, tanggal, dan bukti yang mendasari keputusan.

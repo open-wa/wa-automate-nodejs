@@ -64,10 +64,15 @@ jobs:
             fail=1
           fi
 
+          # Translations (page.<lang>.mdx) mirror their English page, which these
+          # checks cover; their wording can't match the English allow-list, and
+          # `pnpm --filter docs i18n:check` keeps their code identical to English.
+          translations=(--exclude='*.id.mdx' --exclude='*.pt-br.mdx' --exclude='*.es.mdx')
+
           # 2. --mcp must not be presented as a working quickstart flag. The CLI
           #    does not parse it; mcp.enabled in config is the supported path.
           #    Allowed only where the docs explicitly say it is not parsed.
-          if grep -rn -- '--mcp' apps/docs/content/docs \
+          if grep -rn "${translations[@]}" -- '--mcp' apps/docs/content/docs \
              | grep -viE 'does not parse|Can I use the'; then
             echo "::error::Do not present --mcp as a quickstart flag; the CLI does not parse it. Use mcp.enabled in config."
             fail=1
@@ -75,7 +80,7 @@ jobs:
 
           # 3. OPENWA_API_KEY is allowed only as an app-local example variable in
           #    config-secrets/socket-client docs. Runtime config should use WA_API_KEY.
-          if grep -rn 'OPENWA_API_KEY' apps/docs/content/docs \
+          if grep -rn "${translations[@]}" 'OPENWA_API_KEY' apps/docs/content/docs \
                | grep -vE 'apps/docs/content/docs/guides/(config-secrets|socket-client)\.mdx:'; then
             echo "::error::Use WA_API_KEY for runtime config. OPENWA_API_KEY is only allowed in app-local example docs."
             fail=1

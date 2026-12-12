@@ -665,7 +665,7 @@ client.setMyName(name: string): Promise<boolean>
 <ReferenceCode>
 
 ```ts
-const result = await client.setMyName("OpenWA Bot");
+const result = await client.setMyName("open-wa Bot");
 ```
 
 </ReferenceCode>
@@ -680,7 +680,7 @@ import { SocketClient } from '@open-wa/socket-client';
 
 const client = await SocketClient.connect('http://localhost:8080', 'YOUR_API_KEY');
 const result = await client.setMyName({
-  name: "OpenWA Bot",
+  name: "open-wa Bot",
 });
 ```
 
@@ -696,7 +696,7 @@ curl -X PUT "http://localhost:8080/api/session/setName" \
   -H "content-type: application/json" \
   -H "x-api-key: YOUR_API_KEY" \
   --data '{
-    "name": "OpenWA Bot"
+    "name": "open-wa Bot"
   }'
 ```
 

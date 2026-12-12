@@ -4,6 +4,7 @@ import { type SerializedPageTree, useFumadocsLoader } from 'fumadocs-core/source
 import { AISearch, AISearchPanel } from '@/components/ai/search';
 import { DocsTopBar } from '@/components/docs-top-bar';
 import { baseOptions } from '@/lib/layout.shared';
+import { useLocale } from '@/lib/ui-strings';
 
 type DocsShellData = {
   pageTree: SerializedPageTree;
@@ -17,7 +18,7 @@ export function DocsShell({
   children: ReactNode;
 }) {
   const { pageTree } = useFumadocsLoader(loaderData);
-  const layoutOptions = baseOptions();
+  const layoutOptions = baseOptions(useLocale());
 
   return (
     <AISearch>

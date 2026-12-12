@@ -4,25 +4,39 @@ import {
   ViewOptionsPopover,
 } from '@/components/ai/page-actions';
 import type { Crumb } from '@/lib/page-tree';
+import { useUiStrings } from '@/lib/ui-strings';
 
 type DocsPageHeaderProps = Readonly<{
   title: string;
   description?: string;
+  /** The English page path, such as `guides/groups.mdx`. */
   pagePath: string;
+  /** The file actually shown, such as `guides/groups.id.mdx`, for the edit link. */
+  sourcePath?: string;
+  /** Where the first breadcrumb points: `/docs`, or `/id/docs` in Indonesian. */
+  docsHome?: string;
+  docsLabel?: string;
   crumbs?: ReadonlyArray<Crumb>;
+  showActions?: boolean;
 }>;
 
 export function DocsPageHeader({
   title,
   description,
   pagePath,
+  sourcePath = pagePath,
+  docsHome = '/docs',
+  docsLabel = 'Docs',
   crumbs = [],
+  showActions = true,
 }: DocsPageHeaderProps) {
+  const t = useUiStrings().page;
+
   return (
     <header className="docs-page-header">
-      <nav className="docs-page-meta" aria-label="Breadcrumb">
+      <nav className="docs-page-meta" aria-label={t.breadcrumb}>
         <ol className="docs-breadcrumb">
-          <li><a href="/docs">Docs</a></li>
+          <li><a href={docsHome}>{docsLabel}</a></li>
           {crumbs.map((crumb) => (
             <li key={`${crumb.name}-${crumb.url ?? ''}`}>
               {crumb.url ? <a href={crumb.url}>{crumb.name}</a> : <span>{crumb.name}</span>}
@@ -34,13 +48,14 @@ export function DocsPageHeader({
         <DocsTitle>{title}</DocsTitle>
         {description ? <DocsDescription>{description}</DocsDescription> : null}
       </div>
-      <PageActions pagePath={pagePath} />
+      {showActions && <PageActions pagePath={pagePath} sourcePath={sourcePath} />}
     </header>
   );
 }
 
-function PageActions({ pagePath }: Readonly<{ pagePath: string }>) {
+function PageActions({ pagePath, sourcePath }: Readonly<{ pagePath: string; sourcePath: string }>) {
   const docsUrlPath = getDocsUrlPath(pagePath);
+  const t = useUiStrings().page;
   const markdownUrl =
     docsUrlPath === '/docs' ? '/llms.mdx/docs/' : `/llms.mdx${docsUrlPath}`;
 
@@ -49,13 +64,15 @@ function PageActions({ pagePath }: Readonly<{ pagePath: string }>) {
       <MarkdownCopyButton
         markdownUrl={markdownUrl}
         className="min-h-9 w-auto px-2.5 text-xs sm:min-h-10 sm:px-3 sm:text-sm"
-      />
+      >
+        {t.copyMarkdown}
+      </MarkdownCopyButton>
       <ViewOptionsPopover
         markdownUrl={markdownUrl}
-        githubUrl={`https://github.com/open-wa/wa-automate-nodejs/edit/master/${getSourcePath(pagePath)}`}
+        githubUrl={`https://github.com/open-wa/wa-automate-nodejs/edit/master/${getSourcePath(sourcePath)}`}
         className="min-h-9 w-auto px-2.5 text-xs sm:min-h-10 sm:px-3 sm:text-sm"
       >
-        Page options
+        {t.options}
       </ViewOptionsPopover>
     </div>
   );

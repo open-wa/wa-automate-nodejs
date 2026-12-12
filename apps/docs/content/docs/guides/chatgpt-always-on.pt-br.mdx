@@ -1,0 +1,144 @@
+---
+title: Execute o open-wa em um computador para usar com o ChatGPT
+seoTitle: "ChatGPT no WhatsApp: conecte seu número sem servidor | open-wa"
+sidebarTitle: ChatGPT com conexão contínua
+description: "Coloque o ChatGPT no WhatsApp: execute a Easy API em um computador que fica ligado, obtenha um endereço HTTPS público pelo roteador do open-wa e conecte seu número, sem servidor nem túnel."
+sourceHash: dc37a834b8dcc56406ae1c078150c41a7fde0b90
+---
+
+Este guia mostra como executar a Easy API em um computador que fica ligado, como um PC de escritório ou um servidor pequeno. Com uma licença, o open-wa abre uma conexão com seu roteador e obtém um endereço HTTPS próprio. Adicione esse endereço ao ChatGPT. Você não precisa de um servidor na nuvem, domínio, túnel ou porta aberta no seu roteador.
+
+O computador precisa ficar ligado e conectado à internet. Se ele parar, o ChatGPT deixa de receber eventos do WhatsApp e o assistente não consegue enviar mensagens.
+
+## O que você precisa [#what-you-need]
+
+- Um computador com Windows, macOS ou Linux e [Node.js](https://nodejs.org) 22.21.1 ou posterior.
+- O celular com o número do WhatsApp ou WhatsApp Business que você quer conectar.
+- Uma [licença do open-wa](/docs/licensing/pricing) para esse número. O endereço do roteador exige uma licença.
+- Um plano do ChatGPT que permita adicionar servidores MCP personalizados. Consulte a documentação da OpenAI para saber quais planos oferecem apps e assinaturas de eventos.
+
+## Crie a configuração [#create-the-configuration]
+
+Crie uma pasta para o open-wa, por exemplo, `C:\open-wa` no Windows ou `~/open-wa` no macOS e no Linux. Nessa pasta, crie o arquivo `wa.config.mjs`.
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+const licenseKey = process.env.WA_LICENSE_KEY;
+if (!apiKey || !licenseKey) throw new Error('Set WA_API_KEY and WA_LICENSE_KEY before starting open-wa');
+
+export default {
+  sessionId: 'shop',
+  apiKey,
+  licenseKey,
+  router: true,
+  mcp: {
+    enabled: true,
+    oauth: { approvalCode: { sendToSelf: true } },
+  },
+};
+```
+
+A opção `router: true` conecta o open-wa ao roteador do open-wa. A opção `sendToSelf: true` envia o código de uso único para aprovar o ChatGPT ao chat com você mesmo no WhatsApp. Assim, você pode aprovar a conexão pelo celular.
+
+Gere uma chave privada de API com `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Guarde a chave de API e a chave de licença em um gerenciador de senhas.
+
+## Inicie o open-wa e vincule o WhatsApp [#start-open-wa-and-link-whatsapp]
+
+Inicie o open-wa pela primeira vez a partir da pasta que você criou.
+
+No PowerShell do Windows:
+
+```powershell
+$env:WA_API_KEY = 'replace-with-your-api-key'
+$env:WA_LICENSE_KEY = 'replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+No macOS e no Linux:
+
+```bash
+export WA_API_KEY='replace-with-your-api-key'
+export WA_LICENSE_KEY='replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+No celular, abra **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie o QR code. O open-wa salva o login no arquivo `shop.data.json` da pasta. Guarde esse arquivo e a pasta `.open-wa`. Ao reiniciar, o open-wa se conecta de novo sem pedir outro QR code.
+
+O celular e o aplicativo do WhatsApp para computador continuam funcionando. O open-wa é mais um aparelho vinculado ao mesmo número.
+
+Quando o WhatsApp estiver pronto, o open-wa verifica sua licença com o roteador e exibe seu endereço.
+
+```text
+Your public address: https://k7f2q9xw3mzpw4tdqa.open-wa.com
+  ChatGPT / MCP server URL: https://k7f2q9xw3mzpw4tdqa.open-wa.com/mcp
+```
+
+O endereço é gerado a partir da sua chave de licença. Ele continua o mesmo quando o open-wa reinicia. Se você trocar a chave de licença, o endereço muda. Nesse caso, conecte o ChatGPT novamente com o novo endereço.
+
+## Conecte o ChatGPT [#connect-chatgpt]
+
+1. No ChatGPT, adicione um servidor MCP personalizado.
+2. Informe o endereço `ChatGPT / MCP server URL` que o open-wa exibiu.
+3. Selecione OAuth como método de autenticação.
+4. Na página do open-wa que abrir, selecione **Get a one-time code** para obter um código de uso único.
+5. Abra o chat com você mesmo (**Message yourself**) no celular. O open-wa envia o código para esse chat e também o registra no log.
+6. Digite o código e selecione **Approve** para aprovar.
+
+O código é válido para um único uso, apenas naquela solicitação, e expira após dez minutos. Para aprovar uma conexão, é preciso ter acesso ao seu WhatsApp ou ao computador.
+
+O ChatGPT mantém a conexão e renova o token. Para desconectá-lo, altere a chave da Easy API e reinicie o open-wa.
+
+Se quiser conectar o Codex, execute `codex mcp add open-wa --url <your MCP server URL>` e depois `codex mcp login open-wa`. Aprove com o código da mesma forma.
+
+Em seguida, consulte [Acompanhe conversas pelo ChatGPT](/docs/guides/mcp-events) para definir o que o ChatGPT deve acompanhar e como deve responder.
+
+## Inicie o open-wa depois de reiniciar o computador [#start-open-wa-after-a-reboot]
+
+Coloque o comando de inicialização em um script. Depois, configure o script para rodar quando o computador ligar.
+
+No Windows, crie `C:\open-wa\start.cmd`.
+
+```bat title="start.cmd"
+@echo off
+cd /d C:\open-wa
+set WA_API_KEY=replace-with-your-api-key
+set WA_LICENSE_KEY=replace-with-your-license-key
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs >> open-wa.log 2>&1
+```
+
+Abra um terminal como administrador e cadastre uma tarefa que execute o script na inicialização do sistema.
+
+```bat
+schtasks /Create /TN "open-wa" /TR "C:\open-wa\start.cmd" /SC ONSTART /RU %USERNAME% /RP * /RL HIGHEST
+```
+
+O comando pede sua senha do Windows porque a tarefa roda antes de você entrar no sistema. Para testar a tarefa, execute `schtasks /Run /TN "open-wa"`.
+
+No macOS e no Linux, use o [pm2](https://pm2.keymetrics.io/).
+
+```bash
+npm install --global pm2
+WA_API_KEY='replace-with-your-api-key' WA_LICENSE_KEY='replace-with-your-license-key' \
+  pm2 start "npx @open-wa/wa-automate@latest --config ./wa.config.mjs" --name open-wa
+pm2 save
+pm2 startup
+```
+
+Execute o comando que `pm2 startup` exibe. Consulte o log com `pm2 logs open-wa`.
+
+## Confira a configuração [#check-the-setup]
+
+Abra no navegador seu endereço com `/health` no final, por exemplo, `https://k7f2q9xw3mzpw4tdqa.open-wa.com/health`. Quando o WhatsApp está vinculado e pronto, a resposta mostra `"connected": true`. Se o open-wa não estiver em execução, o roteador responde `Session offline` com o horário em que a sessão saiu do ar.
+
+Se o ChatGPT não conseguir se conectar, confira os seguintes pontos.
+
+- O open-wa precisa estar em execução. Leia `open-wa.log` ou execute `pm2 logs open-wa`.
+- O log precisa mostrar `Your public address`. Se ele informar que a licença é inválida para esse número, confira se a licença corresponde ao número do WhatsApp vinculado.
+- O endereço usado pelo ChatGPT precisa terminar em `/mcp`.
+
+## Privacidade [#privacy]
+
+As requisições do ChatGPT passam pelo roteador do open-wa na Cloudflare até chegar ao seu computador. O HTTPS termina na Cloudflare, então o conteúdo das mensagens passa pelo roteador. O roteador não armazena mensagens, chaves nem tokens. O ChatGPT faz login no open-wa no seu computador. Seu computador emite e valida os tokens.
+
+Você também pode usar uma conexão própria sem o roteador. Aponte um [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) para um hostname seu. Em seguida, defina `mcp.oauth.publicUrl` com esse hostname no lugar de `router: true`.
+

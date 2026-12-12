@@ -1,0 +1,86 @@
+---
+title: "createClient e drivers"
+description: "Inicie o runtime do open-wa por conta própria quando precisar escolher o driver do navegador ou controlar cada etapa da inicialização."
+sourceHash: 23a7e5550867ef3bb0ebf936fc3c013dc2f4b37e
+---
+
+# createClient e drivers
+
+Na maioria dos programas, use [`create()`](/docs/getting-started/custom-code). Ele escolhe um navegador, baixa um se necessário, exibe o QR code no terminal e resolve a promessa com um cliente pronto para uso. Use `createClient()`, a função de nível mais baixo, apenas quando precisar de algo que `create()` não oferece, como fornecer sua própria instância de driver ou lidar diretamente com o QR code e os eventos de inicialização.
+
+## O que muda com createClient [#what-changes-with-createclient]
+
+`createClient()` retorna um runtime que ainda precisa ser iniciado. Para obter o cliente de mensagens, siga estas etapas.
+
+1. Passe o parâmetro obrigatório `driver`.
+2. Escute o evento do QR code ou do código de vinculação. Você precisa exibi-lo por conta própria.
+3. Encapsule o runtime em um `Client` e chame `start()`.
+
+Alguns nomes de opções diferem dos de `create()`. Os tempos limite são definidos em milissegundos (`qrTimeoutMs` e `authTimeoutMs`), e os argumentos do navegador ficam em `browserArgs` em vez de `chromiumArgs`. Assim como `create()`, essa função ignora as variáveis de ambiente `WA_*` e o arquivo de configuração.
+
+## Exemplo com Puppeteer [#example-with-puppeteer]
+
+```bash
+bun add @open-wa/wa-automate @open-wa/driver-puppeteer
+```
+
+```ts title="index.ts"
+import { Client, createClient } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const runtime = await createClient({
+  sessionId: 'support',
+  driver: new PuppeteerDriver(),
+  // Download Chrome for Testing the first time, then reuse the cached copy.
+  // Set executablePath instead to use a browser you installed yourself.
+  browser: { kind: 'chrome', download: 'auto' },
+  headless: true,
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+
+runtime.events.on('launch.auth.qr.generated', (event) => {
+  // `qr` is the raw QR string; render it with any QR library.
+  console.log(event.details?.ascii ?? event.details?.qr);
+});
+
+const client = new Client({ client: runtime, transport: runtime.getTransport() });
+
+client.onMessage(async (message) => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+await client.start();
+if (runtime.getState() !== 'READY') throw new Error('WhatsApp did not become ready');
+
+process.once('SIGINT', () => void client.stop('SIGINT'));
+```
+
+`client.start()` executa a inicialização e retorna quando ela termina. Antes de enviar uma mensagem, consulte `runtime.getState()` e confira se o estado é `READY`, como no exemplo. `client.stop()` fecha o navegador e mantém o login salvo, da mesma forma que `create()`.
+
+## Escolha um driver [#choose-a-driver]
+
+| Driver | Pacote | Observações |
+| --- | --- | --- |
+| Puppeteer | `@open-wa/driver-puppeteer` | Chrome ou Chromium. É o padrão de `create()` e da Easy API e tem o melhor suporte. Ao iniciar, ele disponibiliza o Chrome ou o Chromium conforme a opção `browser`. |
+| Lightpanda | `@open-wa/driver-lightpanda` | Experimental. Usa pouca memória e não oferece vídeo, capturas de tela, renderização nem Live Portal. |
+| Playwright | `@open-wa/driver-playwright` | `new PlaywrightDriver('chromium')` para projetos que já gerenciam navegadores com Playwright. |
+
+Você também pode passar um driver na opção `driver` de `create()` e continuar usando as demais funções de `create()`.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const client = await create({ sessionId: 'support', driver: new PuppeteerDriver() });
+```
+
+Para usar Lightpanda sem escrever código para o driver, defina `useLightpanda: true` em `create()` ou inicie a Easy API com `--use-lightpanda`. O open-wa baixa o binário do Lightpanda se ele ainda não estiver disponível.
+
+## Conteúdo relacionado [#related]
+
+- [Referência de `create()`](/docs/reference/create) para consultar todas as opções.
+- [Sessões e login](/docs/sessions) para saber mais sobre QR codes, códigos de vinculação e eventos de sessão.
+- [Escolha um pacote](/docs/concepts/packages) para conhecer os demais pacotes.
+

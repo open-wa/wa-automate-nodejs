@@ -1,0 +1,227 @@
+---
+title: Penanganan galat
+description: Bedakan kegagalan saat memulai sesi, kegagalan browser, kegagalan API, dan pembatasan akun, lalu pulihkan masing-masing tanpa memperburuk keadaan.
+sourceHash: e6cf7d8b9e75f9ba575158ee5c68bf63382ef482
+---
+
+# Penanganan galat
+
+Kegagalan bisa berasal dari tiga tempat: proses Anda beserta browsernya, lapisan HTTP Easy API, atau WhatsApp sendiri. Masing-masing perlu penanganan yang berbeda. Percobaan ulang yang mengatasi satu masalah bisa memperburuk masalah lain, jadi cari tahu dahulu lapisan mana yang gagal.
+
+## Tangani kegagalan pengiriman [#handle-send-failures]
+
+Bungkus pemanggilan pengiriman dan periksa jenis kegagalannya:
+
+```ts
+import { create, SendTextError } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sales' });
+
+client.onMessage(async (message) => {
+  try {
+    await client.sendText(message.from, 'Hi!');
+  } catch (error) {
+    if (error instanceof SendTextError && error.outcome === 'unknown') {
+      console.error('The message may have been sent; check the chat before retrying', error);
+    } else {
+      console.error('sendText failed', error);
+    }
+  }
+});
+```
+
+[Panduan pesan](/docs/guides/messages#send-text-and-replies) mencantumkan semua kode `SendTextError`. Untuk klien yang terhubung ke Easy API di server lain, gunakan [SocketClient](/docs/guides/socket-client) dan tangani kegagalan dengan cara yang sama.
+
+## Tangani kegagalan saat memulai sesi [#handle-startup-failures]
+
+Promise dari `create()` baru terpenuhi saat sesi siap mengirim pesan. Fungsi ini melempar galat jika login atau proses awal gagal. Jadi, satu blok `try` mencakup seluruh proses awal:
+
+```ts
+async function launch() {
+  try {
+    return await create({ sessionId: 'sales', authTimeout: 120 });
+  } catch (error) {
+    console.error('open-wa failed to start', error);
+    throw error;
+  }
+}
+```
+
+## Kegagalan yang umum [#common-failures]
+
+| Kegagalan | Gejala | Kemungkinan penyebab | Tindakan |
+| --- | --- | --- | --- |
+| Waktu tunggu login habis | QR code berulang kali kedaluwarsa, atau batas `qrTimeout` atau `authTimeout` tercapai | QR code atau kode tautan tidak digunakan tepat waktu, ponsel sedang offline, atau login yang tersimpan sudah tidak valid. | Mulai ulang dan pastikan ponsel tetap online. Tambah waktu tunggu jika pengguna perlu waktu lebih lama. Hapus berkas sesi hanya jika login yang tersimpan jelas sudah tidak valid. |
+| Browser gagal berjalan | `ENOENT`, `EACCES`, galat sandbox, pustaka bersama tidak tersedia | Chrome gagal berjalan, `executablePath` salah, pustaka browser belum tersedia di kontainer, atau izin belum diberikan. | Periksa jalur browser, coba `headless: false`, pasang paket yang belum tersedia, dan gunakan pengaturan kontainer yang sesuai dengan host Anda. |
+| Akun berisiko dibatasi | Login berulang, logout paksa, peringatan aktivitas tidak biasa, pengiriman gagal setelah volume tinggi | WhatsApp sedang membatasi atau meninjau akun. | Hentikan otomatisasi, tinjau trafik terakhir, dan kurangi laju pengiriman. Jangan hapus sesi selama akun dibatasi. |
+| `401` | `Unauthorized` | Kunci API tidak disertakan atau salah. | Kirim kunci yang dikonfigurasi dalam `X-API-Key` atau teruskan ke `SocketClient.connect()`. |
+| `429` | `Too Many Requests` | Satu klien mengirim lebih dari 100 request per menit. | Perpanjang jeda, tambahkan variasi acak pada jeda, masukkan pekerjaan ke antrean, dan kurangi jumlah pekerjaan yang berjalan bersamaan. |
+| `503` | `API not available until the session is truly ready` | Sesi belum siap. | Tunggu hingga `/health` menampilkan `session.ready: true`, lalu coba lagi. |
+| `500` | Pesan `error` | Request gagal saat dijalankan, misalnya karena mengirim ke nomor baru tanpa lisensi atau karena ada masalah pada browser atau sesi. | Baca pesannya, periksa kesiapan dan log, lalu coba sekali lagi setelah jeda singkat. Mulai ulang sesi jika macet. |
+
+## Waktu tunggu login habis [#login-timeouts]
+
+Waktu tunggu login habis sebelum sesi siap. open-wa masih menunggu pemindaian QR code, kode tautan, atau koneksi ulang dengan login yang tersimpan. Penyebabnya antara lain QR code kedaluwarsa, kode tautan terlambat dimasukkan, atau ponsel sedang offline. Berkas sesi yang hilang atau rusak dan perangkat yang sudah dihapus dari **Perangkat tertaut** di WhatsApp juga dapat menjadi penyebab.
+
+1. Mulai ulang proses dan tunggu sampai QR code atau kode tautan baru muncul.
+2. Biarkan WhatsApp terbuka dan pastikan ponsel tetap online saat proses penautan berlangsung.
+3. Tambah nilai `qrTimeout` atau `authTimeout` (keduanya dalam detik) jika pengguna perlu waktu lebih lama.
+4. Jika login tersimpan yang sama terus gagal, hapus perangkat tertaut dari ponsel. Hapus hanya berkas sesi tersebut, lalu tautkan perangkat kembali.
+
+```ts
+const client = await create({ sessionId: 'sales', qrTimeout: 0, authTimeout: 120 });
+```
+
+`qrTimeout: 0` menunggu pemindaian tanpa batas waktu. Di produksi, gunakan pengawas proses jika waktu tunggunya panjang agar proses yang macet saat mulai berjalan tetap bisa dimulai ulang.
+
+## Kegagalan browser [#browser-failures]
+
+Kegagalan browser terjadi saat proses mulai berjalan atau tidak lama sesudahnya. Node berjalan, tetapi browser gagal dibuka, gagal terhubung, atau tidak bisa mempertahankan WhatsApp tetap terbuka. Periksa hal berikut terlebih dahulu:
+
+- Jika Anda menetapkan `useChrome` atau `executablePath`, pastikan Chrome atau Chromium sudah terpasang.
+- Hapus `executablePath` kustom agar open-wa bisa memilih browser bawaannya.
+- Jalankan sekali dengan `headless: false` di komputer desktop untuk melihat aktivitas browser.
+- Dalam kontainer Linux, pastikan pustaka bersama browser sudah terpasang dan izin sandbox memungkinkan browser berjalan.
+- Pastikan hanya satu proses yang menggunakan direktori sesi pada satu waktu.
+- Periksa log konsol browser untuk melihat galat dari dalam halaman.
+
+```ts
+const client = await create({
+  sessionId: 'sales',
+  useChrome: true,
+  headless: false,
+  logConsole: true,
+  logConsoleErrors: true,
+});
+```
+
+Jika browser tertutup setelah sesi siap, mulai ulang dengan `sessionId` yang sama. Login yang tersimpan biasanya bisa tersambung kembali tanpa QR code baru.
+
+### `Navigating frame was detached` atau `Attempted to use detached Frame` [#navigating-frame-was-detached-or-attempted-to-use-detached-frame]
+
+Galat ini hampir selalu memiliki salah satu dari tiga penyebab berikut, terutama jika browser terus berhenti tak lama setelah halaman dimuat:
+
+1. **`--single-process` atau `--no-zygote` di `chromiumArgs`.** Flag ini membuat versi Chrome saat ini berhenti ketika menjalankan WhatsApp. open-wa menghapus flag tersebut dan mencatat `Removed browser args known to crash WhatsApp Web`. Jika Anda memaksa flag itu aktif dengan `allowDangerousBrowserArgs: true`, hapus pengaturan tersebut. Ini penyebab paling umum pada host dengan memori terbatas.
+2. **Browser kehabisan memori.** Periksa batas memori kontainer dan event kehabisan memori. Lihat [panduan Docker](/docs/getting-started/docker) untuk menentukan kapasitas.
+3. **`/dev/shm` terlalu kecil.** Tambahkan memori bersama kontainer (`--shm-size=1gb`) atau pertahankan `--disable-dev-shm-usage`.
+
+Jangan menambahkan flag browser. Masalah ini hampir selalu teratasi dengan menghapus flag dan menambah memori.
+
+## Pembatasan akun [#account-restrictions]
+
+Sebagian kegagalan berasal dari WhatsApp. Perlakukan kegagalan ini sebagai peringatan tentang akun dan hindari percobaan ulang. Perhatikan sesi valid yang berulang kali logout, peringatan atau permintaan verifikasi di ponsel, dan kegagalan pengiriman setelah lonjakan trafik. Tanda lain adalah pengiriman ke kontak baru lebih sering gagal daripada ke chat yang sudah ada, atau akun yang berfungsi di ponsel menjadi tidak stabil saat otomatisasi dilanjutkan.
+
+1. Hentikan pengiriman otomatis untuk akun tersebut.
+2. Periksa ponsel dan ikuti petunjuk yang muncul.
+3. Kurangi volume dan jumlah pengiriman bersamaan. Hentikan pengiriman pesan yang sama.
+4. Utamakan balasan dan percakapan yang memang diharapkan oleh penerima. Hindari menghubungi orang tanpa interaksi sebelumnya.
+5. Pertahankan perangkat, sesi, dan jaringan yang sama.
+6. Lanjutkan secara bertahap setelah akun kembali berfungsi normal di aplikasi WhatsApp.
+
+Jangan terus-menerus menghapus dan membuat ulang sesi. Penautan berulang membuat akun terlihat kurang stabil. Lihat [batas laju](/docs/operations/rate-limits).
+
+## Periksa kesiapan dan kunci API [#check-readiness-and-the-key]
+
+Jalankan perintah berikut dari mesin yang memanggil Easy API:
+
+```bash
+curl -sS http://localhost:8080/health
+
+curl -sS -D - http://localhost:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"to":"447123456789@c.us","content":"readiness check"}'
+```
+
+- Jika `/health` mengembalikan `connected: true` dan `session.ready: true`, sesi sudah siap. `/health` bersifat publik dan tidak pernah memeriksa kunci.
+- `connected: false` atau `session.ready: false` berarti proses berjalan, tetapi login atau proses awal belum selesai. Selesaikan langkah QR code atau kode tautan, lalu baca `session.pending` dan `session.blockers`.
+- Jika pengiriman mengembalikan `401`, kuncinya berbeda dari kunci yang digunakan saat menjalankan Easy API. Bandingkan dengan `--api-key` atau `WA_API_KEY` sebelum mencoba ulang.
+- `503` berarti kunci benar, tetapi sesi belum siap.
+- Jika koneksi ditolak atau waktu tunggunya habis, ada masalah pada alamat, port, atau proses. Perbaiki masalah itu sebelum memeriksa WhatsApp.
+
+## Coba ulang menurut jenis kegagalan [#retry-by-failure-type]
+
+| Kegagalan | Strategi percobaan ulang |
+| --- | --- |
+| Waktu tunggu login habis | Mulai ulang proses login setelah memeriksa ponsel. Jangan pernah menjalankan beberapa login secara paralel untuk satu akun. |
+| Browser gagal berjalan | Perbaiki jalur, pustaka, izin, atau pengaturan kontainer sebelum mencoba ulang. |
+| Browser berhenti setelah sesi siap | Mulai ulang dengan `sessionId` yang sama. Biarkan login yang tersimpan terhubung kembali sebelum menghapus apa pun. |
+| `401` | Tunggu sampai kunci diperbaiki sebelum mencoba ulang. |
+| `429` atau `503` | Coba ulang dengan jeda yang bertambah secara eksponensial dan variasi acak pada jeda. Kurangi jumlah pekerjaan yang berjalan bersamaan. |
+| `500` | Coba ulang sekali atau dua kali setelah jeda singkat. Jika gagal lagi, periksa log dan mulai ulang sesi. |
+| `SendTextError` dengan `outcome: 'unknown'` | Periksa chat terlebih dahulu. Pesan mungkin sudah terkirim. |
+| Akun dibatasi | Jangan coba ulang secara otomatis. Berhenti dan periksa akun di ponsel. |
+
+```ts
+async function retryTransient(task: () => Promise<void>) {
+  for (const delay of [1000, 3000, 8000]) {
+    try {
+      return await task();
+    } catch (error) {
+      console.error('Transient failure', error);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw new Error('Failed after retries');
+}
+```
+
+Catat apa yang akan Anda kirim sebelum mengirimnya agar habisnya waktu tunggu tidak menyebabkan pesan terkirim dua kali.
+
+## Aktifkan pencatatan log [#turn-on-logging]
+
+Catat informasi yang cukup untuk mengetahui lapisan mana yang gagal:
+
+```bash
+npx @open-wa/wa-automate --session-id sales --log-console --verbose > open-wa.log 2>&1
+```
+
+Di SDK, teruskan `logConsole: true` dan `logConsoleErrors: true` ke `create()` selama diagnosis. Saat terjadi kegagalan, catat ID sesi, nama metode, ID request atau pekerjaan, ID chat jika aman, status HTTP, dan kesiapan sesi. Jangan catat kunci API, data sesi, isi pesan lengkap, atau data pribadi kecuali kebijakan Anda mengharuskannya. Lihat [pencatatan log dan jejak audit](/docs/operations/logging-and-audit).
+
+## Langkah pemulihan [#recovery-playbooks]
+
+<Accordions type="single">
+<Accordion title="Sesi gagal login" id="session-will-not-authenticate">
+
+1. Jalankan open-wa dengan log yang dapat Anda lihat.
+2. Pastikan QR code atau kode tautan muncul.
+3. Pastikan ponsel tetap online, lalu selesaikan login.
+4. Jika login tersimpan kembali digunakan dan masih gagal, hapus perangkat tertaut dari ponsel.
+5. Hapus hanya berkas sesi tersebut, lalu login kembali.
+
+</Accordion>
+<Accordion title="Browser gagal berjalan" id="browser-will-not-launch">
+
+1. Hapus pengaturan browser kustom dan coba gunakan pengaturan bawaan.
+2. Periksa `executablePath` jika Anda perlu menjalankan Chrome tertentu.
+3. Jalankan dengan `headless: false` di komputer desktop untuk melihat galatnya.
+4. Pasang pustaka browser Linux yang belum tersedia dalam kontainer.
+5. Setelah browser berhasil dijalankan secara manual, jalankan kembali di bawah pengawas proses.
+
+</Accordion>
+<Accordion title="Easy API mengembalikan 401" id="easy-api-returns-401">
+
+1. Pastikan Easy API dijalankan dengan kunci yang semestinya (`--api-key` atau `WA_API_KEY`).
+2. Kirim kunci tersebut dalam header `X-API-Key`.
+3. Jika menggunakan SocketClient, teruskan kunci sebagai argumen kedua ke `SocketClient.connect()`.
+4. Ganti kunci jika pernah disalin ke log, kode browser, atau chat.
+
+</Accordion>
+<Accordion title="Easy API mengembalikan 429" id="easy-api-returns-429">
+
+1. Hentikan percobaan ulang tanpa jeda.
+2. Masukkan pekerjaan baru untuk sesi ke antrean.
+3. Lanjutkan dengan lebih sedikit pekerjaan yang berjalan bersamaan dan beri variasi acak pada jeda antarpekerjaan.
+4. Perhatikan peringatan dari WhatsApp sebelum kembali ke volume normal.
+
+</Accordion>
+<Accordion title="Akun tampak dibatasi" id="account-looks-restricted">
+
+1. Hentikan pengiriman otomatis.
+2. Buka WhatsApp di ponsel dan ikuti petunjuk yang muncul.
+3. Tinjau penerima terakhir, laju pengiriman, dan pesan yang berulang.
+4. Tunggu sebelum menyambungkan kembali otomatisasi.
+5. Lanjutkan dengan laju yang lebih rendah dan pantau kegagalan dengan saksama.
+
+</Accordion>
+</Accordions>

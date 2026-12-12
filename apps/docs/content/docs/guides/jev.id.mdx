@@ -1,0 +1,119 @@
+---
+title: Asisten chat Jev
+seoTitle: "Asisten chat AI WhatsApp dengan tombol dan daftar | open-wa"
+description: "Asisten chat AI untuk WhatsApp yang membalas pesan teks dan memilih aksi chat seperti tombol, daftar, dan formulir, dengan konteks bersama untuk panggilan dan pesan suara Voxtral."
+sourceHash: 11ef771117af7d21df0a0ceb284ef15dd14b72b1
+---
+
+# Asisten chat Jev
+
+Gunakan `@open-wa/integration-jev` sebagai asisten teks di chat WhatsApp biasa.
+Jev memilih aksi berikutnya, Mistral menyusun kalimat, dan open-wa mengirim
+pesannya. Jev mendukung teks, konfirmasi berlabel, tombol, daftar, formulir,
+dan kartu pemesanan native.
+
+## Buat proyek [#create-a-project]
+
+```bash
+npm init @open-wa@latest chat-assistant -- --plugins jev
+cd chat-assistant
+```
+
+Pilih **Easy API** untuk memakai Neo, atau **SDK** untuk menjalankan kode
+sendiri. Lalu pilih JavaScript atau TypeScript.
+[Pembuat proyek](/new/?plugins=jev) menyediakan pilihan yang sama.
+Salin `.env.example` ke `.env` dan isi kedua kunci yang dibaca Jev:
+
+```dotenv
+MISTRAL_API_KEY=YOUR_MISTRAL_API_KEY
+JEV_API_KEY=YOUR_JEV_API_KEY
+```
+
+Jalankan `npm start`. Aplikasi mendeteksi `wa.config.js` atau `wa.config.ts`
+hasil generator secara otomatis dan menginstal plugin yang dikonfigurasi jika
+diperlukan. Tautkan WhatsApp, lalu kirim pesan teks dari akun lain.
+
+## Konfigurasikan asisten [#configure-the-assistant]
+
+Untuk proyek yang sudah ada, tambahkan plugin dan pengaturan opsional:
+
+```js
+plugins: ['@open-wa/integration-jev'],
+hooks: {
+  chatFilter: { allow: ['447123456789@c.us'] },
+},
+pluginConfig: {
+  jev: {
+    agent: {
+      instructions: [
+        'Help people arrange demo appointments.',
+        'Send requested confirmations and choices in this chat.',
+      ],
+    },
+    conversation: { timeZone: 'Europe/London' },
+  },
+},
+```
+
+Instruksi dapat berupa string atau array. `conversation.timeZone` menetapkan
+zona waktu yang disepakati. Jika tidak diatur, zona waktu harus diberikan dalam
+percakapan. Model balasan default adalah `mistral-small-latest`, sedangkan
+model klasifikasi default adalah `jev-latest`.
+
+Ganti ID chat contoh dengan ID chat tempat asisten diizinkan beroperasi.
+`hooks.chatFilter` berlaku sebelum plugin mana pun menerima event chat dan
+sebelum aksi plugin dijalankan, termasuk panggilan dan balasan interaktif.
+Cantumkan secara eksplisit ID berbasis nomor telepon dan LID yang diketahui
+jika orang yang sama memakai keduanya. Array `allow` yang kosong memblokir
+semua chat. Jika `chatFilter` tidak diisi, chat tidak dibatasi.
+
+Di Neo, ubah pengaturan ini lewat **Plugins → Jev**. Tampilan **Chat** biasa
+menampilkan kontrol jeda, pratinjau OpenUI, hasil aksi, dan dasar keputusan
+yang bisa diperluas. Kunci tetap tersimpan di host. Mode SDK memakai mesin
+yang sama tanpa Neo.
+
+## Tambahkan suara [#add-voice]
+
+Pilih **Jev** dan **Voxtral** di wizard, atau konfigurasikan kedua paket:
+
+```js
+plugins: ['@open-wa/integration-jev', '@open-wa/integration-voxtral'],
+pluginConfig: { voxtral: { mode: 'both' } },
+```
+
+Jev menangani teks biasa. Voxtral menangani pesan suara dan panggilan.
+Keduanya berbagi konteks terbaru, kartu pemesanan yang dikirim, dan hasil
+pengiriman. Jika penerima membalas lewat tombol atau formulir saat panggilan
+berlangsung, asisten mengonfirmasi balasan itu lewat audio panggilan. Dalam
+kondisi lain, pilihan dikembalikan ke adaptor yang mengirim kontrol tersebut.
+Pesan yang diketik menunggu selama panggilan dengan orang yang sama masih
+aktif. Untuk pengaturan suara dan lisensi panggilan, lihat
+[panduan Voxtral](/docs/guides/voxtral).
+
+Voxtral sudah memasang mesin bersama sebagai dependensi. Tambahkan Jev ke
+`plugins` jika percakapan teks biasa juga perlu memicu asisten.
+
+## Koreksi dan tanggal [#corrections-and-dates]
+
+“Bukan, tadi saya bilang jam dua siang” dapat mengubah jam pada kartu
+pemesanan terbaru sambil mempertahankan tanggal, durasi, dan lokasi.
+Host membatasi koreksi pada field yang dipilih Jev, menyalin nilai literal
+yang dikenali dari bagian sumber yang direkam, dan menghitung timestamp
+sendiri. Jika informasi kurang lengkap atau ambigu, asisten mengajukan pertanyaan.
+
+“Besok” dihitung dari waktu giliran percakapan yang tercatat,
+dalam zona waktu yang disepakati. Nama hari tanpa keterangan berarti hari
+tersebut yang jatuh pada atau setelah hari itu. “Jumat ini” berarti Jumat di
+minggu berjalan, dengan Senin sebagai awal pekan. “Jumat depan” berarti
+Jumat pada pekan berikutnya. Jika hanya bulan dan tanggal yang diberikan,
+asisten memilih tanggal berikutnya yang cocok. Tanggal yang tidak valid atau
+waktu yang ambigu karena peralihan waktu musim panas memerlukan klarifikasi.
+Kesalahan transkripsi tetap bisa menghasilkan nilai sumber yang keliru.
+
+Aksi ini mengubah pesan chat saja. Sistem pemesanan eksternal tidak ikut
+diperbarui. Tombol, daftar, formulir, dan kartu pemesanan memerlukan
+[lisensi](/docs/licensing/pricing) yang sudah diterapkan. Konfirmasi teks bisa
+berjalan tanpa lisensi. Pengiriman yang hasilnya tidak diketahui tidak diulang
+secara otomatis. Pengaturan dan jurnal pengiriman disimpan secara lokal.
+Konteks percakapan terbaru punya masa berlaku di memori dan terhapus saat
+proses dimulai ulang.

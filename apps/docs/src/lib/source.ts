@@ -1,6 +1,7 @@
 import { loader, type LoaderPlugin } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { docs } from 'fumadocs-mdx:collections/server';
+import { i18n } from '@/lib/i18n';
 
 /**
  * Label a page in the sidebar (and every other page-tree view) with its
@@ -25,5 +26,6 @@ function sidebarTitlePlugin(): LoaderPlugin {
 export const source = loader({
     source: docs.toFumadocsSource(),
     baseUrl: '/docs',
+    i18n,
     plugins: [sidebarTitlePlugin(), lucideIconsPlugin()],
 });

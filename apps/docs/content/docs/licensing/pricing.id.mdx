@@ -1,0 +1,32 @@
+---
+title: Harga
+seoTitle: "Harga API WhatsApp open-wa: mulai gratis | open-wa"
+description: "Mulai memakai API WhatsApp open-wa secara gratis, bandingkan pilihan lisensi, dan pelajari cara menerapkan kunci lisensi."
+sourceHash: d077c51ca6a32a4adbc140fc3b683b4fcd424888
+---
+
+# Harga
+
+Anda bisa menjalankan open-wa secara gratis. Tautkan akun WhatsApp, baca chat, dan kirim pesan ke chat yang sudah ada dengan mengikuti [panduan mulai cepat gratis](/docs/getting-started/quickstart).
+
+<GetLicenseButton className="not-prose my-2" label="Lihat pilihan lisensi" />
+
+## Pilihan lisensi berbayar [#paid-license-options]
+
+Formulir lisensi mencantumkan kunci untuk fitur **Insiders** dan **Restricted**. Setiap kunci lisensi berlaku untuk satu nomor WhatsApp.
+
+| Yang ingin Anda lakukan | Persyaratan saat runtime |
+| --- | --- |
+| Membaca chat atau mengirim pesan biasa ke chat yang sudah ada | Tanpa lisensi |
+| Mencari nomor atau profil dengan `checkNumberStatus` atau `getNumberProfile` | Fitur Insiders |
+| Membuat grup dengan `createGroup` atau bergabung dengan `joinGroupViaLink` | Fitur Restricted |
+
+Tabel tersebut memberi contoh persyaratan saat runtime. Lihat penawaran saat ini untuk mengetahui fitur yang termasuk dalam pembelian Anda.
+
+## Cara kunci lisensi ditautkan ke nomor [#how-a-key-binds-to-a-number]
+
+Setiap lisensi berlaku untuk satu nomor WhatsApp yang Anda masukkan saat membeli. Saat sesi dimulai dengan kunci, open-wa mencocokkan kunci dengan nomor yang digunakan untuk login. Fitur berlisensi hanya terbuka di nomor itu. Teruskan kunci sebagai `licenseKey` ke `create()`, atau gunakan `--license-key` atau `WA_LICENSE_KEY` untuk Easy API. Anda juga bisa menerapkannya lewat label lisensi di dashboard, tanpa restart. Untuk memindahkan lisensi ke nomor lain, buka pengelola lisensi di [akun open-wa Anda](https://app.openwa.cloud/dashboard?view=licenses) dan periksa opsi yang tersedia.
+
+## Jika kunci tidak berfungsi [#if-a-key-doesnt-work]
+
+Sesi tetap berjalan dan semua metode yang tidak memerlukan lisensi tetap berfungsi. Masalah kunci tidak membuat bot Anda offline. Baca objek `license` dari `/health` atau panggil `client.getLicenseFeatures()` di SDK, lalu periksa `status`. `invalid` berarti kunci ditolak, biasanya karena nomor yang digunakan sesi berbeda dari nomor pada lisensi atau karena langganan sudah berakhir. `missing` berarti sesi tidak menerima kunci. Perbaiki nomor atau langganan, lalu terapkan kembali kunci dari dashboard atau mulai ulang sesi. Jika masih gagal, minta bantuan di [Discord](https://discord.gg/dnpp72a). Sertakan objek `license` dari `/health` dengan kunci dan nomor yang disamarkan.

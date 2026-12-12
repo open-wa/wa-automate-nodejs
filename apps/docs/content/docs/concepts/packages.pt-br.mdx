@@ -1,0 +1,40 @@
+---
+title: "Escolha um pacote"
+description: "Escolha o pacote npm de acordo com o ambiente em que sua sessão do WhatsApp roda e com o que você quer criar."
+sourceHash: 55329000b89ba9c7b591b026856395ea2c8750e0
+---
+
+# Escolha um pacote
+
+A maioria dos aplicativos só precisa de `@open-wa/wa-automate`. Adicione outro pacote quando seu código rodar fora do processo da sessão ou quando você estiver criando um plugin.
+
+| O que você quer fazer | Pacote | Por onde começar |
+| --- | --- | --- |
+| Executar um servidor HTTP para a sessão | `@open-wa/wa-automate` | [Easy API](/docs/getting-started/easy-api) |
+| Executar a sessão dentro de um programa Node.js | `@open-wa/wa-automate` | [SDK](/docs/getting-started/custom-code) |
+| Chamar uma Easy API em execução a partir de outro serviço Node.js | `@open-wa/socket-client` | [SocketClient](/docs/guides/socket-client) |
+| Encaminhar eventos para o backend por HTTP | `@open-wa/integration-webhook` | [Receba webhooks](/docs/guides/receive-webhooks) |
+| Conectar uma caixa de entrada do Chatwoot | `@open-wa/integration-chatwoot` | [Chatwoot](/docs/guides/chatwoot) |
+| Usar o WhatsApp em fluxos do Node-RED | `@open-wa/node-red` | [Node-RED](/docs/guides/node-red) |
+| Armazenar mídia recebida no S3 | `@open-wa/integration-s3` | [Mídia no S3](/docs/guides/s3-media) |
+| Criar um plugin | `@open-wa/plugin-sdk` | [Plugins](/docs/plugins/getting-started) |
+| Descriptografar mídia baixada do WhatsApp | `@open-wa/decrypt` | [Mídia](/docs/guides/media) |
+
+Quando você instala um pacote sem informar a versão, o npm escolhe a versão atual. Um exemplo é `npm install @open-wa/wa-automate`. Mantenha todos os pacotes `@open-wa` do projeto na mesma versão. As notas de versão ficam no [GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+
+## Drivers de navegador [#browser-drivers]
+
+`create()` instala e executa o Chrome pelo Puppeteer, então o SDK e a Easy API dispensam um pacote de driver separado. Você só precisa desses pacotes se iniciar o runtime por conta própria com `createClient()`.
+
+| Pacote | Uso |
+| --- | --- |
+| `@open-wa/driver-puppeteer` | Chrome ou Chromium. É o padrão e tem o melhor suporte. |
+| `@open-wa/driver-lightpanda` | Navegador experimental Lightpanda. Não oferece vídeo, capturas de tela nem renderização. |
+| `@open-wa/driver-playwright` | Adaptador para ambientes que já usam Playwright. |
+
+Veja como informar um driver em [createClient e drivers](/docs/concepts/create-client-and-drivers).
+
+## Pacotes de nível mais baixo [#lower-level-packages]
+
+Você pode encontrar estes pacotes no arquivo de lock, mesmo sem instalá-los diretamente para criar um aplicativo com open-wa. `@open-wa/client` contém os métodos do cliente. `@open-wa/core` executa a sessão e gerencia seus eventos. `@open-wa/config` carrega e valida a configuração. `@open-wa/session-sync` sincroniza o login salvo com o armazenamento. `@open-wa/screencaster` transmite a tela do navegador e `@open-wa/hyperemitter` é o emissor de eventos tipado.
+

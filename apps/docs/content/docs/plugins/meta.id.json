@@ -1,0 +1,25 @@
+{
+  "title": "Plugin",
+  "icon": "Puzzle",
+  "defaultOpen": false,
+  "pages": [
+    "---Mulai di sini---",
+    "getting-started",
+    "security-model",
+    "reference-plugin-walkthrough",
+    "---Contoh---",
+    "example-dictation",
+    "example-moderation",
+    "---Referensi---",
+    "plugin-input",
+    "hooks-reference",
+    "plugin-client",
+    "---Lanjutan---",
+    "dashboard-pages",
+    "hono-routes",
+    "ai-tools",
+    "external-api-patterns",
+    "---Publikasi---",
+    "publishing"
+  ]
+}

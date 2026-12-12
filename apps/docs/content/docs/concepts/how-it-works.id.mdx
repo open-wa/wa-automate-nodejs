@@ -1,0 +1,69 @@
+---
+title: "Cara kerja"
+description: "Pelajari proses yang memiliki sesi WhatsApp, kapan sesi siap mengirim pesan, dan di mana data login disimpan."
+sourceHash: 3f78bc500d11599db99e925b6f2a6f8111659566
+---
+
+# Cara kerja
+
+open-wa menautkan akun WhatsApp biasa sebagai perangkat tertaut dan menjalankannya di browser yang dikendalikan open-wa. Aplikasi yang Anda buat berkomunikasi dengan proses yang memiliki browser itu. Halaman ini menjelaskan proses tersebut, kapan sesi siap digunakan, dan tempat data login disimpan, sehingga Anda bisa memilih antara SDK, Easy API, dan SocketClient.
+
+## Satu proses memiliki sesi [#one-process-owns-the-session]
+
+```text
+WhatsApp account (linked device)
+        |
+        v
+open-wa session  ── runs in one Node.js process with its browser
+        |
+        +──> SDK: your code calls create() in the same process
+        |
+        +──> Easy API: HTTP routes, the event stream, webhooks, MCP
+                 |
+                 +──> SocketClient, Cloudflare session proxy, your services
+```
+
+Proses yang membuka browser memiliki sesi. SDK berjalan di proses tersebut. Easy API menjalankan proses itu sebagai server. SocketClient, client MCP, aplikasi Python, dan client lain mengirim perintah ke server tersebut tanpa membuka browser sendiri.
+
+| Mode | Kapan digunakan |
+| --- | --- |
+| **SDK** | Aplikasi Anda menggunakan Node.js dan perlu menangani pesan di proses yang sama. Mulai dengan [`create()`](/docs/getting-started/custom-code). |
+| **Easy API** | Aplikasi Anda memakai bahasa lain, berjalan di tempat lain, atau Anda ingin menggunakan dasbor Neo. Mulai dengan [Easy API](/docs/getting-started/easy-api). |
+| **SocketClient** | Layanan Node.js memerlukan metode dan listener seperti SDK untuk mengakses Easy API yang sedang berjalan. Lihat [SocketClient](/docs/guides/socket-client). |
+
+## Siklus hidup [#lifecycle]
+
+Sesi melewati status berikut, yang dilaporkan oleh `client.getState()`:
+
+1. **`STARTING`** berarti open-wa menentukan konfigurasi yang berlaku, membuka browser, dan memuat WhatsApp.
+2. **`AUTHENTICATING`** berarti akun belum tertaut. Sesi menunggu pemindaian QR code atau penggunaan [kode tautan](/docs/sessions/link-code), atau sedang memulihkan data login yang tersimpan.
+3. **`READY`** berarti sesi siap mengirim dan menerima pesan. Pada tahap ini, `create()` selesai dan Easy API mulai menerima pemanggilan metode.
+4. **`DISCONNECTED`** berarti koneksi terputus. Lihat [Deteksi logout](/docs/sessions/detect-logouts) untuk cara menanganinya.
+5. **`STOPPED`** berarti `stop()` telah dijalankan dan browser sudah ditutup.
+
+Easy API melaporkan status yang sama di `/health`. Tunggu `connected: true` dan `session.ready: true` sebelum mengirim pesan. Jika ada masalah pada lisensi, sesi tetap bisa mencapai status siap dan fitur berlisensi tetap terkunci. Lihat [Sesi dan login](/docs/sessions) untuk penautan, event, dan pemulihan.
+
+## Tempat data login disimpan [#where-the-login-is-saved]
+
+Setelah Anda menautkan akun, open-wa menyimpan data login di file terenkripsi sesuai nama sesi, yaitu `<sessionId>.data.json`. Secara default, file itu berada di direktori kerja. Untuk memindahkannya, tetapkan `sessionDataPath` ke direktori atau path file lengkap. Saat sesi dimulai lagi dengan `sessionId` yang sama, open-wa memulihkan data login dari file tersebut tanpa QR code.
+
+Profil browser bersifat sementara dan dibuat ulang setiap kali sesi dimulai, sehingga `userDataDir` dan `ephemeral` tidak memengaruhi penyimpanan data login. Cadangkan file sesi dan perlakukan file itu seperti kata sandi. Tetapkan `sessionDataEncryptionKey` atau `sessionDataEncryptionKeyFile` untuk menggunakan kunci enkripsi sendiri. Tetapkan `s3Sync` jika file harus disimpan di luar mesin.
+
+CLI juga membuat cache kecil di `.open-wa/` untuk menyimpan pilihan browser. Cache ini hanya memudahkan proses berikutnya dan tidak menyimpan data login.
+
+## Peran plugin [#where-plugins-fit]
+
+Plugin berjalan di dalam proses yang memiliki sesi. Plugin menerima event publik seperti pesan, tanda terima, event grup, dan event panggilan. Plugin dapat menambahkan rute HTTP, halaman dasbor, dan alat AI.
+
+```text
+session events ──> plugin hooks ──> your services
+                    plugin routes, dashboard pages, tools
+```
+
+Plugin tidak dapat berlangganan data login seperti QR code atau kode tautan, maupun event internal untuk startup, lisensi, dan pengiriman. Plugin juga tidak dapat menerbitkan event sendiri ke sesi. Lihat selengkapnya di [model keamanan plugin](/docs/plugins/security-model).
+
+## Langkah berikutnya [#next-steps]
+
+- [Panduan mulai cepat](/docs/getting-started/quickstart) menunjukkan cara menautkan akun dan mengirim pesan.
+- [Terima pesan](/docs/guides/receive-messages) membandingkan `onMessage`, stream event, dan webhook.
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) membahas kunci, penyimpanan, dan pemantauan.

@@ -8192,7 +8192,7 @@
         "deprecatedAliases": [
           "newName"
         ],
-        "example": "`\"OpenWA Bot\"`"
+        "example": "`\"open-wa Bot\"`"
       }
     ],
     "returnType": "boolean",
@@ -8205,10 +8205,10 @@
       "flatPath": "/api/setMyName"
     },
     "examples": {
-      "inProcessSdk": "const result = await client.setMyName(\"OpenWA Bot\");",
-      "nodeCall": "const result = await client.setMyName({\n  name: \"OpenWA Bot\",\n});",
-      "nodeClient": "import { SocketClient } from '@open-wa/socket-client';\n\nconst client = await SocketClient.connect('http://localhost:8080', 'YOUR_API_KEY');\nconst result = await client.setMyName({\n  name: \"OpenWA Bot\",\n});",
-      "http": "curl -X PUT \"http://localhost:8080/api/session/setName\" \\\n  -H \"content-type: application/json\" \\\n  -H \"x-api-key: YOUR_API_KEY\" \\\n  --data '{\n    \"name\": \"OpenWA Bot\"\n  }'",
+      "inProcessSdk": "const result = await client.setMyName(\"open-wa Bot\");",
+      "nodeCall": "const result = await client.setMyName({\n  name: \"open-wa Bot\",\n});",
+      "nodeClient": "import { SocketClient } from '@open-wa/socket-client';\n\nconst client = await SocketClient.connect('http://localhost:8080', 'YOUR_API_KEY');\nconst result = await client.setMyName({\n  name: \"open-wa Bot\",\n});",
+      "http": "curl -X PUT \"http://localhost:8080/api/session/setName\" \\\n  -H \"content-type: application/json\" \\\n  -H \"x-api-key: YOUR_API_KEY\" \\\n  --data '{\n    \"name\": \"open-wa Bot\"\n  }'",
       "response": "{\n  \"success\": true,\n  \"data\": true\n}"
     }
   },

@@ -1,0 +1,121 @@
+---
+title: Pencatatan log dan jejak audit
+description: Rekam log open-wa, rotasi log aplikasi, dan simpan catatan minimum tentang pesan yang Anda tangani.
+sourceHash: 2bda9d50affb3d61d0699b60768d5e820f56eac0
+---
+
+# Pencatatan log dan jejak audit
+
+open-wa dan pluginnya menulis log ke stdout dan stderr proses. Aplikasi Anda juga bisa menyimpan log sendiri dalam aliran terpisah. Pengalihan stdout tidak merekam keluaran logger aplikasi, dan logger Anda tidak merekam keluaran open-wa. Tentukan aliran untuk setiap jenis catatan sebelum menetapkan kebijakan retensi.
+
+## Rekam log open-wa [#capture-open-was-logs]
+
+Plugin mendapat logger dengan cakupan tersendiri. Catatannya masuk ke keluaran yang sama:
+
+```ts
+init: async ({ logger }) => {
+  logger.info('Plugin initialized', { version: '1.0.0' });
+  logger.warn('API key is missing');
+  logger.error('Failed to connect', { code: 'ECONNREFUSED' });
+};
+```
+
+Rekam keluaran dengan pengawas proses Anda atau alihkan melalui shell:
+
+```bash
+mkdir -p ./logs
+npx @open-wa/wa-automate --session-id sales >> ./logs/open-wa.log 2>&1
+```
+
+Tambahkan `--log-level debug` atau `--verbose` saat menyelidiki masalah. Tambahkan `--log-console` untuk menyertakan konsol browser.
+
+## Gunakan rotasi log aplikasi [#keep-rotating-application-logs]
+
+```bash
+npm install winston winston-daily-rotate-file
+```
+
+```ts
+import winston from 'winston';
+import DailyRotateFile from 'winston-daily-rotate-file';
+
+const rotate = new DailyRotateFile({
+  filename: './logs/app-%DATE%.log',
+  datePattern: 'YYYY-MM-DD',
+  maxFiles: '14d',
+  maxSize: '50m',
+  zippedArchive: true,
+});
+rotate.on('error', (error) => console.error('rotating log transport failed', error));
+
+const logger = winston.createLogger({ level: 'info', format: winston.format.json(), transports: [rotate] });
+
+client.onMessage((message) => {
+  logger.info('message.received', {
+    messageId: message.id,
+    chatId: message.chatId,
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+Konfigurasi ini hanya mencatat ID dan kolom perutean. Tambahkan teks pesan hanya jika tujuan bisnis dan kebijakan akses mengharuskannya. Jika keluaran berformat JSON, Anda dapat memfilter berkas dengan `jq`:
+
+```bash
+jq 'select(.message == "message.received")' ./logs/app-*.log
+```
+
+## Simpan catatan audit minimum [#store-a-minimal-audit-record]
+
+SQLite dapat menyimpan jurnal kecil yang berisi pengenal dan waktu pencatatan tanpa menyalin teks pesan:
+
+```ts
+import Database from 'better-sqlite3';
+
+const db = new Database('./logs/audit.sqlite');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS message_audit (
+    session_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, message_id)
+  )
+`);
+const insertAudit = db.prepare(
+  'INSERT OR IGNORE INTO message_audit (session_id, message_id, chat_id, observed_at) VALUES (?, ?, ?, ?)',
+);
+
+client.onMessage((message) => {
+  insertAudit.run('sales', message.id, message.chatId, Date.now());
+});
+```
+
+Instal dengan `npm install better-sqlite3`. Tabel seperti ini berfungsi sebagai catatan aplikasi. Pembuktian kepatuhan terhadap regulasi memerlukan bukti tersendiri. Tentukan siapa yang boleh membaca dan menghapus catatan, berapa lama catatan disimpan, dan apakah Anda perlu bukti perubahan, penahanan data untuk keperluan hukum, atau wilayah penyimpanan tertentu. Jangan simpan token, QR code, kredensial sesi, atau isi pesan lengkap di tabel ini.
+
+## Hapus catatan lama [#delete-old-records]
+
+Jalankan pekerjaan retensi yang sesuai dengan kebijakan Anda:
+
+```ts
+const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+const result = db.prepare('DELETE FROM message_audit WHERE observed_at < ?').run(cutoff);
+console.info('expired audit rows removed', result.changes);
+```
+
+Sembilan puluh hari adalah contoh. Pilih jangka waktu yang sesuai dengan inventaris data, komitmen kepada pelanggan, dan permintaan penghapusan Anda.
+
+## Pemecahan masalah [#troubleshooting]
+
+| Gejala | Pemeriksaan | Perbaikan |
+| --- | --- | --- |
+| Tidak ada log open-wa dalam berkas | Jalankan perintah pengalihan di atas dan lihat `./logs/open-wa.log`. | Periksa direktori kerja, izin berkas, dan cara pengawas proses merekam stdout. |
+| Berkas log rotasi kosong | `ls -lh ./logs; tail -n 50 ./logs/app-*.log` | Pastikan `winston-daily-rotate-file` sudah terpasang dan kode Anda benar-benar memanggil logger. |
+| `rotating log transport failed` pada stderr | Pesan galat menyebutkan jalur atau masalah sistem berkas. | Perbaiki kepemilikan direktori atau kosongkan ruang disk, lalu mulai ulang. |
+| `Webhook delivery failed (attempt 1/4), retrying…` | Penerima webhook tidak mengembalikan `2xx` tepat waktu. | Pastikan penerima merespons dengan cepat. Lihat [menerima webhook](/docs/guides/receive-webhooks). |
+
+## Topik terkait [#related]
+
+- [Keamanan dan deployment](/docs/operations/security-and-deployment)
+- [Penyimpanan media di S3](/docs/guides/s3-media)
+- [Menerima webhook](/docs/guides/receive-webhooks)

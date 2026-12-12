@@ -1,0 +1,160 @@
+---
+title: Send a message from PHP
+seoTitle: "Send a WhatsApp message from PHP with cURL or Guzzle | open-wa"
+description: Send a WhatsApp text message from PHP through the open-wa Easy API with cURL or Guzzle, read the message ID and handle errors.
+---
+
+# Send a message from PHP
+
+This recipe sends a WhatsApp text message from a PHP app. open-wa runs the WhatsApp session in the [Easy API](/docs/getting-started/easy-api), and your PHP code calls [`sendText`](/docs/reference/client/messages#sendtext) with one HTTP request. When it works, the script prints the new message ID and the text appears in the chat:
+
+```text
+Submitted message true_447700900123@c.us_3EB0C767D1D7E8A2F1C4
+```
+
+```text
+PHP app -> POST /api/messages/sendText -> open-wa Easy API -> WhatsApp
+```
+
+## Before you start
+
+- Start the [Easy API](/docs/getting-started/easy-api) and link a WhatsApp account. Wait until `/health` reports `"connected": true`.
+- Put the API key in a `WA_API_KEY` environment variable. Keep the key out of your source code.
+- Install PHP 8.1 or later with the `curl` extension. For the Guzzle example, install Composer.
+- Use the chat ID of a chat that the linked account already has. To start a chat with a new number, you need a [license](/docs/licensing/pricing).
+
+The examples send to `447700900123@c.us`. A chat ID is the full international number without `+`, spaces or dashes, followed by `@c.us`. The [chat ID primer](/docs/guides/chatid-primer) explains group IDs and other ID types.
+
+## Send with cURL
+
+PHP has the cURL extension built in on most hosts, so this example needs no packages. Create `send.php`:
+
+```php title="send.php"
+<?php
+
+function sendText(string $to, string $content): string
+{
+    $apiUrl = getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080';
+
+    $ch = curl_init($apiUrl . '/api/messages/sendText');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-API-Key: ' . getenv('WA_API_KEY'),
+        ],
+        CURLOPT_POSTFIELDS => json_encode(['to' => $to, 'content' => $content], JSON_THROW_ON_ERROR),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+
+    $body = curl_exec($ch);
+    if ($body === false) {
+        throw new RuntimeException('Easy API not reachable: ' . curl_error($ch));
+    }
+
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $result = json_decode($body, true);
+
+    if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+        $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+        throw new RuntimeException("Send failed with HTTP $status: $error");
+    }
+
+    return $result['data'];
+}
+
+$messageId = sendText('447700900123@c.us', 'Hello from PHP');
+echo 'Submitted message ' . $messageId . PHP_EOL;
+```
+
+Run it with your key:
+
+```bash
+WA_API_KEY='your-api-key' php send.php
+```
+
+Set `OPENWA_URL` when the Easy API runs on a different address. The default is `http://127.0.0.1:8080`.
+
+## Send with Guzzle
+
+Use [Guzzle](https://docs.guzzlephp.org/) when your app already uses it, for example in Laravel or Symfony. Install it with Composer:
+
+```bash
+composer require guzzlehttp/guzzle
+```
+
+Create `send-guzzle.php`:
+
+```php title="send-guzzle.php"
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use GuzzleHttp\Client;
+
+$client = new Client([
+    'base_uri' => getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080',
+    'headers' => ['X-API-Key' => getenv('WA_API_KEY')],
+    'timeout' => 30,
+    'http_errors' => false,
+]);
+
+$response = $client->post('/api/messages/sendText', [
+    'json' => ['to' => '447700900123@c.us', 'content' => 'Hello from PHP'],
+]);
+
+$status = $response->getStatusCode();
+$body = (string) $response->getBody();
+$result = json_decode($body, true);
+
+if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+    $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+    throw new RuntimeException("Send failed with HTTP $status: $error");
+}
+
+echo 'Submitted message ' . $result['data'] . PHP_EOL;
+```
+
+With `http_errors` set to `false`, Guzzle returns error responses instead of throwing, so the same check reads the `error` field. If the Easy API is not running, Guzzle throws a `GuzzleHttp\Exception\ConnectException`.
+
+## Read the message ID
+
+A successful send returns HTTP 200 with the message ID in `data`:
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4"
+}
+```
+
+The message ID means that WhatsApp accepted the message. It does not confirm delivery. Store the ID with your own record, for example an order or a login attempt. Delivery and read updates arrive later as `ack.changed` events with the same ID. The [webhook payload](/docs/reference/event-contracts/generated/webhook_ack_changed) shows their shape, and [acknowledgements](/docs/guides/messages#acknowledgements) explains each state.
+
+## Handle errors
+
+A failed call returns an HTTP error status with an `error` field. The two examples throw a `RuntimeException` with the status and that text.
+
+| Response | Cause | Fix |
+| --- | --- | --- |
+| `401` with `"error": "Unauthorized"` | The `X-API-Key` header does not match the configured key. | Send the same key that you gave to `--api-key` or `WA_API_KEY`. |
+| `503` with `"API not available until the session is truly ready"` | The session is not ready yet. | Wait for the `Retry-After` seconds, then send again. |
+| `500` with a license error | The account has no chat with that number. | Apply a license, or let the recipient message you first. |
+| cURL error or `ConnectException` | The Easy API is not running, or `OPENWA_URL` is wrong. | Start the Easy API and check the address. |
+
+Retry a `503` or a connection error. For other errors, fix the cause before you send again. If the error says that the outcome is unknown, the message can already be in the chat. Check the chat before you send again, because open-wa does not retry `sendText` for you.
+
+<Callout type="warning">
+WhatsApp can restrict an account that sends many messages to new contacts. Send messages only to recipients who expect them, and follow the [rate limits](/docs/operations/rate-limits).
+</Callout>
+
+## Keep the API private
+
+Keep the Easy API on `127.0.0.1` or a private network. When your PHP app runs on a different server, use HTTPS between the two machines. [Keep it private](/docs/getting-started/easy-api#keep-it-private) explains the settings, and [Cloudflare session proxy](/docs/guides/cf-proxy) connects them without an open inbound port.
+
+## Next steps
+
+- [Send an OTP](/docs/build/send-otp) sends and checks verification codes from your backend.
+- [Booking confirmations and reminders](/docs/build/booking-confirmation) sends booking details, buttons and reminders.
+- [Receive messages](/docs/guides/receive-messages) gets incoming messages to your app by webhook.
+- [Send a WhatsApp message](/docs/guides/send-message-api) shows the same send in JavaScript and Python.

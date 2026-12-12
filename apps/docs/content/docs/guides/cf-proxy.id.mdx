@@ -1,0 +1,155 @@
+---
+title: Proxy sesi Cloudflare
+seoTitle: "Proxy Cloudflare Worker untuk sesi API WhatsApp | open-wa"
+description: "Akses sesi API WhatsApp yang berjalan di mesin Anda dari mana saja melalui Cloudflare Worker, tanpa membuka port masuk."
+sourceHash: 94f964c9911b7831e142ae93ec9f4163b8e48889
+---
+
+# Proxy sesi Cloudflare
+
+Proxy sesi Cloudflare memungkinkan sesi Easy API lokal membuka koneksi WebSocket keluar ke Cloudflare Worker. Klien jarak jauh menghubungi Worker, sehingga mesin lokal tidak perlu membuka port masuk. Worker membuat Easy API bisa dijangkau dari internet, jadi sesi harus memiliki kunci Easy API. Tanpa kunci tersebut, sesi tidak akan terhubung ke proxy.
+
+## Topologi dan batasan [#topology-and-limits]
+
+```text
+Remote consumer --HTTPS/WebSocket--> Cloudflare Worker --Durable Object--> local TunnelClient --HTTP--> Easy API
+```
+
+Worker mengautentikasi koneksi sesi ke `/sessions/:sessionId/upstream` dengan `UPSTREAM_TOKEN`. Worker meneruskan semua request HTTP lain ke sesi tanpa perubahan. Akses ditentukan oleh kunci Easy API sesi atau login OAuth untuk MCP. `CONSUMER_TOKEN` hanya melindungi WebSocket `/connect` yang digunakan `@open-wa/socket-client`.
+
+Worker mengarahkan setiap ID sesi ke satu Durable Object dan meneruskan request serta response secara streaming. Sesi harus mulai mengirim response dalam 30 detik. Jika tidak, pemanggil menerima `504`. Setelah response dimulai, isi response bisa terus dikirim selama diperlukan. Stream event MCP dan file media besar bisa melewati proxy. Jika sesi sedang tidak terhubung, Worker mengembalikan `503 Session offline` beserta waktu sesi terputus.
+
+Hanya satu instance sesi yang dapat terhubung. Jika instance kedua terhubung dengan ID sesi yang sama, instance baru menggantikan yang pertama. Instance pertama berhenti dan mencatat error.
+
+Durable Object masuk ke mode hibernasi saat koneksi tidak aktif, sehingga penggunaan komputasi tetap rendah. Cloudflare tetap mengenakan biaya untuk request Worker, Durable Object, penyimpanan, dan lalu lintas keluar. Lihat [harga Cloudflare Workers](https://developers.cloudflare.com/workers/platform/pricing/) untuk akun dan paket yang Anda gunakan.
+
+## Deploy dari direktori kosong [#deploy-from-an-empty-directory]
+
+Worker tidak diterbitkan ke npm. Deploy Worker dari salinan repositori open-wa.
+
+```bash
+git clone https://github.com/open-wa/wa-automate-nodejs.git
+cd wa-automate-nodejs
+corepack enable
+pnpm install
+cd packages/cf-proxy
+pnpm exec wrangler login
+pnpm exec wrangler whoami
+```
+
+`pnpm exec wrangler whoami` harus menampilkan akun Cloudflare yang akan memiliki Worker dan namespace Durable Object-nya.
+
+File `wrangler.jsonc` di repositori berisi binding dan migrasi yang diperlukan entry point:
+
+```jsonc
+{
+  "name": "open-wa-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-03-20",
+  "durable_objects": {
+    "bindings": [{
+      "name": "SESSION_TUNNEL",
+      "class_name": "SessionTunnel"
+    }]
+  },
+  "migrations": [{
+    "tag": "v1",
+    "new_classes": ["SessionTunnel"]
+  }]
+}
+```
+
+Atur kedua secret Worker tanpa menyimpan nilainya di repositori atau riwayat shell:
+
+```bash
+export WA_PROXY_TOKEN="$(openssl rand -hex 32)"
+export PROXY_CONSUMER_TOKEN="$(openssl rand -hex 32)"
+
+printf '%s' "$WA_PROXY_TOKEN" | pnpm exec wrangler secret put UPSTREAM_TOKEN
+printf '%s' "$PROXY_CONSUMER_TOKEN" | pnpm exec wrangler secret put CONSUMER_TOKEN
+pnpm exec wrangler deploy
+```
+
+Catat hostname `workers.dev` hasil deploy, misalnya `https://open-wa-proxy.<account>.workers.dev`. Sesi lokal memerlukan token upstream (`WA_PROXY_TOKEN`, yang dibaca CLI). Hanya pengguna `@open-wa/socket-client` yang memerlukan token konsumen (`PROXY_CONSUMER_TOKEN` adalah variabel shell yang digunakan di halaman ini).
+
+## Deploy dari salinan repositori yang sudah ada [#deploy-from-an-existing-checkout]
+
+Kontributor yang sudah memiliki salinan repositori dapat menggunakan entry point dan binding yang sama dari root repositori:
+
+```bash
+pnpm install
+pnpm --filter @open-wa/cf-proxy exec wrangler whoami
+pnpm --filter @open-wa/cf-proxy exec wrangler deploy
+```
+
+Jalankan `secret put` lagi hanya saat mengganti nilai. Kode Worker membaca secret dengan nama persis `UPSTREAM_TOKEN` dan `CONSUMER_TOKEN`. Untuk mengganti namanya, ubah kode Worker.
+
+## Hubungkan sesi lokal [#attach-a-local-session]
+
+Jalankan sesi di mesin yang menyimpan login WhatsApp. Easy API memulai WebSocket upstream saat API mulai menerima koneksi, lalu menghubungkannya kembali setelah terputus.
+
+```bash
+export WA_PROXY_HOST='https://open-wa-proxy.<account>.workers.dev'
+npx @open-wa/wa-automate --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --proxy-host "$WA_PROXY_HOST" \
+  --proxy-token "$WA_PROXY_TOKEN"
+```
+
+Flag proxy bersifat opsional jika `WA_PROXY_HOST` dan `WA_PROXY_TOKEN` sudah diatur. `@open-wa/cli` menerima flag yang sama.
+
+Sesi terhubung ke `/sessions/sales/upstream` dan mengirim token upstream di header `Authorization`. WhatsApp dan browser tetap berjalan di mesin lokal. Keduanya tetap menentukan kesiapan sesi dan perilaku Easy API.
+
+## Akses sesi [#consume-the-session]
+
+Panggil Easy API melalui Worker dengan kunci Easy API, seperti saat memanggilnya secara lokal:
+
+```bash
+curl -i -X POST \
+  "${WA_PROXY_HOST}/sessions/sales/api/sendText" \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"args":["1234567890@c.us","Hello through Cloudflare"]}'
+```
+
+Worker meneruskan header seperti `Authorization` dan `X-API-Key` ke Easy API lokal tanpa memeriksanya. Pemanggil tanpa kunci yang valid menerima response `401` dari API lokal.
+
+SocketClient dapat memakai URL kompatibilitas yang memilih transport tunnel di `@open-wa/socket-client`:
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const token = Bun.env.PROXY_CONSUMER_TOKEN;
+if (!token) throw new Error('Set PROXY_CONSUMER_TOKEN before connecting');
+
+const client = await SocketClient.connect(
+  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(token)}`,
+);
+console.log(await client.getHostNumber());
+```
+
+## Satu hostname per sesi [#one-hostname-per-session]
+
+Klien MCP seperti ChatGPT login dengan OAuth, yang mengharuskan server MCP tersedia di root hostname. Klien ini tidak bisa menggunakan awalan path `/sessions/sales`. Beri setiap sesi hostname tersendiri:
+
+1. Tambahkan route Worker untuk `*.wa.example.com/*` di zona Cloudflare Anda dan record DNS dengan proxy aktif untuk `*.wa.example.com`.
+2. Atur variabel Worker `ROUTER_DOMAIN` ke `wa.example.com`, lalu deploy.
+3. Jalankan sesi dengan `--session-id sales`. Worker akan meneruskan request untuk `https://sales.wa.example.com` ke sesi tersebut pada path root.
+
+Agar bisa dipakai sebagai hostname, ID sesi hanya boleh berisi huruf kecil, angka, dan tanda hubung. Worker memberi tahu sesi hostname publiknya. Dengan begitu, OAuth MCP menggunakan `https://sales.wa.example.com` tanpa pengaturan `oauth.publicUrl`.
+
+## Domain kustom [#custom-domain]
+
+Gunakan `workers.dev` sampai Worker berfungsi dari awal hingga akhir. Jika zona Cloudflare sudah siap, tambahkan domain kustom atau route Worker di dasbor Cloudflare atau konfigurasi Wrangler. Deploy ulang, lalu ganti `WA_PROXY_HOST` dengan hostname `https://` yang dihasilkan. Sesi lokal dan klien jarak jauh harus menggunakan hostname Worker yang sama. Record DNS yang menunjuk ke Worker lain menghasilkan endpoint yang tampak valid tetapi mengarah ke Worker yang salah.
+
+## Pemecahan masalah [#troubleshooting]
+
+| Gejala | Perintah atau hal yang diperiksa | Hasil yang diharapkan | Tindakan berikutnya |
+| --- | --- | --- | --- |
+| Deploy Worker gagal sebelum route dibuat | `pnpm exec wrangler whoami` dan periksa `wrangler.jsonc` | Autentikasi akun berhasil dan `SESSION_TUNNEL` terikat ke `SessionTunnel`. | Login ke akun tujuan dan deploy dari `packages/cf-proxy`, atau perbaiki file binding dan migrasi. |
+| Log sesi melaporkan bahwa koneksi upstream tidak diizinkan | Baca log sesi dan jalankan `pnpm exec wrangler secret list` | Log sesi menunjukkan bahwa koneksi upstream berhasil dan daftar secret memuat `UPSTREAM_TOKEN`. | Isi secret itu dengan nilai yang sama persis dengan `--proxy-token` atau `WA_PROXY_TOKEN`, lalu mulai ulang CLI. |
+| Log sesi menunjukkan bahwa sesi tidak terhubung ke proxy | Baca baris error di log sesi | Sesi memiliki kunci Easy API. | Jalankan sesi dengan `--api-key` atau atur `apiKey` di konfigurasi. |
+| Pemanggil menerima `401` dari Easy API | Jalankan kembali perintah `curl` dengan `X-API-Key` | Kunci sama dengan `--api-key` sesi. | Kirim kunci Easy API milik sesi, atau login dengan OAuth untuk MCP. |
+| Pemanggil menerima `503 Session offline` | Cari `Connected upstream for session sales` di log sesi | WebSocket upstream terbuka untuk ID sesi yang sama. | Jalankan sesi dengan flag proxy, samakan `--session-id` dengan URL, lalu periksa apakah sesi siap. |
+| Log sesi menunjukkan bahwa instance lain terhubung | Periksa apakah ada proses kedua dengan ID sesi yang sama | Satu proses berjalan untuk setiap ID sesi. | Hentikan proses lain, lalu mulai ulang proses ini. |
+| Pemanggil menerima `504` | Panggil path yang sama pada `http://localhost:8080` | API lokal mulai mengirim response dalam 30 detik. | Perbaiki API lokal, browser, atau kunci Easy API sebelum menyelidiki routing Cloudflare. |

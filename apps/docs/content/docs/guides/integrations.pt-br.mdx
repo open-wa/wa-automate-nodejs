@@ -1,0 +1,43 @@
+---
+title: Integrações
+seoTitle: "Integrações da API WhatsApp: webhook, Chatwoot, MCP | open-wa"
+description: "Encontre a integração da API do WhatsApp de que você precisa: caixa de entrada compartilhada, fluxos sem código, armazenamento de mídia no S3, agentes de IA e seu próprio backend."
+sourceHash: e2590f31fa14d307397604aa09eb7804ad4ddcf8
+---
+
+# Integrações
+
+Cada integração abaixo atende a uma finalidade. A maioria é um plugin que você adiciona a `plugins` em `wa.config.js` ou passa para `create()`. As opções ficam em `pluginConfig`. As demais são pacotes separados que se comunicam com uma instância da Easy API em execução.
+
+| O que você quer fazer | Integração | Como funciona |
+| --- | --- | --- |
+| Enviar eventos do WhatsApp ao seu backend, CRM ou Zapier | [Webhooks](/docs/guides/receive-webhooks) | Plugin `@open-wa/integration-webhook` |
+| Responder no WhatsApp de uma caixa de entrada de atendimento compartilhada | [Chatwoot](/docs/guides/chatwoot) | Plugin `@open-wa/integration-chatwoot` (somente na Easy API) |
+| Criar fluxos sem escrever código | [Node-RED](/docs/guides/node-red) | Nós `@open-wa/node-red` que chamam sua Easy API |
+| Armazenar a mídia recebida no seu próprio bucket S3 | [Mídia no S3](/docs/guides/s3-media) | `@open-wa/integration-s3` |
+| Permitir que um assistente de IA leia e envie mensagens | [Servidor MCP](/docs/guides/mcp) | Integrado à Easy API |
+| Executar um assistente de chat com IA que responde por você | [Jev](/docs/guides/jev) | Plugin `@open-wa/integration-jev` |
+| Responder a mensagens de voz e chamadas com um assistente de voz | [Voxtral](/docs/guides/voxtral) | Plugin `@open-wa/integration-voxtral` |
+| Controlar uma sessão a partir de outro aplicativo Node.js | [SocketClient](/docs/guides/socket-client) | `@open-wa/socket-client` |
+| Acessar uma sessão de qualquer lugar sem abrir uma porta | [Proxy de sessão com Cloudflare](/docs/guides/cf-proxy) | `@open-wa/cli` com um Cloudflare Worker |
+| Criar sua própria integração | [Plugins](/docs/plugins/getting-started) | `@open-wa/plugin-sdk` |
+
+## Adicione um plugin [#add-a-plugin]
+
+O gerador de projetos pode adicionar Webhooks, Chatwoot, Jev e Voxtral para você. Execute `npm init @open-wa@latest` e selecione os plugins, ou consulte as [opções do gerador](/docs/getting-started/quickstart/generator-options). Para adicionar um plugin manualmente, instale-o e inclua-o na configuração.
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: { url: 'https://receiver.example/webhooks/open-wa', events: ['message.received'] },
+  },
+};
+```
+
+Reinicie a Easy API para carregar a alteração. A página de cada integração lista suas opções.
+
+## Licenças [#licenses]
+
+As integrações só precisam de licença quando chamam um [recurso que exige licença](/docs/licensing/licensed-features). É o caso de um atendente do Chatwoot que inicia um chat com um número novo ou do Jev ao enviar cartões de agendamento.
+

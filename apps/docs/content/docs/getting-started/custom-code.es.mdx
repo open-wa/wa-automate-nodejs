@@ -1,0 +1,103 @@
+---
+title: Envía tu primer mensaje con el SDK de Node.js
+sidebarTitle: SDK
+description: Instala el SDK de open-wa para Node.js, vincula una cuenta de WhatsApp y envía o responde tu primer mensaje desde tu propio código.
+sourceHash: b5dfecbe0dfb07d90f5c37f1f593afefdd7cbc13
+---
+
+# Envía tu primer mensaje con el SDK de Node.js
+
+El SDK ejecuta la sesión de WhatsApp dentro de tu proceso de Node.js. Así tu código llama a los métodos y recibe mensajes directamente, sin un servidor HTTP intermediario. Necesitas **Node.js 22.21.1 o posterior** y un teléfono con WhatsApp para vincular la cuenta.
+
+## Responde tu primer mensaje [#reply-to-your-first-message]
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+cd my-bot
+npm start
+```
+
+En WhatsApp, abre **Dispositivos vinculados → Vincular un dispositivo** y escanea el QR code. Cuando la terminal muestre `WhatsApp is ready. Send !ping from another account.`, envía `!ping` al número vinculado desde otro teléfono. El bot responde `pong` en el mismo chat. Con eso confirmas que funcionan tanto la recepción como la respuesta. Consulta las [opciones del generador](/docs/getting-started/quickstart/generator-options) para conocer las opciones de lenguaje, navegador y plugins.
+
+## Envía un mensaje desde un script [#send-a-message-from-a-script]
+
+En un proyecto de Bun, instala el SDK y envía un mensaje con [`sendText`](/docs/reference/client/messages#sendtext):
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="send.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'my-bot' });
+
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Sent', messageId);
+
+await client.stop();
+```
+
+```bash
+bun send.mjs
+```
+
+Reemplaza `447123456789` por el número internacional completo del destinatario, sin el signo `+` ni espacios. En la primera ejecución, la terminal muestra un QR code para escanear. Si el envío se completa, la terminal muestra el ID del mensaje, como `Sent true_447123456789@c.us_3EB0C7...`. El mensaje aparece en ese chat en el teléfono. Las siguientes ejecuciones reutilizan el inicio de sesión guardado, así que no hace falta escanear otro QR code.
+
+Elige un destinatario que ya haya chateado con la cuenta vinculada. Si inicias un chat con un número nuevo, necesitas una [licencia](/docs/licensing/pricing). Sin ella, `sendText` lanza un error con el código `LICENSE_REQUIRED`. La [guía de envío](/docs/guides/send-message-api) explica los IDs de chat y cómo hacer el mismo envío por HTTP.
+
+## Punto de entrada [#the-entry-point]
+
+El archivo `index.js` generado contiene el bot completo:
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const client = await create(config);
+console.log('WhatsApp is ready. Send !ping from another account.');
+
+client.onMessage(async message => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    void client.stop(signal).catch(console.error);
+  });
+}
+```
+
+`create()` inicia el navegador y muestra el QR code si la cuenta aún no está vinculada. Su promesa se resuelve cuando la sesión está lista para enviar mensajes. Usa `message.from` exactamente como llega al responder. Puede ser un ID de número de teléfono (`@c.us`) o un ID privado (`@lid`). La [guía de IDs de chat](/docs/guides/chatid-primer) explica los formatos. [`onMessage`](/docs/reference/client/events#message) se ejecuta cuando otras personas envían mensajes. `client.stop()` cierra el navegador y conserva el inicio de sesión guardado.
+
+La [referencia de `create()`](/docs/reference/create) enumera sus opciones. La [referencia del cliente](/docs/reference/client) agrupa los métodos por tarea.
+
+## Configuración [#configuration]
+
+`wa.config.js` o `wa.config.ts` contiene el ID de sesión, el navegador elegido y la configuración de plugins. El punto de entrada pasa esa configuración a `create()`. `create()` usa solo las opciones que le pasas. No lee variables de entorno `WA_*` ni busca un archivo de configuración por su cuenta. Lee los secretos desde `process.env` en tu configuración, como hace el archivo generado:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'my-bot',
+  licenseKey: process.env.OPENWA_LICENSE_KEY || undefined,
+};
+```
+
+La configuración generada carga `.env` si existe. Los plugins de `plugins` también se ejecutan en proyectos que usan el SDK, salvo Chatwoot, que requiere la Easy API.
+
+## Inicio de sesión guardado [#saved-login]
+
+Después del primer escaneo, open-wa guarda el inicio de sesión en un archivo cifrado con el nombre de la sesión, como `my-bot.data.json`, en la carpeta desde la que ejecutas el programa. Configura `sessionDataPath` para guardarlo en otro lugar. Si vuelves a iniciar con el mismo `sessionId` y la misma ruta, puedes omitir el QR code. Protege el archivo como una contraseña y usa un ID de sesión por cuenta de WhatsApp.
+
+## Errores [#errors]
+
+Si `sendText` falla, lanza un `SendTextError`. Su `outcome` es `not_sent` si el mensaje no salió, o `unknown` si pudo haberse enviado. Si el resultado es incierto, revisa el chat antes de reintentar. open-wa nunca reintenta un envío por ti. Si envías a un número sin un chat previo y no tienes una [licencia](/docs/licensing/pricing) aplicada, el método lanza un error con el código `LICENSE_REQUIRED`.
+
+## Siguientes pasos [#next-steps]
+
+- [Recibe mensajes](/docs/guides/receive-messages) explica `onMessage`, `onAnyMessage` y cómo filtrar mensajes.
+- [Ejecuta un bot de soporte](/docs/build/support-bot) amplía el ejemplo con un menú y la opción de derivar el chat a una persona.
+- Consulta [createClient y drivers](/docs/concepts/create-client-and-drivers) si necesitas elegir el driver del navegador o controlar el arranque.
+- Revisa la lista de [cómo pasar a producción](/docs/operations/go-to-production) antes de que tus clientes dependan del bot.

@@ -1,0 +1,75 @@
+---
+title: "Login dan pertahankan sesi"
+description: "Tautkan akun WhatsApp, simpan data login saat proses dimulai ulang, dan pastikan sesi siap sebelum mengirim pesan."
+sourceHash: 67dca255e781863bad954ef32d586120a85bb3b4
+---
+
+# Login dan pertahankan sesi
+
+open-wa menjalankan WhatsApp Web di browser dan menautkannya ke ponsel Anda sebagai perangkat tertaut. Saat pertama kali memulai sesi, pindai QR code atau masukkan [kode tautan](/docs/sessions/link-code). Setelah itu, open-wa menggunakan kembali data login yang tersimpan hingga perangkat dilepas dari ponsel.
+
+## Tautkan akun [#link-the-account]
+
+Di ponsel, buka **WhatsApp → Perangkat tertaut → Tautkan perangkat**. Pindai QR code yang ditampilkan open-wa di terminal. Easy API juga menampilkan kode itu di dasbor Neo.
+
+Di SDK, `create()` menampilkan QR code dan baru selesai saat sesi siap mengirim pesan:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support' });
+console.log('Ready');
+```
+
+Untuk menautkan akun tanpa kamera, tetapkan `linkCode` ke nomor telepon dan ikuti panduan [Tautkan dengan kode](/docs/sessions/link-code). Jaga agar nilai QR code dan kode tautan tidak masuk ke log bersama, webhook, atau tiket dukungan. Siapa pun yang memiliki salah satunya dapat menautkan akun.
+
+## Pertahankan data login saat proses dimulai ulang [#keep-the-login-between-restarts]
+
+Setelah Anda menautkan akun, open-wa menyimpan data login dalam file terenkripsi sesuai nama sesi, yaitu `<sessionId>.data.json`, di direktori kerja. Jika proses dimulai ulang dengan ID sesi dan direktori yang sama, open-wa memulihkan data login tanpa pemindaian QR code. Tetapkan `sessionDataPath` ke direktori atau path file lengkap jika file harus disimpan di tempat lain, misalnya di volume yang dipasang:
+
+```ts
+const client = await create({
+  sessionId: 'support',
+  sessionDataPath: './private/sessions/',
+});
+```
+
+Untuk Easy API, gunakan `sessionDataPath` di `wa.config.js` atau variabel lingkungan `WA_SESSION_DATA_PATH`. Perlakukan file seperti kata sandi. Jauhkan dari kontrol versi, batasi izin aksesnya, dan buat cadangan. Profil browser dibuat ulang setiap kali proses dimulai, sehingga `userDataDir` dan `ephemeral` tidak memengaruhi penyimpanan data login.
+
+## Pastikan sesi siap [#check-that-the-session-is-ready]
+
+Di Easy API, response dari `/health` hanya menunjukkan bahwa server HTTP sudah berjalan. Kirim pesan setelah `connected` dan `session.ready` sama-sama bernilai `true`:
+
+```bash
+curl -sS http://localhost:8080/health
+```
+
+Endpoint `/health` bisa diakses tanpa autentikasi dan dapat memuat QR code saat ini. Jalankan server di localhost atau jaringan privat. Periksa lagi kesiapan sesi setiap kali proses dimulai ulang. Proses bisa berjalan sebelum WhatsApp tersambung kembali.
+
+## Pulihkan sesi [#recover-a-session]
+
+Jika browser atau proses Node.js berhenti, jalankan lagi dari direktori yang sama dengan ID sesi yang sama. open-wa memulihkan data login dari file sesi. Tautkan ulang akun jika perangkat telah dilepas dari ponsel, file sesi hilang, atau waktu login habis.
+
+Jika Anda menduga file sesi disalin, lepas perangkat dari ponsel dan hentikan open-wa. Hapus file itu, lalu tautkan sesi baru. Hindari menghapus file sesi sebagai langkah pemecahan masalah rutin karena tindakan ini membuang data login yang masih berfungsi.
+
+## Pantau koneksi yang terputus [#watch-for-disconnects]
+
+`client.events` membawa event siklus hidup sesi. Dengarkan event saat koneksi kemudian terputus dan tersambung kembali:
+
+```ts
+client.events.on('session.connection.disconnected', ({ details }) => {
+  console.warn('Session disconnected', details?.reason);
+});
+
+client.events.on('session.connection.reconnected', () => {
+  console.log('Session reconnected');
+});
+```
+
+Untuk mengamati proses startup sebelum `create()` selesai, gunakan `ev` seperti yang ditunjukkan di [Event sesi](/docs/sessions/session-events). Untuk logout dan daftar status lengkap, baca [Deteksi logout](/docs/sessions/detect-logouts).
+
+## Bacaan terkait [#related]
+
+- [Easy API](/docs/getting-started/easy-api) membahas server HTTP dan kunci API.
+- [Keamanan dan deploy](/docs/operations/security-and-deployment) membahas pembatasan akses jaringan dan kredensial.
+- [Beberapa sesi](/docs/sessions/multiple-sessions) menunjukkan cara menjalankan lebih dari satu akun.

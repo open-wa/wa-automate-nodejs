@@ -1,14 +1,14 @@
 .changelog { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 80px 0 64px; }
 .changelog-intro { max-width: 850px; margin-bottom: 80px; }
 .changelog-eyebrow, .release-audience { font: 600 13px var(--font-mono); letter-spacing: .03em; color: var(--muted-foreground); }
-.changelog-intro h1, .release-article h1 { font: 700 clamp(36px, 5vw, 64px)/1.13 var(--font-display); letter-spacing: -.055em; margin: 20px 0 24px; }
+.changelog-intro h1, .release-article h1 { font: 400 clamp(40px, 5vw, 64px)/1.08 var(--font-display); letter-spacing: -.025em; margin: 20px 0 24px; }
 .changelog-intro > p:last-child { font-size: 20px; line-height: 1.65; color: var(--muted-foreground); max-width: 650px; }
 .release-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 44px; padding: 0 0 64px; }
 .release-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding-top: 24px; font-size: 14px; color: var(--muted-foreground); }
 .release-version { font: 600 14px var(--font-mono); color: var(--foreground); }
 .release-tag { border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; font: 500 11px var(--font-mono); background: var(--card); }
 .release-card { padding: 28px 0 0; border-top: 2px solid var(--border); }
-.release-card h2 { font: 700 clamp(26px, 4vw, 38px)/1.2 var(--font-display); letter-spacing: -.045em; margin: 15px 0; }
+.release-card h2 { font: 400 clamp(29px, 4vw, 40px)/1.12 var(--font-display); letter-spacing: -.02em; margin: 15px 0; }
 .release-card h2 a { text-decoration: none; }
 .release-card h2 a:hover { text-decoration: underline; text-underline-offset: 7px; }
 .release-description { font-size: 19px; line-height: 1.7; color: var(--muted-foreground); margin-bottom: 24px; }

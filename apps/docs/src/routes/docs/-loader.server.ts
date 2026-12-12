@@ -13,7 +13,7 @@ export const docsLoader = createServerFn({
 
       return {
         path: page.path,
-        pageTree: await source.serializePageTree(source.pageTree),
+        pageTree: await source.serializePageTree(source.getPageTree()),
       };
     } catch (err: any) {
       console.error("Docs serverFn Error for slugs", slugs, ":", err);

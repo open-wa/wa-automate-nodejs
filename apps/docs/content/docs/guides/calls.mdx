@@ -21,7 +21,7 @@ Create a client with your license key, then handle incoming calls:
 ```ts
 import { create } from '@open-wa/wa-automate';
 
-const client = await create({ licenseKey: process.env.WA_LICENSE_KEY });
+const client = await create({ licenseKey: Bun.env.WA_LICENSE_KEY });
 
 await client.onIncomingCall(async call => {
   await call.accept('greeting.pcm', 'received.pcm');

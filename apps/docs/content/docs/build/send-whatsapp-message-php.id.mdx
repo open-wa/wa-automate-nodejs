@@ -1,0 +1,161 @@
+---
+title: Kirim pesan dari PHP
+seoTitle: "API WhatsApp PHP: kirim pesan dengan cURL dan Guzzle | open-wa"
+description: "Kirim pesan teks WhatsApp dari PHP lewat Easy API open-wa dengan cURL atau Guzzle, baca ID pesan, dan tangani galat."
+sourceHash: ea668de15bbc158d645ed20a9995f7d91fa84efa
+---
+
+# Kirim pesan dari PHP
+
+Contoh ini mengirim pesan teks WhatsApp dari aplikasi PHP. open-wa menjalankan sesi WhatsApp di [Easy API](/docs/getting-started/easy-api), dan kode PHP Anda memanggil [`sendText`](/docs/reference/client/messages#sendtext) dengan satu request HTTP. Jika berhasil, skrip mencetak ID pesan baru dan teksnya muncul di chat:
+
+```text
+Submitted message true_447700900123@c.us_3EB0C767D1D7E8A2F1C4
+```
+
+```text
+PHP app -> POST /api/messages/sendText -> open-wa Easy API -> WhatsApp
+```
+
+## Sebelum memulai [#before-you-start]
+
+- Jalankan [Easy API](/docs/getting-started/easy-api) dan tautkan akun WhatsApp. Tunggu sampai `/health` melaporkan `"connected": true`.
+- Simpan kunci API di variabel environment `WA_API_KEY`. Jangan menaruh kunci di kode sumber.
+- Instal PHP 8.1 atau lebih baru dengan ekstensi `curl`. Untuk contoh Guzzle, instal juga Composer.
+- Gunakan ID chat dari chat yang sudah dimiliki akun yang ditautkan. Untuk memulai chat dengan nomor baru, Anda perlu [lisensi](/docs/licensing/pricing).
+
+Contoh ini mengirim ke `447700900123@c.us`. ID chat adalah nomor internasional lengkap tanpa `+`, spasi, atau tanda hubung, diikuti `@c.us`. [Panduan ID chat](/docs/guides/chatid-primer) menjelaskan ID grup dan jenis ID lainnya.
+
+## Kirim dengan cURL [#send-with-curl]
+
+Sebagian besar hosting sudah menyertakan ekstensi cURL di PHP, jadi contoh ini tidak memerlukan paket tambahan. Buat `send.php`:
+
+```php title="send.php"
+<?php
+
+function sendText(string $to, string $content): string
+{
+    $apiUrl = getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080';
+
+    $ch = curl_init($apiUrl . '/api/messages/sendText');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-API-Key: ' . getenv('WA_API_KEY'),
+        ],
+        CURLOPT_POSTFIELDS => json_encode(['to' => $to, 'content' => $content], JSON_THROW_ON_ERROR),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+
+    $body = curl_exec($ch);
+    if ($body === false) {
+        throw new RuntimeException('Easy API not reachable: ' . curl_error($ch));
+    }
+
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $result = json_decode($body, true);
+
+    if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+        $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+        throw new RuntimeException("Send failed with HTTP $status: $error");
+    }
+
+    return $result['data'];
+}
+
+$messageId = sendText('447700900123@c.us', 'Hello from PHP');
+echo 'Submitted message ' . $messageId . PHP_EOL;
+```
+
+Jalankan dengan kunci Anda:
+
+```bash
+WA_API_KEY='your-api-key' php send.php
+```
+
+Atur `OPENWA_URL` jika Easy API berjalan di alamat lain. Nilai default-nya `http://127.0.0.1:8080`.
+
+## Kirim dengan Guzzle [#send-with-guzzle]
+
+Gunakan [Guzzle](https://docs.guzzlephp.org/) jika aplikasi Anda sudah memakainya, misalnya di Laravel atau Symfony. Instal dengan Composer:
+
+```bash
+composer require guzzlehttp/guzzle
+```
+
+Buat `send-guzzle.php`:
+
+```php title="send-guzzle.php"
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use GuzzleHttp\Client;
+
+$client = new Client([
+    'base_uri' => getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080',
+    'headers' => ['X-API-Key' => getenv('WA_API_KEY')],
+    'timeout' => 30,
+    'http_errors' => false,
+]);
+
+$response = $client->post('/api/messages/sendText', [
+    'json' => ['to' => '447700900123@c.us', 'content' => 'Hello from PHP'],
+]);
+
+$status = $response->getStatusCode();
+$body = (string) $response->getBody();
+$result = json_decode($body, true);
+
+if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+    $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+    throw new RuntimeException("Send failed with HTTP $status: $error");
+}
+
+echo 'Submitted message ' . $result['data'] . PHP_EOL;
+```
+
+Dengan `http_errors` bernilai `false`, Guzzle mengembalikan response galat tanpa melempar exception, sehingga pemeriksaan yang sama membaca kolom `error`. Jika Easy API tidak berjalan, Guzzle melempar `GuzzleHttp\Exception\ConnectException`.
+
+## Baca ID pesan [#read-the-message-id]
+
+Pengiriman yang berhasil mengembalikan HTTP 200 dengan ID pesan di `data`:
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4"
+}
+```
+
+ID pesan berarti WhatsApp sudah menerima pesan tersebut. ID ini tidak memastikan pesan sudah terkirim ke penerima. Simpan ID bersama data Anda sendiri, misalnya pesanan atau percobaan login. Status terkirim dan dibaca datang belakangan sebagai event `ack.changed` dengan ID yang sama. [Payload webhook](/docs/reference/event-contracts/generated/webhook_ack_changed) menunjukkan bentuknya, dan [acknowledgement](/docs/guides/messages#acknowledgements) menjelaskan setiap status.
+
+## Tangani galat [#handle-errors]
+
+Panggilan yang gagal mengembalikan status galat HTTP dengan kolom `error`. Kedua contoh melempar `RuntimeException` berisi status dan teks tersebut.
+
+| Response | Penyebab | Solusi |
+| --- | --- | --- |
+| `401` dengan `"error": "Unauthorized"` | Header `X-API-Key` tidak cocok dengan kunci yang dikonfigurasi. | Kirim kunci yang sama dengan nilai `--api-key` atau `WA_API_KEY`. |
+| `503` dengan `"API not available until the session is truly ready"` | Sesi belum siap. | Tunggu selama nilai `Retry-After` dalam detik, lalu kirim lagi. |
+| `500` dengan galat lisensi | Akun belum punya chat dengan nomor tersebut. | Terapkan lisensi, atau minta penerima mengirim pesan lebih dulu. |
+| Galat cURL atau `ConnectException` | Easy API tidak berjalan, atau `OPENWA_URL` salah. | Jalankan Easy API dan periksa alamatnya. |
+
+Ulangi pengiriman untuk `503` atau galat koneksi. Untuk galat lain, perbaiki penyebabnya sebelum mengirim lagi. Jika galat menyebut hasilnya tidak diketahui, pesan mungkin sudah ada di chat. Periksa chat sebelum mengirim lagi, karena open-wa tidak mengulangi `sendText` secara otomatis.
+
+<Callout type="warning">
+WhatsApp bisa membatasi akun yang mengirim banyak pesan ke kontak baru. Kirim pesan hanya kepada penerima yang memang mengharapkannya, dan ikuti [batas laju](/docs/operations/rate-limits).
+</Callout>
+
+## Jaga API tetap privat [#keep-the-api-private]
+
+Jalankan Easy API di `127.0.0.1` atau jaringan privat. Jika aplikasi PHP berjalan di server lain, gunakan HTTPS di antara kedua mesin. [Jaga tetap privat](/docs/getting-started/easy-api#keep-it-private) menjelaskan pengaturannya, dan [proxy sesi Cloudflare](/docs/guides/cf-proxy) menghubungkan keduanya tanpa membuka port masuk.
+
+## Langkah berikutnya [#next-steps]
+
+- [Kirim OTP](/docs/build/send-otp) untuk mengirim dan memeriksa kode verifikasi dari backend.
+- [Konfirmasi dan pengingat janji temu](/docs/build/booking-confirmation) untuk mengirim detail booking, tombol, dan pengingat.
+- [Terima pesan](/docs/guides/receive-messages) untuk menerima pesan masuk di aplikasi Anda lewat webhook.
+- [Kirim pesan lewat API](/docs/guides/send-message-api) menunjukkan pengiriman yang sama di JavaScript dan Python.

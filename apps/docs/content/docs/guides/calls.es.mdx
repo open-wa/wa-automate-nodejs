@@ -1,0 +1,177 @@
+---
+title: "Llamadas"
+seoTitle: "Contestar y hacer llamadas de WhatsApp desde código | open-wa"
+description: "Contesta y realiza llamadas de audio de WhatsApp desde tu código, reproduce un saludo, graba a quien llama y gestiona las llamadas desde el panel."
+sourceHash: 07650099c5d6618f86c9d4bbcb68be74995cb265
+---
+
+# Llamadas
+
+Las llamadas de audio están en vista previa y requieren una [clave de licencia](/docs/licensing/pricing). Configura la clave. Podrás usar las llamadas cuando vincules la sesión. Las videollamadas aún están pendientes.
+
+## Contesta con un saludo y graba a la otra persona [#answer-with-a-greeting-and-record-the-caller]
+
+Instala el paquete principal, que incluye el controlador del navegador y el decodificador de audio.
+
+```sh
+npm install @open-wa/wa-automate
+```
+
+Crea un cliente con tu clave de licencia y gestiona las llamadas entrantes.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ licenseKey: Bun.env.WA_LICENSE_KEY });
+
+await client.onIncomingCall(async call => {
+  await call.accept('greeting.pcm', 'received.pcm');
+});
+```
+
+El primer argumento proporciona el audio del micrófono. El segundo recibe el audio de la otra persona. Las rutas de archivo se resuelven en el equipo donde se ejecuta el cliente. El cliente detecta automáticamente los archivos de audio codificados. Para `.pcm` sin encabezado, usa por defecto audio con signo de 16 bits en orden little-endian, a 16 kHz y en mono. Cambia la extensión de los archivos a `.wav` para reproducir un saludo en WAV y guardar la grabación en WAV.
+
+open-wa prepara la fuente de audio y la grabación antes de contestar. El saludo se reproduce una vez cuando la llamada pasa a estar activa. Después, la fuente envía silencio mientras la llamada sigue abierta. El audio sigue activo cuando tu callback termina. Cuando la otra persona cuelga, open-wa detiene la fuente, libera los recursos y finaliza la grabación. Para conservar las grabaciones existentes, open-wa elige un nombre de archivo nuevo.
+
+Puedes ejecutar las acciones de llamada directamente. Si la licencia no cubre llamadas o el navegador no admite su audio, open-wa registra el motivo. En ese caso, las acciones indican que las llamadas no están disponibles y los mensajes siguen funcionando.
+
+## Usa dispositivos, URL o flujos [#use-devices-urls-or-streams]
+
+Para contestar con un asistente conversacional de IA, usa el [plugin oficial de Voxtral](/docs/guides/voxtral). El plugin gestiona la transcripción en vivo, las respuestas y el audio generado según tu configuración de la Easy API.
+
+Omite ambos argumentos para usar el micrófono y el altavoz del navegador donde se ejecuta la sesión de WhatsApp.
+
+```ts
+await client.onIncomingCall(call => call.accept());
+```
+
+Para acceder a los dispositivos, el navegador necesita permisos y dispositivos operativos. En un servidor sin interfaz gráfica ni dispositivos físicos, usa archivos o flujos. Con `DEFAULT_MIC` y `DEFAULT_SPEAKER` puedes indicar de forma explícita que un canal usa el dispositivo predeterminado cuando lo combinas con otra fuente o destino.
+
+```ts
+import { DEFAULT_SPEAKER } from '@open-wa/wa-automate';
+
+await client.onIncomingCall(async call => {
+  await call.accept('https://example.com/greeting.mp3', DEFAULT_SPEAKER);
+});
+```
+
+El entorno de ejecución de Node usa el decodificador incluido para las URL de audio HTTP y HLS compatibles. HLS puede introducir latencia por el almacenamiento en búfer. Para una conversación suele convenir un flujo de audio en vivo.
+
+Los flujos de la aplicación usan la misma API de argumentos posicionales. `microphone` es un `ReadableStream<Uint8Array>` web y `speaker` es un `WritableStream<Uint8Array>` web.
+
+```ts
+await client.onIncomingCall(async call => {
+  await call.accept(microphone, speaker);
+});
+```
+
+La entrada sin encabezado de la aplicación y la salida recibida usan PCM de 16 bits en orden little-endian, a 16 kHz y en mono. open-wa detecta la entrada codificada a partir del encabezado del contenedor. open-wa lee y escribe los flujos y los libera cuando termina la llamada.
+
+Pasa `null` para desactivar uno de los canales.
+
+```ts
+await call.accept('greeting.wav', null); // Send a greeting without receiving audio.
+await call.accept(null, 'received.wav'); // Receive and record without sending audio.
+```
+
+Usa el objeto de opciones para indicar formatos de audio sin encabezado, repetir la reproducción o usar URL autenticadas.
+
+```ts
+await call.accept({
+  microphone: {
+    kind: 'file',
+    path: 'hold-music.pcm',
+    raw: { encoding: 'pcm16le', sampleRate: 48_000, channels: 2 },
+    loop: true,
+  },
+  speaker: { kind: 'file', path: 'received.wav' },
+});
+```
+
+Una fuente o un destino `wss://` debe usar el protocolo de audio de open-wa, que anuncia el formato de audio. Los sockets de otros proveedores requieren un adaptador porque la URL por sí sola no indica el formato.
+
+## Inicia, rechaza o termina una llamada [#start-reject-or-end-a-call]
+
+```ts
+await client.startCall('RECIPIENT_NUMBER', 'greeting.wav', 'received.wav');
+
+await client.onIncomingCall(async call => {
+  await call.reject();
+});
+
+await client.onCallState(async call => {
+  console.log(call.direction, call.state);
+  if (call.terminal) console.log('Call ended; its media has closed.');
+});
+```
+
+Las acciones devuelven `{ ok: true, status: 'requested' }` cuando se acepta la solicitud. Escucha `onCallState` para conocer el estado observado de la llamada. Aunque la llamada figure como solicitada o activa, aún falta comprobar si la otra persona oyó tu audio. Si el resultado de una solicitud es incierto, open-wa espera a que tú decidas si vuelves a llamar.
+
+Para controlar la llamada, usa el objeto `Call` actual de un callback o el que devuelve `await client.getActiveCall()`.
+
+```ts
+const call = await client.getActiveCall();
+if (call) {
+  await call.mute();
+  await call.unmute();
+  await call.clearAudio();
+  await call.setMedia({ microphone: 'next-prompt.wav', speaker: 'next-recording.wav' });
+  await call.end();
+}
+```
+
+`clearAudio()` limpia el audio saliente. Si hay un saludo de duración finita, lo detiene. `setMedia()` prepara la nueva conexión de audio antes de cambiar a ella y luego libera la anterior. Solo un cliente puede escribir audio por llamada. Actualiza las fuentes desde el cliente que controla esa conexión de audio.
+
+Usa un observador para guardar por separado una grabación del audio recibido.
+
+```ts
+const observer = await call.observeAudio('audit.wav');
+if (observer.ok) await observer.stop();
+```
+
+Los observadores dejan el micrófono bajo el control de su cliente actual. Se cierran automáticamente al terminar la llamada. Si un observador se retrasa o falla, cierra su propio destino.
+
+## Conéctate desde otro proceso o un navegador [#connect-from-another-process-or-a-browser]
+
+La función auxiliar remota abre los archivos y los flujos en el equipo que hace la solicitud.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://127.0.0.1:8080');
+await client.onIncomingCall(call => call.accept('greeting.wav', 'received.wav'));
+```
+
+La función auxiliar de Node usa archivos, URL y flujos de la aplicación. Para usar dispositivos físicos, usa el navegador del panel. Los clientes de navegador aceptan un `File`, un `Blob`, una URL de audio HTTP o un dispositivo como entrada. Como salida, usan el altavoz o un `WritableStream`. Las URL que usa el navegador deben permitir el acceso mediante CORS. La función auxiliar gestiona automáticamente la autorización y la conexión del audio.
+
+Si la API se ejecuta en otro equipo, usa la autenticación configurada en la API y un despliegue HTTPS/WSS. Los descriptores de audio enviados directamente por HTTP se resuelven en el equipo de la API. Para abrir archivos del equipo que hace la solicitud, usa la función auxiliar. Si recargas o desconectas la función auxiliar, se libera su conexión de audio. Vuelve a conectarla de forma explícita y conecta fuentes nuevas con un objeto `Call` actual.
+
+## Prueba el panel de llamadas incluido [#try-the-shipped-calls-dashboard]
+
+Inicia la Easy API con tu clave de licencia. El panel está habilitado de forma predeterminada.
+
+```sh
+npx @open-wa/wa-automate --license-key "$WA_LICENSE_KEY"
+```
+
+Abre `/dashboard/calls` en la dirección de la API. Busca un contacto por nombre, número de teléfono o LID y selecciona el resultado. También puedes ingresar un número internacional o un ID de contacto completo y seleccionarlo. Elige el saludo incluido. Selecciona **Record received audio** y luego **Start audio call**. El saludo empieza cuando la otra persona contesta. Cuando cualquiera de las dos partes termina la llamada, la página muestra el estado final y ofrece la opción **Download received audio**.
+
+Para una llamada entrante, elige **Answer** o **Reject**. Elige **My microphone** para conversar, **An audio file** para usar un archivo local o **An HTTP audio URL** para usar una URL compatible. El navegador controla estas fuentes locales y solicita permiso para usar los dispositivos cuando lo necesita.
+
+También puedes abrir una conversación individual en **Chat** y elegir **Call** en el encabezado. Se usa la misma configuración de audio. Durante la llamada, un control compacto en la parte superior del panel muestra el timbrado, el progreso de la conexión y el tiempo de llamada. Coloca el cursor sobre el control o haz clic para expandirlo. Desde cualquier página puedes contestar, rechazar, silenciar o terminar la llamada. Al navegar por el panel mantienes la llamada, la configuración de audio y la grabación terminada. Al recargar el navegador, se cierra su conexión de audio.
+
+El menú de licencias del panel enumera las funciones habilitadas. Tu código puede consultar la misma lista con `await client.getLicenseFeatures()`. La respuesta incluye `status`, `keyType`, `expiresAt` y un mapa `features` con valores booleanos. Usa esta lista si tienes tu propia interfaz. Las acciones de llamada comprueban el acceso por su cuenta.
+
+## Cuando se detiene el audio [#when-media-stops]
+
+Los fallos previstos de licencia, de referencias a llamadas desactualizadas o de fuentes devuelven `{ ok: false, status, reason }` y registran un mensaje que indica cómo actuar. Los fallos de autenticación y los errores de programación inesperados siguen siendo errores normales de la API.
+
+La llamada sigue abierta cuando hay pausas de audio o se satura el búfer. El micrófono envía silencio mientras espera más datos y se reanuda cuando llegan por el mismo flujo. Cuando termina un archivo, el micrófono queda en silencio y el audio recibido sigue reproduciéndose o grabándose. Si falla una fuente del micrófono, la llamada y el destino del audio recibido siguen abiertos. Conecta otra fuente con `call.setMedia(...)`. De forma predeterminada, otros fallos de audio también dejan la llamada abierta, aunque debes reemplazar la conexión de audio que falló. Si quieres colgar cuando falle una fuente o un destino, establece `onMediaFailure: 'end'`. Si se recarga la página o caduca el acceso a las llamadas, open-wa cierra los dispositivos, los sockets y las grabaciones. `onCallState` informa `call.media.state === 'ended'` e incluye un motivo. El estado de la llamada se registra por separado. Después de recargar, obtén un objeto `Call` nuevo. Solo el objeto actual puede controlar la página nueva.
+
+Las instantáneas del estado final incluyen `call.endReason` con un `code`, un `message` legible y un `source` (`local`, `media`, `license`, `session` o `whatsapp`). El panel muestra ese mensaje en el control flotante y en los estados de las llamadas recientes. Los errores de audio conservan el fallo de la fuente de audio, la cola o el WebSocket que provocó el cierre. Si WhatsApp termina una llamada sin indicar la causa, el mensaje indica que se desconoce. Así evita atribuir el cierre a la otra persona o a la red sin evidencia.
+
+La entrada en vivo mantiene un máximo de 200 ms de audio en cola. Si el procesamiento se retrasa, las colas de audio con capacidad limitada descartan muestras y registran la duración del audio descartado. La llamada sigue abierta. Puede oírse un corte, pero se evita que el audio atrasado acumule más demora. Al grabar audio recibido con marcas de tiempo, se insertan muestras PCM de valor cero en los intervalos perdidos. Así el audio posterior conserva su posición en la línea de tiempo. Las muestras silenciosas preservan el tiempo de la grabación. El audio perdido ya no se puede recuperar. El altavoz en vivo se pone al día saltando el intervalo perdido. Las entradas de archivo conservan su ritmo de reproducción. La llamada sigue abierta cuando termina un saludo.
+
+El panel actual transmite audio. Las llamadas de video entrantes llevan una etiqueta y puedes contestarlas con audio. La cámara en vivo y la recepción de video aún están pendientes en este panel.
+
+La [referencia de llamadas](/docs/reference/client/calls) enumera todos los métodos y sus parámetros.

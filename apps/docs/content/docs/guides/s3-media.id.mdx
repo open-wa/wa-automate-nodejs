@@ -1,0 +1,118 @@
+---
+title: Penyimpanan media di S3
+description: Salin foto, pesan suara, dan dokumen yang Anda terima ke object storage Anda sendiri, lalu simpan URL yang berlaku jangka panjang untuk setiap file.
+sourceHash: 431812cdf1140639d864841a9b61944e9663467c
+---
+
+# Penyimpanan media di S3
+
+Tautan media WhatsApp bisa kedaluwarsa. `@open-wa/integration-s3` mendekripsi media masuk
+dan mengunggahnya ke object storage Anda (AWS S3, Google Cloud Storage,
+DigitalOcean Spaces, Wasabi, atau Backblaze). Integrasi mengembalikan `cloudUrl` yang bisa Anda
+simpan bersama pesan.
+
+## Unggah media dari handler pesan [#upload-media-from-your-message-handler]
+
+Pasang SDK dan paket integrasi.
+
+```bash
+npm install @open-wa/wa-automate @open-wa/integration-s3
+```
+
+Buat `S3Uploader` dan panggil dari `onMessage`. Tunggu hingga unggahan selesai
+agar URL tersedia sebelum Anda meneruskan pesan.
+
+```js title="app.mjs"
+import { create } from '@open-wa/wa-automate';
+import { S3Uploader } from '@open-wa/integration-s3';
+
+const uploader = new S3Uploader({
+  provider: 'aws',
+  bucket: Bun.env.MEDIA_BUCKET,
+  region: Bun.env.MEDIA_REGION || 'eu-west-2',
+  accessKeyId: Bun.env.MEDIA_ACCESS_KEY_ID,
+  secretAccessKey: Bun.env.MEDIA_SECRET_ACCESS_KEY,
+  public: false,
+  directory: 'DATE_CHAT',
+  ignoreHostAccount: true,
+}, {
+  error: (message) => console.error('S3 upload failed', message),
+});
+
+const client = await create({ sessionId: 'sales' });
+
+function base64Payload(dataUrl) {
+  const match = /^data:[^,]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl));
+  if (!match) throw new Error('decryptMedia did not return a base64 data URL');
+  return match[1];
+}
+
+client.onMessage(async (message) => {
+  if (!message.deprecatedMms3Url || !message.mimetype) return;
+
+  const cloudUrl = await uploader.uploadMedia(message, {
+    decryptMedia: async (media) => base64Payload(await client.decryptMedia(media)),
+  });
+
+  if (cloudUrl) console.info('media stored', { messageId: message.id, cloudUrl });
+});
+
+process.once('SIGTERM', async () => {
+  await uploader.waitForQueue();
+  await uploader.close();
+  await client.stop('SIGTERM');
+});
+```
+
+Nama yang diawali `MEDIA_*` adalah variabel khusus contoh ini. `provider`,
+`accessKeyId`, `secretAccessKey`, dan `bucket` wajib diisi. `region`
+bersifat opsional. Isi `provider` dengan `aws`, `gcp`, `do`, `wasabi`, atau `backblaze`.
+Integrasi tidak menyediakan opsi `endpoint`. Konfigurasi endpoint generik yang kompatibel
+dengan S3 tidak bisa langsung digunakan.
+
+`uploadMedia()` mengembalikan URL atau `null` jika dekripsi atau unggahan gagal. Fungsi ini
+mencatat kegagalan lewat callback `error` tanpa mencoba ulang. Jika semua file harus diarsipkan,
+catat sendiri penyalinan yang gagal.
+
+<Callout type="info" title="Daftarkan sebagai plugin">
+`s3Plugin(config)` menambahkan `cloudUrl` ke setiap pesan yang diterima di latar belakang,
+tanpa menunggu hingga selesai. Fungsi ini menghasilkan objek plugin, sehingga Anda perlu
+memakai `createClient` yang tingkatnya lebih rendah. Lihat
+[createClient dan driver](/docs/concepts/create-client-and-drivers).
+`cloudUrl` mungkin belum tersedia saat listener Anda berjalan. Karena itu,
+biasanya lebih baik memakai handler di atas.
+</Callout>
+
+## Struktur folder dan laju unggahan [#folder-layout-and-throughput]
+
+`directory` menentukan awalan kunci.
+
+| Nilai | Contoh awalan |
+| --- | --- |
+| `DATE` | `YYYY-MM-DD/` |
+| `CHAT` | `1234567890/` |
+| `DATE_CHAT` | `YYYY-MM-DD/1234567890/` |
+| `CHAT_DATE` | `1234567890/YYYY-MM-DD/` |
+
+String lainnya dipakai langsung sebagai nama folder. Antrean unggahan menampung hingga 64
+file. Integrasi mengunggah dua file sekaligus dan memulai paling banyak dua unggahan per detik,
+sehingga selama sesi sibuk, file menunggu di antrean.
+
+## Siapa yang bisa mengakses `cloudUrl` [#who-can-read-cloudurl]
+
+`public: false` menjaga objek tetap privat. Untuk membukanya, gunakan kredensial
+penyedia atau URL bertanda tangan. `public: true` meminta URL objek publik.
+Pakai opsi ini hanya jika kebijakan bucket mengizinkan akses baca publik, karena siapa pun yang
+mendapat URL dapat membaca file itu. Masa berlaku URL bertanda tangan dan kebijakan bucket
+diatur di penyedia.
+
+Uji penyedia dengan unggahan sungguhan, akses baca privat, dan penghapusan sebelum
+mengandalkannya. Menyimpan media di bucket sendiri memungkinkan Anda menerapkan
+aturan retensi, akses, dan lokasi penyimpanan data. Kepatuhan terhadap peraturan tetap
+bergantung pada aturan yang Anda terapkan.
+
+## Panduan terkait [#related]
+
+- [Kirim dan terima media](/docs/guides/media)
+- [Terima pesan](/docs/guides/receive-messages)
+- [Keamanan dan deployment](/docs/operations/security-and-deployment)

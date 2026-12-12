@@ -40,7 +40,7 @@ import { create } from '@open-wa/wa-automate';
 
 const client = await create({
   sessionId: 'sales',
-  licenseKey: process.env.WA_LICENSE_KEY,
+  licenseKey: Bun.env.WA_LICENSE_KEY,
 });
 ```
 

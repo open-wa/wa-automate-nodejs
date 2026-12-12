@@ -1,0 +1,8 @@
+{
+  "title": "Pembaruan versi",
+  "icon": "CircleArrowUp",
+  "pages": [
+    "migrating-to-v5",
+    "[Catatan rilis di GitHub](https://github.com/open-wa/wa-automate-nodejs/releases)"
+  ]
+}

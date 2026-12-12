@@ -1,0 +1,128 @@
+---
+title: Halaman dasbor
+description: Tampilkan komponen plugin di halaman Neo dan feed Chat bawaan.
+sourceHash: 1917c09e5f2a6a1b57dc8fe0fd42cbd83a79d48f
+---
+
+# Halaman dasbor
+
+Plugin dapat menyediakan komponen native di dalam antarmuka Neo dan memperluas
+tampilan Chat bawaannya. Neo menyediakan React, kontrol UI bersama, fitur privasi, panggilan, dan
+request dengan cakupan yang terbatas pada plugin Anda. Modul browser berjalan dengan hak akses dasbor.
+Pasang modul hanya dari plugin yang Anda percayai.
+
+## Tambahkan halaman [#add-a-page]
+
+Kembalikan deklarasi halaman root dan sajikan modul ES mandiri dari rute
+Hono milik plugin. Sertakan file modul dalam paket yang dipublikasikan.
+
+```js
+// In the object returned by init():
+routeAuth: 'host',
+pages: [{
+  path: '/',
+  title: 'Greeting bot',
+  icon: '👋',
+  module: 'dashboard.js',
+}],
+routes: () => {
+  const app = new Hono();
+  app.get('/dashboard.js', async c => c.body(
+    await readFile(new URL('./dashboard.js', import.meta.url), 'utf8'),
+    200,
+    { 'Content-Type': 'text/javascript' },
+  ));
+  app.get('/health', c => c.json({ status: 'Ready' }));
+  return app;
+},
+```
+
+Impor `Hono` dari `hono` dan `readFile` dari `node:fs/promises` di file entri server
+plugin Anda. URL file di atas mengasumsikan modul browser berada di folder yang sama dengan
+file entri tersebut. Pertahankan susunan ini di paket Anda.
+
+```js
+// dashboard.js — browser module, without bare package imports
+export function createPage({ React, ui, json }) {
+  const { createElement: h, useEffect, useState } = React;
+  return function GreetingPage() {
+    const [status, setStatus] = useState('Loading…');
+    useEffect(() => {
+      const controller = new AbortController();
+      json('health', { signal: controller.signal })
+        .then(value => setStatus(value.status))
+        .catch(() => { if (!controller.signal.aborted) setStatus('Unavailable'); });
+      return () => controller.abort();
+    }, []);
+    return h('div', { className: 'dashboard-page' },
+      h(ui.PageHeader, { title: 'Greeting bot' }),
+      h('p', { role: 'status' }, status));
+  };
+}
+```
+
+Buka **Plugins → Greeting bot** di `/dashboard/plugins/greeting-bot`. Halaman
+tanpa `module` menampilkan metadata status plugin. Gunakan `path: '/'` untuk
+halaman kustom. Rute halaman plugin bertingkat belum tersedia.
+
+`title`, `icon`, `description`, dan `order` opsional mendeskripsikan halaman. Gunakan
+emoji sebagai ikon sidebar. Sidebar saat ini belum mengurutkan halaman berdasarkan `order`.
+
+## Perluas feed Chat bawaan [#extend-the-normal-chat-feed]
+
+Kembalikan `chat: { module: 'chat.js' }` dari `init()` dan sajikan modul itu melalui rute
+plugin Anda. Fungsi factory `createChat(host)` mengembalikan komponen React yang menerima
+`chatId` dan `children`. Panggil `children()` dengan toolbar dan entri feed.
+
+```js
+export function createChat({ React }) {
+  const h = React.createElement;
+  return function ChatControls({ chatId, children }) {
+    return children({
+      toolbar: h('div', { className: 'border-b p-3' },
+        'Greeting bot is available in this conversation.'),
+      entries: [],
+    });
+  };
+}
+```
+
+Setiap entri feed memiliki `id`, `at` (waktu Unix dalam milidetik), dan `content` React. Tambahkan
+`messageId` untuk menempatkannya di bawah pesan WhatsApp terkait yang sudah dimuat.
+Jika properti itu tidak ada, Neo menyisipkan entri berdasarkan urutan waktu. Gunakan namespace plugin untuk ID entri
+dan pertahankan ID di setiap pembaruan. Transkrip baru memperbarui
+entri yang ada tanpa membuat duplikat. Kembalikan kontribusi kosong untuk chat yang
+tidak ditangani plugin Anda. Hentikan subscription saat `chatId` berubah atau
+komponen dilepas.
+
+Voxtral memakai antarmuka ini untuk transkrip pesan suara, giliran bicara dalam panggilan, serta kontrol
+jeda dan pengambilalihan. Pengaturan dan penggunaan Voxtral tetap tersedia di halaman pluginnya.
+
+## Fungsi pendukung host [#host-helpers]
+
+- `React` adalah instance React milik Neo. Jangan bundel salinan tambahan.
+- `ui` menyediakan `Button`, `Input`, `Textarea`, `PageHeader`, `DetailSheet`, dan
+  komponen tabel BoardUI.
+- `json(path, init)` dan `request(path, init)` memakai koneksi Easy API saat ini
+  beserta header kunci API-nya. Path harus berada di bawah `/plugins/<your-plugin>/`.
+- `watch(path, receive, signal)` menerima event SSE `event: snapshot`. Tangani
+  koneksi ulang dalam komponen Anda dan ambil snapshot baru. Fungsi ini tidak memutar ulang
+  event sebelumnya.
+- `usePrivacy()` dan `useCalling()` menyediakan hook bersama milik Neo. Samarkan
+  nama dan konten untuk menjaga privasi. Gunakan pengendali panggilan bersama untuk audio pengguna.
+- `chatUrl(peer)` mengembalikan tautan ke tampilan Chat yang sudah ada untuk orang tersebut.
+
+Dasbor mengambil modul browser dengan request terautentikasi dan mengimpornya sesuai kebutuhan.
+Pastikan modul dapat berjalan sendiri dengan menyematkan style atau membundel dependensinya sebelum
+publikasi. Impor modul relatif tidak di-resolve berdasarkan rute plugin.
+
+`routeAuth: 'host'` melindungi rute plugin dengan `X-API-Key` jika Easy API memiliki
+kunci. Jika kunci belum dikonfigurasi, rute ini menerima akses loopback dan menolak request browser
+dari origin lain. Untuk akses jarak jauh, konfigurasikan kunci Easy API.
+
+## Bacaan terkait [#related]
+
+- [Buat plugin pertama Anda](/docs/plugins/getting-started)
+- [PluginInput](/docs/plugins/plugin-input)
+- [Rute HTTP](/docs/plugins/hono-routes)
+- [Voxtral](/docs/guides/voxtral)

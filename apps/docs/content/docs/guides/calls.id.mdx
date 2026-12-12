@@ -1,0 +1,179 @@
+---
+title: Panggilan
+seoTitle: "Jawab dan lakukan panggilan WhatsApp dari kode | open-wa"
+description: "Jawab dan mulai panggilan audio WhatsApp dari kode, putar salam pembuka, rekam suara penelepon, dan kelola panggilan dari dasbor."
+sourceHash: 07650099c5d6618f86c9d4bbcb68be74995cb265
+---
+
+# Panggilan
+
+Panggilan audio masih dalam tahap pratinjau dan memerlukan [kunci lisensi](/docs/licensing/pricing). Atur kunci tersebut. Fitur panggilan tersedia setelah sesi tertaut. Panggilan video belum tersedia.
+
+## Jawab dengan salam pembuka dan rekam suara penelepon [#answer-with-a-greeting-and-record-the-caller]
+
+Instal paket utama yang sudah mencakup driver browser dan dekoder audio:
+
+```sh
+npm install @open-wa/wa-automate
+```
+
+Buat klien dengan kunci lisensi Anda, lalu tangani panggilan masuk:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ licenseKey: Bun.env.WA_LICENSE_KEY });
+
+await client.onIncomingCall(async call => {
+  await call.accept('greeting.pcm', 'received.pcm');
+});
+```
+
+Argumen pertama menyediakan audio mikrofon. Argumen kedua menerima audio dari penelepon. Path file mengacu pada mesin yang menjalankan klien ini. Klien mendeteksi format file audio yang sudah dikodekan secara otomatis. Format default untuk `.pcm` mentah adalah signed 16-bit little-endian, 16 kHz, mono. Ganti ekstensi nama file menjadi `.wav` untuk memutar salam pembuka WAV dan menyimpan rekaman dalam format WAV.
+
+open-wa menyiapkan sumber audio dan rekaman sebelum menjawab. Salam pembuka diputar satu kali saat panggilan aktif. Setelah itu, open-wa mengirim audio senyap selama panggilan berlangsung. Saat callback Anda selesai, media panggilan tetap aktif. Saat penelepon menutup panggilan, open-wa menghentikan sumber audio, melepas resource, dan menyelesaikan rekaman. open-wa memilih nama file baru agar rekaman yang sudah ada tetap tersimpan.
+
+Anda bisa langsung memanggil fungsi panggilan. Jika lisensi tidak mencakup panggilan atau browser tidak bisa menangani audio panggilan, open-wa mencatat alasannya. Operasi panggilan melaporkan bahwa fitur tidak tersedia, sementara pengiriman pesan tetap berjalan.
+
+## Gunakan perangkat, URL, atau stream [#use-devices-urls-or-streams]
+
+Untuk menjawab dengan asisten AI percakapan, gunakan
+[plugin Voxtral](/docs/guides/voxtral) resmi. Plugin menangani transkripsi
+langsung, jawaban, dan ucapan sesuai konfigurasi Easy API Anda.
+
+Kosongkan kedua argumen untuk menggunakan mikrofon dan speaker dari browser yang menjalankan sesi WhatsApp:
+
+```ts
+await client.onIncomingCall(call => call.accept());
+```
+
+Akses perangkat memerlukan izin browser dan perangkat yang berfungsi. Gunakan file atau stream untuk server headless tanpa perangkat fisik. Gunakan `DEFAULT_MIC` atau `DEFAULT_SPEAKER` jika Anda ingin menetapkan perangkat default secara eksplisit pada panggilan dengan sumber audio campuran.
+
+```ts
+import { DEFAULT_SPEAKER } from '@open-wa/wa-automate';
+
+await client.onIncomingCall(async call => {
+  await call.accept('https://example.com/greeting.mp3', DEFAULT_SPEAKER);
+});
+```
+
+Runtime Node menggunakan dekoder bawaan untuk mendekode URL audio HTTP dan HLS yang didukung. Buffering HLS dapat menambah latensi, sehingga stream audio langsung biasanya lebih sesuai untuk percakapan.
+
+Stream aplikasi menggunakan API dengan posisi argumen yang sama. `microphone` berupa Web `ReadableStream<Uint8Array>` dan `speaker` berupa Web `WritableStream<Uint8Array>`:
+
+```ts
+await client.onIncomingCall(async call => {
+  await call.accept(microphone, speaker);
+});
+```
+
+Masukan mentah dari aplikasi dan keluaran audio yang diterima menggunakan PCM 16-bit little-endian, 16 kHz, mono. open-wa mendeteksi format masukan terenkode dari header kontainernya. open-wa membaca dan menulis stream, lalu melepasnya saat panggilan berakhir.
+
+Berikan `null` untuk menonaktifkan salah satu peran:
+
+```ts
+await call.accept('greeting.wav', null); // Send a greeting without receiving audio.
+await call.accept(null, 'received.wav'); // Receive and record without sending audio.
+```
+
+Gunakan objek opsi untuk menetapkan format mentah secara eksplisit, memutar audio berulang kali, atau memakai URL dengan autentikasi:
+
+```ts
+await call.accept({
+  microphone: {
+    kind: 'file',
+    path: 'hold-music.pcm',
+    raw: { encoding: 'pcm16le', sampleRate: 48_000, channels: 2 },
+    loop: true,
+  },
+  speaker: { kind: 'file', path: 'received.wav' },
+});
+```
+
+Sumber atau tujuan audio `wss://` harus menggunakan protokol audio open-wa yang mengumumkan format audio. Socket penyedia lain memerlukan adaptor karena URL saja tidak memberi tahu format yang digunakan.
+
+## Mulai, tolak, atau akhiri panggilan [#start-reject-or-end-a-call]
+
+```ts
+await client.startCall('RECIPIENT_NUMBER', 'greeting.wav', 'received.wav');
+
+await client.onIncomingCall(async call => {
+  await call.reject();
+});
+
+await client.onCallState(async call => {
+  console.log(call.direction, call.state);
+  if (call.terminal) console.log('Call ended; its media has closed.');
+});
+```
+
+Operasi mengembalikan `{ ok: true, status: 'requested' }` saat request diterima. Pantau `onCallState` untuk melihat status panggilan yang teramati. Status diminta atau aktif belum menunjukkan bahwa seseorang mendengar audio Anda. open-wa tidak akan menelepon ulang secara otomatis jika hasil request belum jelas.
+
+Untuk mengontrol panggilan, gunakan objek `Call` terkini dari callback atau dari `await client.getActiveCall()`:
+
+```ts
+const call = await client.getActiveCall();
+if (call) {
+  await call.mute();
+  await call.unmute();
+  await call.clearAudio();
+  await call.setMedia({ microphone: 'next-prompt.wav', speaker: 'next-recording.wav' });
+  await call.end();
+}
+```
+
+`clearAudio()` mengosongkan audio keluar. Jika salam pembuka berdurasi terbatas masih diputar, pemutaran itu berhenti. `setMedia()` menyiapkan sambungan media baru sebelum beralih, lalu melepas sambungan lama. Setiap panggilan hanya memiliki satu penulis media. Perbarui sumber dari klien pemilik sambungan media.
+
+Untuk menambahkan rekaman terpisah yang hanya menerima audio, gunakan observer:
+
+```ts
+const observer = await call.observeAudio('audit.wav');
+if (observer.ok) await observer.stop();
+```
+
+Observer tidak mengambil alih mikrofon. Observer menutup secara otomatis saat panggilan berakhir. Jika observer lambat atau gagal, observer menutup tujuan audionya sendiri.
+
+## Hubungkan dari proses lain atau browser [#connect-from-another-process-or-a-browser]
+
+Fungsi bantu jarak jauh membuka file dan stream pada mesin tempat fungsi itu dipanggil:
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://127.0.0.1:8080');
+await client.onIncomingCall(call => call.accept('greeting.wav', 'received.wav'));
+```
+
+Fungsi bantu Node menggunakan file, URL, dan stream aplikasi. Untuk perangkat fisik, gunakan browser yang membuka dasbor. Klien browser menggunakan `File`, `Blob`, URL audio HTTP, atau perangkat sebagai masukan. Keluarannya menggunakan speaker browser atau `WritableStream`. URL yang diakses browser harus mengizinkan CORS. Fungsi bantu menangani izin sambungan media dan koneksinya secara otomatis.
+
+API pada mesin lain menggunakan autentikasi API yang telah dikonfigurasi dan deployment HTTPS/WSS. Deskriptor media HTTP langsung diakses dari host API, sehingga tidak dapat membaca sistem file pemanggil. Memuat ulang atau memutus fungsi bantu akan melepas sambungan media. Hubungkan kembali secara eksplisit, lalu pasang sumber baru menggunakan objek `Call` terkini.
+
+## Coba dasbor Calls bawaan [#try-the-shipped-calls-dashboard]
+
+Jalankan Easy API dengan kunci lisensi Anda. Dasbor aktif secara default:
+
+```sh
+npx @open-wa/wa-automate --license-key "$WA_LICENSE_KEY"
+```
+
+Buka `/dashboard/calls` di alamat API. Cari kontak berdasarkan nama, nomor telepon, atau LID, lalu pilih hasilnya. Anda juga bisa memasukkan nomor internasional atau ID kontak lengkap, lalu memilihnya. Pilih salam pembuka bawaan, centang **Record received audio**, lalu pilih **Start audio call**. Ucapan mulai diputar setelah lawan bicara menjawab. Akhiri panggilan dari salah satu sisi. Halaman menampilkan status akhir dan opsi **Download received audio**.
+
+Untuk panggilan masuk, pilih **Answer** atau **Reject**. Pilih **My microphone** untuk bercakap langsung, **An audio file** untuk memakai file lokal, atau **An HTTP audio URL** untuk memakai URL yang didukung. Browser mengelola sumber lokal ini dan meminta izin perangkat jika perlu.
+
+Anda juga bisa membuka percakapan pribadi di **Chat** dan memilih **Call** di bagian atas chat. Cara ini menggunakan pengaturan audio yang sama. Selama panggilan, kontrol ringkas di bagian atas dasbor menampilkan status dering, progres koneksi, dan durasi tersambung. Arahkan kursor atau klik untuk memperluas kontrol, lalu jawab, tolak, bisukan mikrofon, atau akhiri panggilan dari halaman mana pun. Panggilan, pengaturan audio, dan rekaman yang sudah selesai tetap tersedia saat berpindah halaman. Jika browser dimuat ulang, sambungan medianya ditutup.
+
+Menu lisensi di dasbor menampilkan fitur yang aktif. Kode Anda bisa membaca daftar yang sama dengan `await client.getLicenseFeatures()`. Metode itu mengembalikan `status`, `keyType`, `expiresAt`, dan map `features` berisi nilai boolean. Gunakan daftar ini untuk antarmuka Anda sendiri. Operasi panggilan sudah memeriksa akses secara mandiri.
+
+## Saat media berhenti [#when-media-stops]
+
+Kegagalan yang sudah diantisipasi, seperti masalah lisensi, referensi panggilan yang kedaluwarsa, atau kegagalan sumber, mengembalikan `{ ok: false, status, reason }`. Log berisi pesan yang membantu Anda menangani masalahnya. Kegagalan autentikasi dan kesalahan pemrograman yang tidak terduga tetap muncul sebagai error API biasa.
+
+Jeda audio dan buffer yang kelebihan beban tidak memutus panggilan. Mikrofon mengirim audio senyap sambil menunggu data, lalu melanjutkan saat stream yang sama memasok data. Saat pemutaran file selesai, mikrofon tetap senyap dan audio yang diterima tetap diputar atau direkam. Jika sumber mikrofon gagal, panggilan dan tujuan audio masuk tetap terbuka. Pasang sumber baru dengan `call.setMedia(...)`. Secara default, kegagalan media lain juga membiarkan panggilan tetap terbuka, tetapi sambungan media yang gagal harus diganti. Aplikasi bisa memilih `onMediaFailure: 'end'` secara eksplisit untuk memutus panggilan jika sumber atau tujuan audio gagal. Jika halaman browser dimuat ulang atau akses panggilan kedaluwarsa, open-wa menutup perangkat, socket, dan rekaman. `onCallState` melaporkan `call.media.state === 'ended'` beserta alasannya. Status panggilan sendiri dilacak secara terpisah. Setelah memuat ulang halaman, ambil objek `Call` baru karena objek lama tidak bisa mengontrol halaman baru.
+
+Snapshot status akhir menyertakan `call.endReason` yang berisi `code`, `message` yang mudah dibaca, dan `source` (`local`, `media`, `license`, `session`, atau `whatsapp`). Dasbor menampilkan pesan itu di kontrol panggilan mengambang dan status panggilan terbaru. Error media menyimpan detail kegagalan sumber audio, antrean, atau WebSocket yang memicu penutupan. Jika WhatsApp mengakhiri panggilan tanpa melaporkan penyebab, pesan menyebutkan bahwa penyebabnya tidak diketahui. Pesan tidak mengasumsikan lawan bicara menutup panggilan atau jaringan gagal.
+
+Masukan langsung menampung hingga 200 ms audio dalam antrean. Jika pemrosesan tertinggal, antrean audio yang kapasitasnya terbatas membuang sampel dan mencatat durasi yang dibuang, sementara panggilan tetap berlangsung. Anda mungkin mendengar jeda. Pembuangan sampel mencegah audio lama menumpuk dan memperbesar latensi. Untuk audio masuk yang memiliki timestamp, perekam mengisi interval yang hilang dengan sampel PCM bernilai nol agar ucapan setelahnya tetap berada di posisi yang tepat pada linimasa. Sampel senyap menjaga waktu rekaman, sementara ucapan pada interval itu tetap hilang. Pemutaran langsung lewat speaker melewati interval yang hilang agar kembali selaras dengan audio terkini. Masukan dari file mengikuti waktu putarnya sendiri. Setelah salam pembuka selesai, panggilan tetap terbuka.
+
+Dasbor saat ini mendukung audio. Tawaran panggilan video masuk diberi label dan bisa dijawab dengan audio. Dasbor belum mendukung kamera langsung atau video masuk.
+
+[Referensi panggilan](/docs/reference/client/calls) mencantumkan semua metode beserta parameternya.

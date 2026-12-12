@@ -1,0 +1,94 @@
+---
+title: "Início rápido"
+description: "Crie um projeto open-wa, vincule uma conta do WhatsApp e envie sua primeira mensagem."
+sourceHash: b36c29f452df5fb608493fa94749568cf7ed157e
+---
+
+# Início rápido
+
+Você precisa de **Node.js 22.21.1 ou posterior**, npm e um celular com WhatsApp.
+
+## 1. Crie seu projeto [#1-create-your-project]
+
+```bash title="Create your project"
+npm init @open-wa@latest my-bot
+cd my-bot
+```
+
+O assistente pede duas escolhas para este guia. Escolha **Easy API** para enviar mensagens por HTTP em qualquer linguagem ou **SDK** para escrever o bot em Node.js. Selecione JavaScript ou TypeScript. Para o navegador, mantenha **Detect at startup** (detectar na inicialização), a menos que você já saiba qual quer baixar.
+
+Para automatizar essas escolhas ou consultar todas as opções e os arquivos gerados, veja [Opções do gerador](/docs/getting-started/quickstart/generator-options). O [gerador de projetos](/new/) oferece as mesmas opções no site e fornece um comando para copiar.
+
+## 2. Inicie o projeto e vincule a conta [#2-start-and-link-whatsapp]
+
+```bash
+npm start
+```
+
+No celular, abra **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie o QR code do terminal. Mantenha o terminal aberto. Para parar o projeto, pressione `Ctrl+C`. Ao iniciá-lo novamente na mesma pasta, o open-wa reutiliza o login salvo, então basta escanear uma vez.
+
+## 3. Envie uma mensagem [#3-send-a-message]
+
+Use um chat com alguém que esteja esperando sua mensagem. Substitua `447700900123` pelo número internacional completo da pessoa, sem `+` nem espaços.
+
+### Easy API [#easy-api]
+
+Confira se a sessão está pronta em outro terminal.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+A resposta é longa. Estes são os campos que você precisa conferir.
+
+```json
+{
+  "status": "ok",
+  "version": "<installed version>",
+  "connected": true,
+  "session": {
+    "state": "READY",
+    "status": "ready",
+    "ready": true,
+    "exposureSafe": true,
+    "pending": [],
+    "blockers": []
+  }
+}
+```
+
+`status: "ok"` indica apenas que o servidor HTTP está no ar. Aguarde `connected` e `session.ready` ficarem como `true` e envie a mensagem.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendText \
+  -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":"Hello from open-wa"}'
+```
+
+Um envio bem-sucedido retorna o ID da nova mensagem.
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4"
+}
+```
+
+O ID confirma que o WhatsApp aceitou a mensagem. A entrega e a leitura ocorrem depois. Se você definiu `WA_API_KEY` em `.env`, acrescente `-H "X-API-Key: <your key>"` às duas requisições. No PowerShell, digite `curl.exe` no lugar de `curl`.
+
+Enquanto o projeto estiver em execução, você também pode acessar o painel Neo em [http://127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/) (na sua máquina) e o explorador da API em [http://127.0.0.1:8080/api-docs/](http://127.0.0.1:8080/api-docs/) (na sua máquina).
+
+### SDK [#sdk]
+
+O arquivo `index.js` ou `index.ts` gerado já recebe e trata mensagens. De outra conta do WhatsApp, envie `!ping` ao número vinculado. O bot responde `pong`. Adicione seus próprios manipuladores nesse arquivo. Veja o passo a passo na [página do SDK](/docs/getting-started/custom-code).
+
+## Próximos passos [#next-steps]
+
+- [Experimente o WhatsApp por MCP](/docs/guides/mcp) com uma conta dedicada a testes e chame uma ferramenta de leitura localmente.
+- [Receba webhooks do WhatsApp](/docs/guides/receive-webhooks) em um receptor Express local e confira uma entrega de exemplo antes de vincular uma conta.
+- [Easy API](/docs/getting-started/easy-api) explica as chaves da API, os eventos e como enviar mensagens com JavaScript ou Python.
+- [SDK](/docs/getting-started/custom-code) explica os manipuladores, a configuração e o encerramento.
+- [O que criar com open-wa](/docs/build/send-otp) tem exemplos completos de códigos de uso único, confirmações de agendamento e bots de atendimento.
+- [Voxtral](/docs/guides/voxtral) adiciona um assistente de voz, caso você tenha selecionado essa opção no assistente de configuração.
+- [Passe para produção](/docs/operations/go-to-production) traz a lista de tarefas para concluir antes que clientes reais passem a depender do bot.
+

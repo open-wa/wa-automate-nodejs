@@ -1,0 +1,59 @@
+---
+title: Vincula la cuenta con un código
+description: Vincula una cuenta de WhatsApp introduciendo un código en el teléfono en lugar de escanear un QR code.
+sourceHash: 2e9f0b90bf8e49a8f5348c78f0fcaa771bf49a71
+---
+
+# Vincula la cuenta con un código
+
+Puedes usar un código de vinculación si no puedes apuntar la cámara del teléfono a la pantalla para escanear el QR code. Por ejemplo, si usas un servidor remoto. Pasa a open-wa el número de teléfono de la cuenta. open-wa muestra un código corto para que lo introduzcas en WhatsApp en ese teléfono.
+
+<Callout type="warning" title="Mantén el código en privado">
+Cualquiera que introduzca el código en el teléfono puede vincular tu cuenta. open-wa lo muestra solo en la terminal local. Evita reenviarlo a rutas HTTP, logs compartidos, chats o reportes de problemas.
+</Callout>
+
+## Configura el número de teléfono [#set-the-phone-number]
+
+Asigna a `linkCode` el número internacional completo de la cuenta. Incluye solo dígitos, sin `+`, espacios, paréntesis ni guiones. Usa `447123456789` en lugar de `+44 7123 456789`. Un ID de chat como `447123456789@c.us` sirve para enviar mensajes y no es válido para `linkCode`.
+
+Con el **SDK**, pasa el número a `create()`. La función muestra el código y su promesa se resuelve cuando la sesión está lista.
+
+```js title="index.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'link-code-demo',
+  linkCode: '447123456789',
+});
+
+console.log('WhatsApp session ready');
+```
+
+```bash
+npm install @open-wa/wa-automate
+node index.mjs
+```
+
+Con la **Easy API**, configura `linkCode` en `wa.config.js` o define la variable de entorno `WA_LINK_CODE`. No hay una opción equivalente en la línea de comandos:
+
+```bash
+WA_LINK_CODE=447123456789 npx @open-wa/wa-automate --session-id sales
+```
+
+La terminal muestra el código en una línea que empieza con `Link code (local console only):`.
+
+## Introduce el código en el teléfono [#enter-the-code-on-your-phone]
+
+En el teléfono asociado al número:
+
+1. Abre WhatsApp.
+2. En iPhone, abre **Configuración**. En Android, abre el menú **⋮**. Luego abre **Dispositivos vinculados**.
+3. Toca **Vincular un dispositivo**.
+4. Elige **Vincular con el número de teléfono**.
+5. Introduce el código de la terminal y confirma.
+
+## Comprueba que la sesión esté lista [#check-the-session-is-ready]
+
+`create()` devuelve el control cuando la sesión puede enviar mensajes. En la Easy API, espera a que `/health` indique `connected: true` y `session.ready: true`. El código puede aparecer antes de que el teléfono termine de vincularse.
+
+Los códigos caducan. Si el teléfono rechaza el código o se agota el tiempo de espera, detén open-wa y vuelve a iniciarlo para obtener otro. Después de vincular la cuenta, los siguientes arranques reutilizan el inicio de sesión guardado y omiten el código. Consulta [Inicia sesión y mantenla activa](/docs/sessions/authentication).

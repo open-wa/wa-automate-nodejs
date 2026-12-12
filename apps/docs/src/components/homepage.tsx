@@ -1,94 +1,360 @@
 import { useEffect, useRef, useState } from 'react';
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { ArrowRight, BookOpen, Check, Code2, Copy, Link2, MessageSquare, Server, ShieldCheck, Zap } from 'lucide-react';
+import { useTheme } from 'fumadocs-ui/provider/base';
+import { Copy, Moon, Sun } from 'lucide-react';
+import chatGlass from '@/assets/chat-glass.webp';
 import { GrowthMetricsPreference } from '@/components/growth-metrics-preference';
 import { recordGrowthEvent } from '@/lib/growth-metrics';
-import { Button } from '@/components/ui/button';
-import { WorkbenchTexture } from '@/components/workbench-texture';
-import { baseOptions } from '@/lib/layout.shared';
-import { CURRENT_VERSION, DOCS_PATHS, REPO_URL } from '@/lib/site';
-import { HOMEPAGE_DESCRIPTION, HOMEPAGE_FAQS } from '@/lib/homepage';
-import { WallyPicture } from '@/components/wally-picture';
+import { HOMEPAGE_FAQS, NPM_PACKAGE_URL } from '@/lib/homepage';
+import { otherHomepages } from '@/lib/homepage-i18n';
+import { LOCALE_TAGS } from '@/lib/i18n';
+import { DOCS_PATHS, REPO_URL } from '@/lib/site';
+import { FeatureDemos } from './landing/demos';
+import { docs, starterPrompt, starts, type Start } from './landing/jobs';
+import { Playground } from './landing/playground';
+import { CopyButton } from './landing/copy-button';
 
-const runCommand = 'npm init @open-wa@latest my-bot';
-const examples = {
-  HTTP: `curl -X POST http://localhost:8080/api/messages/sendText \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "to": "447123456789@c.us",\n    "content": "Your order is ready to collect!"\n  }'`,
-  'Node.js': `await client.sendText(\n  '447123456789@c.us',\n  'Your order is ready to collect!'\n);`,
-};
+const pricing = DOCS_PATHS.pricing;
+const sections = [
+  ['readme', 'Readme'],
+  ['features', 'Features'],
+  ['playground', 'Playground'],
+  ['mcp', 'MCP'],
+  ['agents', 'Agents'],
+  ['pricing', 'Pricing'],
+  ['faq', 'FAQ'],
+] as const;
 
-function CopyButton({ value, label = 'Copy code', onCopied }: { value: string; label?: string; onCopied?: () => void }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  return <Button type="button" variant="ghost" className="landing-copy" aria-label={label} onClick={async () => {
-    try { await navigator.clipboard.writeText(value); setState('copied'); onCopied?.(); }
-    catch { setState('failed'); }
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState('idle'), 2000);
-  }}>
-    {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-    <span aria-live="polite">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select to copy' : 'Copy'}</span>
-  </Button>;
-}
-
-function MessageExample() {
-  const [mode, setMode] = useState<keyof typeof examples>('HTTP');
-  return <div className="landing-example">
-    <div className="landing-example-art" aria-hidden="true"><WorkbenchTexture /><WallyPicture width={230} sizes="(max-width: 800px) 155px, 202px" alt="Wally, the open-wa mascot" /></div>
-    <div className="landing-code">
-      <div className="landing-code-toolbar">
-        <div className="landing-example-switch" role="group" aria-label="Example language">
-          {(Object.keys(examples) as Array<keyof typeof examples>).map(language => <button type="button" key={language} aria-pressed={mode === language} onClick={() => setMode(language)}>{language}</button>)}
-        </div>
-        <CopyButton value={examples[mode]} />
-      </div>
-      <div className="landing-code-body">
-        <p>{mode === 'HTTP' ? <>After <a href={`${DOCS_PATHS.quickstart}#2-start-and-link-whatsapp`}>linking your account</a> and <a href={`${DOCS_PATHS.quickstart}#3-send-a-message`}>checking it is ready</a>, call <a href={`${DOCS_PATHS.referenceClient}#sendtext`}><code>sendText</code></a> from a second terminal.</> : <>First <a href={DOCS_PATHS.customCode}>create a connected Client</a> in your Node.js app, then call <a href={`${DOCS_PATHS.referenceClient}#sendtext`}><code>sendText</code></a>.</>}</p>
-        <p className="landing-example-instructions">Replace <code>447123456789@c.us</code> with a known recipient’s <a href="/docs/guides/chatid-primer#phone-numbers-and-direct-contact-ids">international number followed by @c.us</a>, without a + sign or spaces. Change the message to your own text.</p>
-        <pre><code>{examples[mode]}</code></pre>
-      </div>
-      <div className="landing-example-result"><MessageSquare size={21} /><div><span>Message illustration</span><p>Your order is ready to collect!</p></div></div>
-      <div className="landing-example-footer"><span>Follow the setup guide before sending your first message.</span><a href={DOCS_PATHS.quickstart}>Send your first message <ArrowRight size={14} /></a></div>
-    </div>
-  </div>;
-}
-
-const guideGroups = [
-  { title: 'Send messages and files', icon: MessageSquare, description: 'Send an update, share a document, or reply when a message arrives.', links: [['Send a message', DOCS_PATHS.messages], ['Send images and files', DOCS_PATHS.media], ['Explore Client methods', DOCS_PATHS.referenceClient]] },
-  { title: 'Connect your tools', icon: Zap, description: 'Pass incoming messages to your application, connect a helpdesk, or give an AI client access through MCP.', links: [['Handle incoming events', DOCS_PATHS.sessionEvents], ['Receive WhatsApp webhooks', DOCS_PATHS.webhooks], ['Connect Chatwoot', DOCS_PATHS.chatwoot], ['Set up WhatsApp MCP', '/docs/guides/mcp']] },
-  { title: 'Manage your sessions', icon: Server, description: 'Run more than one account, adjust settings, and work through connection problems.', links: [['Run multiple accounts', DOCS_PATHS.multiSession], ['Configure your runtime', DOCS_PATHS.configuration], ['Troubleshoot a session', DOCS_PATHS.errorHandling]] },
+const session = [
+  ['Fetch', 'openwa.dev/llms.txt'],
+  ['open-wa-docs', 'search_docs "interactive buttons"'],
+  ['open-wa-docs', 'read_doc /docs/guides/calls'],
+  ['Write', 'bot.ts'],
+  ['Bash', 'npm start'],
 ];
 
-export function DocsHomepage() {
-  return <HomeLayout {...baseOptions()} className="landing-layout">
-    <main className="landing">
-      <section className="landing-hero" aria-labelledby="landing-title">
-        <div className="landing-hero-copy">
-          <h1 id="landing-title">Self-hosted<br />WhatsApp API<br /><span>for developers.</span></h1>
-          <p className="landing-lead">{HOMEPAGE_DESCRIPTION}</p>
-          <p className="landing-requirements">You’ll need <a href={`${DOCS_PATHS.quickstart}#1-create-your-project`}>Node.js 22.21.1 or newer</a> and a phone with WhatsApp.</p>
-          <ol className="landing-steps" aria-label="Get started"><li><span>1</span> Create your project</li><li><span>2</span> Link WhatsApp</li><li><span>3</span> Send a message</li></ol>
-          <p className="landing-command-label">Create your project in the terminal, or <a href={DOCS_PATHS.projectBuilder}>choose your setup visually</a>:</p>
-          <div className="landing-command"><span aria-hidden="true">$</span><code>{runCommand}</code><CopyButton value={runCommand} label="Copy run command" onCopied={() => recordGrowthEvent({ event: 'setup_command_copy', source: 'homepage', setup: 'undecided' })} /></div>
-          <div className="landing-actions"><a className="landing-button landing-primary" href={DOCS_PATHS.quickstart}>Send your first message <ArrowRight size={17} /></a><a className="landing-button landing-secondary" href={DOCS_PATHS.referenceClient}>Explore the API</a></div>
-          <p className="landing-setup-link">Then run <code>cd my-bot</code> and <code>npm start</code>. For Easy API, <a href="http://localhost:8080/dashboard/" target="_blank" rel="noreferrer">open your local dashboard</a>. The <a href={DOCS_PATHS.quickstart}>quick start</a> walks you through linking WhatsApp and sending a message.</p>
+const agentColumns = [
+  {
+    title: 'Find the docs',
+    description: 'Start at llms.txt and fetch the pages your agent needs as Markdown.',
+    url: '/llms.txt',
+    link: 'Open llms.txt',
+  },
+  {
+    title: 'Start a local project',
+    description: 'Use the generator to start Easy API and link a WhatsApp account.',
+    url: DOCS_PATHS.quickstart,
+    link: 'Follow the quick start',
+  },
+  {
+    title: 'Check what happened',
+    description: 'Use the health endpoint to check readiness and the send result to confirm acceptance.',
+    url: '/docs/guides/send-message-api',
+    link: 'Read about send errors',
+  },
+];
+
+const mcpConfig = `const apiKey = process.env.WA_API_KEY;
+if (!apiKey) throw new Error('Set WA_API_KEY first.');
+
+export default {
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey,
+  mcp: { enabled: true, events: { enabled: true } },
+};`;
+
+const mcpEvents = [
+  ['message.received', 'An incoming message arrives.'],
+  ['ack.changed', 'A message’s delivery or read status changes.'],
+  ['session.state.changed', 'The linked account changes connection state.'],
+] as const;
+
+function EasyApiMcpSection() {
+  return (
+    <section id="mcp" aria-labelledby="mcp-title">
+      <h2 className="label" id="mcp-title">WhatsApp tools and events over MCP</h2>
+      <p className="lede">Connect an MCP client to your Easy API instance to read chats, send replies, and follow WhatsApp updates.</p>
+      <div className="mcp-panel">
+        <div className="mcp-setup">
+          <div className="start-toolbar">
+            <code>wa.config.mjs</code>
+            <CopyButton className="icon-copy" icon={Copy} label="Copy MCP configuration" value={mcpConfig} />
+          </div>
+          <div className="start-body" tabIndex={0} role="region" aria-label="Local Easy API MCP configuration">
+            <pre>{mcpConfig}</pre>
+          </div>
+          <div className="mcp-links">
+            <a href="/docs/guides/mcp">Set up MCP locally ↗</a>
+            <a href="/docs/guides/chatgpt-always-on">Connect ChatGPT Work ↗</a>
+          </div>
         </div>
-        <MessageExample />
-      </section>
-      <nav className="landing-shortcuts" aria-label="API shortcuts"><span>API shortcuts</span><a href={DOCS_PATHS.referenceClient}><BookOpen size={16} />Client API</a><a href={`${DOCS_PATHS.referenceClient}#sendtext`}><code>sendText</code></a><a href={`${DOCS_PATHS.referenceClient}#getallchats`}><code>getAllChats</code></a><a href={DOCS_PATHS.sessionEvents}>Events</a><a href={DOCS_PATHS.errorHandling}>Troubleshooting <ArrowRight size={15} /></a></nav>
-      <section className="landing-section" aria-labelledby="run-heading"><div className="landing-section-heading"><h2 id="run-heading">Choose how open-wa fits your application</h2><a className="landing-arrow-link" href={DOCS_PATHS.whatsappWebApi}>Compare WhatsApp APIs <ArrowRight size={16} /></a></div>
-        <div className="landing-run-options"><a href={DOCS_PATHS.quickstart} className="landing-run-option"><div className="landing-option-label"><Server size={24} /></div><h3>Run a local API</h3><p>Start the Easy API as a separate process, link WhatsApp, and send requests from any language.</p><pre><code>{runCommand}</code></pre><span className="landing-arrow-link">Follow the quick start <ArrowRight size={16} /></span></a>
-        <a href={DOCS_PATHS.customCode} className="landing-run-option"><div className="landing-option-label"><Code2 size={24} /></div><h3>Embed it in Node.js</h3><p>Create a WhatsApp session inside your Node.js or TypeScript app and handle events in your own process.</p><pre><code>{"import { createClient } from '@open-wa/wa-automate'"}</code></pre><span className="landing-arrow-link">Use the Node.js library <ArrowRight size={16} /></span></a>
-        <a href={DOCS_PATHS.socketClient} className="landing-run-option"><div className="landing-option-label"><Link2 size={24} /></div><h3>Connect an existing API</h3><p>Use SocketClient when your application talks to an Easy API session already running on another host.</p><pre><code>{"import { SocketClient } from '@open-wa/socket-client'"}</code></pre><span className="landing-arrow-link">Connect with SocketClient <ArrowRight size={16} /></span></a></div>
-      </section>
-      <section className="landing-section" aria-labelledby="guides-heading"><div className="landing-section-heading"><h2 id="guides-heading">Build on your first message</h2><a className="landing-arrow-link" href={DOCS_PATHS.overview}>All documentation <ArrowRight size={16} /></a></div><div className="landing-guides">{guideGroups.map(group => <article key={group.title}><group.icon size={24} /><h3>{group.title}</h3><p>{group.description}</p><div>{group.links.map(([label,href]) => <a key={href} className="landing-arrow-link" href={href}>{label}<ArrowRight size={15} /></a>)}</div></article>)}</div></section>
-      <section className="landing-license"><ShieldCheck size={30} /><div><h2>Choose a license for the features you need</h2><p>Check which features need Restricted or Insiders access, including their account requirements and current limitations, before you buy.</p></div><a className="landing-button ow-license-foil" href={DOCS_PATHS.licensedFeatures}>Compare licensed features <ArrowRight size={16} /></a></section>
-      <section className="landing-section" aria-labelledby="faq-heading" id="faq">
-        <div className="landing-section-heading"><h2 id="faq-heading">Questions about the WhatsApp API</h2><a className="landing-arrow-link" href="/docs/licensing/pricing">Pricing and licensing <ArrowRight size={16} /></a></div>
-        <div className="landing-faq">{HOMEPAGE_FAQS.map(({ question, answer, href, label }) => <article key={question}><h3>{question}</h3><p>{answer}</p><a className="landing-arrow-link" href={href}>{label}<ArrowRight size={15} /></a></article>)}</div>
-      </section>
-      <GrowthMetricsPreference />
-      <footer className="landing-footer"><div><strong>OpenWA at openwa.dev</strong><span>WhatsApp automation on your own infrastructure. <a href={DOCS_PATHS.releases}>Version {CURRENT_VERSION}</a></span></div><nav aria-label="Footer"><a href={DOCS_PATHS.overview}>Documentation</a><a href="https://www.npmjs.com/package/@open-wa/wa-automate">@open-wa/wa-automate ↗</a><a href={REPO_URL}>GitHub ↗</a><a href="https://discord.gg/dpan7EYE3t">Community ↗</a><a href={DOCS_PATHS.licensedFeatures}>Licensing</a></nav></footer>
-    </main>
-  </HomeLayout>;
+
+        <div className="mcp-events">
+          <h3>MCP Events</h3>
+          <p>Poll, stream, or subscribe by webhook.</p>
+          <dl>
+            {mcpEvents.map(([name, description]) => (
+              <div key={name}>
+                <dt><code>{name}</code></dt>
+                <dd>{description}</dd>
+              </div>
+            ))}
+          </dl>
+          <a href="/docs/guides/mcp-events">Read the MCP Events guide ↗</a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function HeroActions() {
+  return (
+    <div className="hero-actions">
+      <CopyButton value={starterPrompt} label="Copy setup prompt" className="btn solid" />
+      <a className="btn ghost" href={docs}>Read the docs</a>
+    </div>
+  );
+}
+
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+  const Icon = next === 'light' ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      className="theme"
+      aria-label={'Switch to ' + next + ' mode'}
+      onClick={() => setTheme(next)}
+    >
+      <Icon size={14} aria-hidden="true" /> {next === 'light' ? 'Light' : 'Dark'}
+    </button>
+  );
+}
+
+function SetupBox({ kind }: { kind: Start }) {
+  const setup = starts[kind];
+
+  return (
+    <div className="start">
+      <div className="start-toolbar">
+        <span className="setup-label">{setup.label}</span>
+        <CopyButton
+          className="btn small ghost"
+          label={setup.copyLabel}
+          value={setup.text}
+          onCopied={kind === 'cli'
+            ? () => recordGrowthEvent({ event: 'setup_command_copy', source: 'homepage', setup: 'undecided' })
+            : undefined}
+        />
+      </div>
+      <div className="start-body" tabIndex={0} role="region" aria-label={setup.label}>
+        <pre>{setup.text}</pre>
+      </div>
+      <p className="start-note">{setup.note}</p>
+    </div>
+  );
+}
+
+const exeDevPrompt = [
+  'Set up open-wa Easy API on this exe.dev VM from the latest published @open-wa/wa-automate npm release. Resolve the version once and pin it for restarts. Use Node.js 22.21.1 or newer and a supported browser.',
+  'Follow https://openwa.dev/docs/getting-started/easy-api and https://openwa.dev/docs/operations/security-and-deployment. Run it as a systemd service with a dedicated working directory on the persistent disk. Keep the session there and store a generated WA_API_KEY in a file readable only by the service user.',
+  'Bind Easy API to 127.0.0.1:8080. Point the exe.dev HTTPS proxy at port 8080 and keep it private. Verify the service starts, then tell me how to open the private /dashboard/ and link my own account by QR. Treat pairing as pending until I scan. Keep the API key and pairing data out of your reply.',
+].join('\n\n');
+const exeDevDeployUrl = 'https://exe.dev/new?' + new URLSearchParams({ prompt: exeDevPrompt });
+const dockerGuide = '/docs/getting-started/docker';
+
+function DeploymentOptions() {
+  return (
+    <section className="deployment-options" id="deploy" aria-labelledby="deploy-title">
+      <h3 id="deploy-title">Deploy open-wa</h3>
+      <ul className="deploy-grid">
+        <li>
+          <h4>exe.dev</h4>
+          <p>Shelley sets up Easy API on a private VM. You link your WhatsApp account.</p>
+          <a className="btn ghost small" href={exeDevDeployUrl}>Deploy on exe.dev ↗</a>
+        </li>
+        <li>
+          <h4>DigitalOcean</h4>
+          <p>Start with a Docker Droplet, then install open-wa with the Docker guide.</p>
+          <a className="btn ghost small" href="https://marketplace.digitalocean.com/apps/docker">Create a Docker Droplet ↗</a>
+        </li>
+        <li>
+          <h4>Your own server</h4>
+          <p>Run the open-wa Docker image with a persistent session volume.</p>
+          <a className="btn ghost small" href={dockerGuide}>Open the Docker guide ↗</a>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+export function LandingPage() {
+  const body = useRef<HTMLElement>(null);
+  const navigation = useRef<HTMLElement>(null);
+  const [activeSection, setActiveSection] = useState<string>('readme');
+
+  useEffect(() => {
+    const content = Array.from(body.current?.querySelectorAll<HTMLElement>(':scope > section[id]') ?? []);
+    let frame = 0;
+
+    function update() {
+      const top = (navigation.current?.offsetHeight ?? 48) + 12;
+      let active = content[0]?.id ?? 'readme';
+      for (const section of content) {
+        if (section.getBoundingClientRect().top > top) break;
+        active = section.id;
+      }
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+        const target = content.find((section) => '#' + section.id === window.location.hash);
+        active = target?.id ?? content.at(-1)?.id ?? active;
+      }
+      setActiveSection(active);
+    }
+
+    function scheduleUpdate() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(update);
+    }
+
+    update();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('hashchange', scheduleUpdate);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('hashchange', scheduleUpdate);
+    };
+  }, []);
+
+  return (
+    <div className="openwa-home">
+      <a className="skip" href="#main">Skip to content</a>
+      <div className="page">
+        <header className="cover">
+          <a className="brand" href="/" aria-label="open-wa home">
+            <img src="/logo.png" width={22} height={22} alt="" /> open-wa
+          </a>
+          <div className="cover-art" aria-hidden="true">
+            <img src={chatGlass} alt="" fetchPriority="high" />
+          </div>
+          <div className="hero">
+            <h1>Turn a WhatsApp account into an API.</h1>
+            <p>An open-source Node.js toolkit for automating WhatsApp Web on your own server.</p>
+            <HeroActions />
+          </div>
+          <div className="cover-foot">
+            <nav aria-label="Project">
+              <a href={REPO_URL}>GitHub</a><a href={NPM_PACKAGE_URL}>npm</a><a href="/llms.txt">llms.txt</a>
+            </nav>
+            <ThemeToggle />
+          </div>
+        </header>
+
+        <div className="readme">
+          <nav className="tabs" aria-label="Sections" ref={navigation}>
+            {sections.map(([id, label]) => (
+              <a key={id} href={'#' + id} aria-current={activeSection === id ? 'location' : undefined}>{label}</a>
+            ))}
+            <a className="nav-source" href={REPO_URL}>GitHub <span aria-hidden="true">↗</span></a>
+          </nav>
+
+          <main id="main" className="body" ref={body}>
+            <section id="readme" aria-labelledby="readme-title">
+              <h2 className="sr-only" id="readme-title">Readme</h2>
+              <div className="setup-stack">
+                <SetupBox kind="prompt" />
+                <SetupBox kind="cli" />
+                <DeploymentOptions />
+              </div>
+            </section>
+
+            <section id="features" aria-labelledby="features-title">
+              <h2 className="sr-only" id="features-title">Features</h2>
+              <FeatureDemos />
+              <a className="feature-reference" href={DOCS_PATHS.referenceClient}>Browse the API reference ↗</a>
+            </section>
+
+            <Playground />
+            <EasyApiMcpSection />
+
+            <section id="agents" aria-labelledby="agents-title">
+              <h2 className="label" id="agents-title">Build with a coding agent</h2>
+              <div className="agents">
+                <figure className="session">
+                  <figcaption>Example agent session</figcaption>
+                  <div className="session-body mono">
+                    <p className="ask"><b aria-hidden="true">&gt;</b> Confirm salon bookings with reply buttons and answer WhatsApp calls with a greeting.</p>
+                    <div className="steps">
+                      {session.map(([tool, arg]) => <div key={arg}><b>{tool}</b><span>{arg}</span></div>)}
+                    </div>
+                    <p className="done">The bot sends Confirm and Reschedule buttons and plays greeting.wav on incoming calls.</p>
+                  </div>
+                </figure>
+                <div className="columns">
+                  {agentColumns.map((column) => (
+                    <div className="column" key={column.title}>
+                      <h3>{column.title}</h3>
+                      <p>{column.description}</p>
+                      <a href={column.url}>{column.link} ↗</a>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <details className="agent-setup">
+                <summary>Connect your agent to the docs</summary>
+                <div className="setup-stack">
+                  <SetupBox kind="mcp" />
+                  <SetupBox kind="llms" />
+                </div>
+              </details>
+            </section>
+
+            <section id="pricing" aria-labelledby="pricing-title">
+              <div className="plans flip">
+                <div>
+                  <h2 id="pricing-title">Free to run</h2>
+                  <p>Send and receive messages in existing chats for free. A license unlocks features such as interactive messages and calls for one number.</p>
+                </div>
+                <a className="btn solid" href={pricing}>View pricing</a>
+              </div>
+            </section>
+
+            <section id="faq" aria-labelledby="faq-title">
+              <h2 className="label" id="faq-title">WhatsApp API FAQ</h2>
+              <div className="faq-list">
+                {HOMEPAGE_FAQS.map(({ question, answer, href, label }) => (
+                  <details className="faq-item" key={question}>
+                    <summary>{question}</summary>
+                    <p>{answer}</p>
+                    <a href={href}>{label} ↗</a>
+                  </details>
+                ))}
+              </div>
+            </section>
+
+          </main>
+
+          <footer className="foot">
+            <div className="footer-actions"><HeroActions /></div>
+            <p>open-wa (OpenWA) is an independent open-source project, published since 2019.</p>
+            <nav aria-label="Footer">
+              <a href={docs}>Docs</a>
+              <a href={DOCS_PATHS.projectBuilder}>Create a project</a>
+              <a href={pricing}>Pricing</a>
+              <a href={REPO_URL}>GitHub</a>
+              <a href={REPO_URL + '/releases'}>Releases</a>
+              <a href="/openwa">About OpenWA</a>
+              {otherHomepages('en').map(({ locale, href, name }) => (
+                <a key={locale} href={href} hrefLang={LOCALE_TAGS[locale]} lang={LOCALE_TAGS[locale]}>{name}</a>
+              ))}
+            </nav>
+            <div className="metrics"><GrowthMetricsPreference /></div>
+          </footer>
+        </div>
+      </div>
+    </div>
+  );
 }

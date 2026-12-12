@@ -1,0 +1,90 @@
+---
+title: Terima pesan
+seoTitle: "Terima pesan WhatsApp lewat webhook atau Node.js | open-wa"
+description: "Pilih cara kode Anda menerima pesan WhatsApp masuk, lewat onMessage di Node.js, stream event, atau webhook, lalu atur cara tersebut."
+sourceHash: 8b70fad9c2245afe185e4d83fe36ceeb55a9f487
+---
+
+# Terima pesan
+
+Ada tiga cara untuk menerima pesan masuk. Pilih sesuai tempat kode Anda berjalan.
+
+| Kode Anda | Gunakan | Alasannya |
+| --- | --- | --- |
+| Berjalan di Node.js dan memulai sesi dengan `create()` | `client.onMessage` | Handler berjalan di proses yang sama. Tidak ada koneksi jaringan tambahan yang perlu diamankan. |
+| Berjalan di mana saja dan mempertahankan koneksi ke Easy API | Stream event, `GET /api/events` | Cukup satu request HTTP yang tetap terbuka. Anda tidak perlu membuka akses dari internet. |
+| Berupa backend, CRM, atau alat no-code yang menerima request HTTP | Webhook | open-wa memanggil URL Anda, dengan percobaan ulang dan opsi pengiriman persisten. |
+
+Ketiganya mengirim objek pesan yang sama. `from` adalah chat tujuan balasan, `body` berisi teks (atau `caption` untuk keterangan media), dan `id` mengidentifikasi pesan. `fromMe` bernilai `true` jika akun tertaut mengirim pesan tersebut. Lihat [model data](/docs/concepts/data-models) untuk semua kolom.
+
+## Di Node.js, gunakan onMessage [#in-nodejs-onmessage]
+
+```ts title="bot.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support' });
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  console.log(`${message.from}: ${message.body}`);
+  if (message.body?.toLowerCase() === 'hours') {
+    await client.reply(message.from, 'We are open 9am to 5pm, Monday to Friday.', message.id);
+  }
+});
+```
+
+[`onMessage`](/docs/reference/client/events#message) terpanggil untuk pesan yang dikirim orang lain kepada Anda. Gunakan [`onAnyMessage`](/docs/reference/client/events#anymessage) jika Anda juga perlu menangani pesan dari akun tertaut. Gunakan [`onAck`](/docs/reference/client/events#ack) untuk melacak status pesan sampai dan dibaca. [Referensi listener event](/docs/reference/client/events) mencantumkan setiap listener beserta payload-nya. Setiap listener mengembalikan handle dengan `off()` untuk menghentikannya. Listener menerima opsi antrean seperti `{ concurrency: 1 }` jika Anda perlu menangani pesan satu per satu. Lihat [praktik terbaik](/docs/operations/best-practices).
+
+Untuk contoh bot lengkap, lihat [Jalankan bot dukungan](/docs/build/support-bot). Aplikasi Node.js yang terhubung ke Easy API jarak jauh bisa memakai nama listener yang sama lewat [SocketClient](/docs/guides/socket-client).
+
+## Lewat HTTP, gunakan stream event [#over-http-the-event-stream]
+
+Easy API mengalirkan event sebagai [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). Pilih event yang Anda inginkan dengan `topics`.
+
+```bash
+curl --no-buffer "http://127.0.0.1:8080/api/events?topics=message.received,ack.changed" \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+Setiap event tiba sebagai satu frame.
+
+```text
+id: 42
+event: message.received
+data: {"id":"42","event":"message.received","payload":{"message":{"id":"false_447700900123@c.us_3EB0C7D5E4A1B2","from":"447700900123@c.us","body":"hours","fromMe":false}},"ts":1763560000123,"sessionId":"support"}
+```
+
+Pesan tersedia di `payload.message`. [Payload stream `message.received`](/docs/reference/event-contracts/generated/sse_message_received) mendefinisikan setiap kolom. Hilangkan `topics` untuk menerima semua event. Stream tidak memutar ulang event yang terlewat saat koneksi terputus. Segera sambungkan kembali. Jika event tidak boleh terlewat, gunakan webhook dengan pengiriman persisten. Sebagian besar bahasa pemrograman memiliki klien SSE. Di browser, `EventSource` tidak bisa mengirim header, jadi tambahkan `?api_key=` ke URL dan gunakan hanya dari halaman tepercaya.
+
+Untuk membalas, panggil [`sendText`](/docs/reference/client/messages#sendtext) lewat HTTP dengan ID chat pengirim.
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":"We are open 9am to 5pm."}'
+```
+
+## Untuk backend, gunakan webhook [#to-your-backend-a-webhook]
+
+Muat plugin webhook di `wa.config.js`. open-wa akan mengirim setiap event ke URL Anda melalui `POST`.
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://receiver.example/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+  },
+};
+```
+
+[Terima webhook WhatsApp dengan Node.js dan Express](/docs/guides/receive-webhooks) menjelaskan cara membuat penerima, contoh request untuk mengujinya, struktur pembungkus, dan percobaan ulang. [Payload webhook `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) mendefinisikan setiap kolom. [Contoh bot Python](/docs/build/whatsapp-bot-python) menunjukkan bot webhook yang lengkap.
+
+## Panduan terkait [#related]
+
+- [Tipe pesan dan event](/docs/guides/messages) untuk balasan, mention, dan konfirmasi pengiriman
+- [Grup dan pesan pribadi](/docs/guides/group-filtering) untuk menyaring chat grup
+- [ID chat](/docs/guides/chatid-primer) untuk format `@c.us`, `@g.us`, dan `@lid`

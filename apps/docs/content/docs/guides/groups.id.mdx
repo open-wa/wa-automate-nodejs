@@ -1,0 +1,63 @@
+---
+title: Grup
+description: Buat grup, tambah dan kelola peserta, bagikan tautan undangan, serta tanggapi orang yang bergabung atau keluar.
+sourceHash: 00a81dc819f88b028e1a0d692449aa3e00ff92ae
+---
+
+# Grup
+
+WhatsApp menetapkan ID grup. Simpan ID lengkap yang Anda dapat dari metode atau pesan karena nama maupun nomor peserta tidak menentukan ID grup. [Pengantar ID chat](/docs/guides/chatid-primer) menjelaskan format ID dan tautan undangan. Contoh ini mengasumsikan Anda sudah memiliki `client` dari `create()`.
+
+Untuk grup tertaut, tindakan admin di tingkat komunitas, dan Pengumuman, lihat [kelola komunitas WhatsApp dengan open-wa](/docs/guides/communities).
+
+## Buat grup [#create-a-group]
+
+`createGroup` memerlukan [lisensi](/docs/licensing/pricing). Metode ini mengembalikan objek berisi `gid` grup baru, atau `null` jika grup tidak dibuat. Akun juga harus punya izin untuk menambahkan setiap kontak yang Anda cantumkan.
+
+```ts
+const created = await client.createGroup('Support updates', ['447700900000@c.us']);
+if (!created?.gid) throw new Error('The group was not created');
+
+const groupId = created.gid;
+```
+
+## Kelola peserta [#manage-participants]
+
+`addParticipant`, `removeParticipant`, `promoteParticipant`, dan `demoteParticipant` mengubah satu peserta dalam satu pemanggilan. Akun harus menjadi admin grup. Setiap metode hanya mengembalikan `true` jika perubahan berhasil.
+
+```ts
+const added = await client.addParticipant(groupId, '447700900000@c.us');
+if (!added) console.error('The participant was not added');
+```
+
+[Referensi metode grup](/docs/reference/client/groups#addparticipant) memuat signature lengkap. Untuk menanggapi hanya pesan dari grup tertentu, lihat [penyaringan grup](/docs/guides/group-filtering).
+
+## Tautan undangan [#invite-links]
+
+`getGroupInviteLink` mengembalikan tautan yang bisa digunakan orang untuk bergabung. Tautan ini terpisah dari ID grup. `revokeGroupInviteLink` membatalkan tautan saat ini agar Anda bisa membagikan tautan baru. Bergabung ke grup lewat tautan dengan `joinGroupViaLink` memerlukan [lisensi](/docs/licensing/pricing). Jika berhasil, metode ini menghasilkan ID grup.
+
+```ts
+const inviteUrl = await client.getGroupInviteLink(groupId);
+const result = await client.joinGroupViaLink(inviteUrl);
+
+if (typeof result === 'string') console.log('Joined group:', result);
+else console.error('The invite did not return a group ID:', result);
+```
+
+Di Easy API, `joinGroupViaLink` juga menerima `returnChatObj` agar hasilnya berupa chat sebagai pengganti ID.
+
+## Baca dan ubah detail grup [#read-and-change-group-details]
+
+Lihat [referensi metode grup](/docs/reference/client/groups) untuk `getGroupInfo`, `getGroupMembers`, `getGroupAdmins`, `setGroupTitle`, `setGroupDescription`, `setGroupIcon`, dan pengaturan khusus admin, beserta route Easy API untuk masing-masing metode.
+
+## Tanggapi perubahan keanggotaan [#react-to-membership-changes]
+
+`onParticipantsChanged` memantau satu grup. `onGlobalParticipantsChanged` memantau semua grup yang diikuti akun:
+
+```ts
+client.onGlobalParticipantsChanged((change) => {
+  console.log(change.groupId, change.action, change.participantIds, change.by);
+});
+```
+
+Nilai `action` adalah salah satu dari `add`, `remove`, `promote`, `demote`, `invite`, atau `leave`. Field `by` menunjukkan peserta yang melakukan perubahan jika diketahui. Setiap callback menjelaskan satu perubahan. Simpan catatan anggota grup sendiri jika langkah berikutnya memerlukan daftar lengkap. Lewat HTTP, perubahan yang sama diterima sebagai event `group.participants.changed.global`. Lihat [terima pesan](/docs/guides/receive-messages).

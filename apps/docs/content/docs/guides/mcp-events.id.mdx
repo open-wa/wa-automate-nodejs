@@ -1,0 +1,141 @@
+---
+title: Pantau chat dari ChatGPT
+seoTitle: "ChatGPT memantau dan membalas chat WhatsApp | open-wa"
+description: "Dengan MCP Events, ChatGPT berlangganan pembaruan WhatsApp, memantau chat, lalu membalas sesuai instruksi Anda."
+sourceHash: 8fbe2597134af4a2f943289c38ee20fa2c0e3f63
+---
+
+MCP Events memungkinkan ChatGPT Work memantau percakapan WhatsApp dan bertindak saat pembaruan tiba. Misalnya, “Pantau percakapan dengan pelanggan ini. Kalau mereka meminta penawaran, buat draf balasan berdasarkan daftar harga kita.”
+
+## Aktifkan endpoint [#enable-the-endpoint]
+
+Jalankan Easy API dengan kunci API dan [MCP aktif](/docs/guides/mcp):
+
+```json
+{
+  "apiKey": "your-private-api-key",
+  "mcp": { "enabled": true }
+}
+```
+
+ChatGPT login ke endpoint dengan OAuth. Tambahkan alamat HTTPS publik `/mcp` sebagai server MCP kustom di ChatGPT, lalu pilih OAuth. open-wa menampilkan halaman persetujuan:
+
+1. Pilih **Get a one-time code**. Halaman menampilkan ID request, misalnya `5CWP`.
+2. Cari kode untuk request tersebut. open-wa menuliskannya ke log dan mengirimkannya ke webhook jika sudah dikonfigurasi.
+3. Masukkan kode dan pilih **Approve**.
+
+Kode hanya bisa dipakai sekali untuk request tersebut dan kedaluwarsa setelah sepuluh menit. Proxy atau tunnel di depan open-wa dapat membaca halaman itu. Kode yang terlihat di sana tidak bisa dipakai ulang. Anda juga bisa menyetujui dengan kunci Easy API. Gunakan cara itu hanya pada koneksi yang Anda percayai. Klien MCP lain dapat mengirim kunci di header `X-API-Key`.
+
+Untuk menerima kode di WhatsApp, atur `sendToSelf`. open-wa akan mengirimkannya ke chat **Message yourself** pada akun itu:
+
+```js title="wa.config.mjs"
+mcp: {
+  enabled: true,
+  oauth: {
+    approvalCode: {
+      log: true,
+      webhook: true,
+      webhookUrl: 'https://automation.example.com/open-wa',
+      webhookSecret: process.env.WA_APPROVAL_WEBHOOK_SECRET,
+      sendToSelf: true,
+    },
+  },
+},
+```
+
+Webhook menerima event `mcp.oauth.approval_requested`. Jika `webhookSecret` diatur, open-wa menandatanganinya dengan Standard Webhooks. Jika `webhookUrl` tidak diatur, open-wa memakai pengaturan tingkat atas `webhook`. open-wa tidak menerbitkan kode sebagai event MCP, sehingga klien yang sudah terhubung tidak bisa menyetujui klien lain.
+
+Endpoint menyediakan MCP 2.0 dengan revisi protokol `2026-07-28`. Langganan event tersedia di chat ChatGPT Work versi web, chat Work di desktop dengan Cloud dipilih, serta dot. Untuk menjalankan endpoint di satu komputer dengan alamat HTTPS tetap, baca [Jalankan open-wa untuk ChatGPT di satu komputer](/docs/guides/chatgpt-always-on).
+
+open-wa mengumumkan event berikut bersama tool-nya:
+
+| Event | Kapan diterima | Filter langganan |
+| --- | --- | --- |
+| [`message.received`](/docs/reference/event-contracts/generated/mcp_message_received) | Pesan masuk baru, selain pesan yang dikirim oleh akun ini | `chatId` opsional yang harus sama persis |
+| [`ack.changed`](/docs/reference/event-contracts/generated/mcp_ack_changed) | Konfirmasi status pesan berubah | `chatId` opsional yang harus sama persis. Snapshot tanpa field itu tidak cocok |
+| [`session.state.changed`](/docs/reference/event-contracts/generated/mcp_session_state_changed) | Status sesi tertaut berubah | Tanpa argumen |
+
+Gunakan ID percakapan dari event open-wa. ID chat bisa berupa ID berbasis nomor telepon seperti `447700900123@c.us` atau ID tertaut yang berakhiran `@lid`. Beri tahu ChatGPT apa yang harus dipantau dan tindakan yang harus diambil. ChatGPT mengelola `events/subscribe`, perpanjangan, dan `events/unsubscribe`.
+
+## Izinkan asisten menangani percakapan [#let-the-assistant-handle-a-conversation]
+
+Tool ini membantu asisten membaca dan membalas percakapan:
+
+| Tool | Fungsi |
+| --- | --- |
+| `media.getForMessage` | Membuka foto, pesan suara, video, atau dokumen dari sebuah pesan berdasarkan `messageId`. Foto dan pesan suara dikembalikan sebagai konten gambar dan audio. |
+| `messages.sendAttachment` | Mengirim file yang dipegang ChatGPT, seperti gambar buatannya, ke chat. ChatGPT memberikan file melalui `openai/fileParams`. |
+| `messages.sendText` | Mengirim balasan teks. |
+| `automation.getStatus`, `automation.pause`, `automation.resume` | Menampilkan status jeda, menjeda, atau melanjutkan otomatisasi untuk satu chat. |
+
+Saat Anda membalas chat dari aplikasi WhatsApp di ponsel atau komputer, open-wa menjeda `message.received` untuk chat itu selama 30 menit. Asisten tidak menerima pesan baru dari chat selama Anda menanganinya. Pesan yang dikirim open-wa tidak memulai jeda. Atur durasinya dengan `mcp.events.operatorPauseMs`, atau isi `0` untuk menonaktifkan jeda.
+
+ChatGPT menentukan apakah event memulai tugas dan apakah balasan perlu persetujuan Anda. Batas itu mengikuti paket ChatGPT dan pengaturan workspace Anda, di luar pengaturan open-wa.
+
+## Klien MCP lain [#other-mcp-clients]
+
+Endpoint mengimplementasikan ekstensi MCP Events (`io.modelcontextprotocol/events`) dan mengumumkannya di `server/discover`. Setiap event mendukung ketiga mode pengiriman, jadi klien yang tidak dapat menerima callback tetap bisa mengikuti pembaruan WhatsApp:
+
+| Mode | Metode | Cocok untuk |
+| --- | --- | --- |
+| Poll | `events/poll` | Skrip, tugas cron, dan agen lokal. Pemanggilan pertama dengan `cursor: null` mengembalikan cursor. Kirim kembali cursor pada setiap pemanggilan. open-wa menyarankan polling setiap lima detik. |
+| Push | `events/stream` | Klien yang berjalan lama. Satu request per langganan tetap terbuka sebagai stream server-sent event, dengan heartbeat setiap 30 detik. Anda bisa meminta interval lain (5–60 detik). |
+| Webhook | `events/subscribe` | Klien yang di-host dengan callback HTTPS publik, seperti ChatGPT. |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "events/poll",
+  "params": {
+    "name": "message.received",
+    "arguments": { "chatId": "447700900123@c.us" },
+    "cursor": null
+  }
+}
+```
+
+Kirim header `Mcp-Name` berisi nama event pada `events/poll`, `events/stream`, `events/subscribe`, dan `events/unsubscribe`. Jika nilai header tidak cocok dengan `params.name`, open-wa menolak request dengan `HeaderMismatch`.
+
+## Payload dan pengiriman [#payloads-and-delivery]
+
+Pembaruan pesan memuat `sessionId`, `messageId`, `chatId` opsional, `from`, `body`, dan `truncated`. Teks pesan dibatasi hingga 4.000 karakter. ChatGPT bisa memanggil `messages.get` dengan `messageId` untuk membaca isi pesan lengkap yang tersedia. Konfirmasi status memuat ID pesan, nilai konfirmasi, dan ID percakapan jika tersedia. Pembaruan status memuat status saat ini dan status sebelumnya jika tersedia.
+
+Setiap event memiliki `eventId` yang tetap. Untuk `message.received`, nilainya adalah ID pesan WhatsApp. Untuk `ack.changed`, nilainya terdiri dari ID pesan dan nilai konfirmasi. Gunakan ID ini untuk membuang duplikat dalam satu langganan.
+
+open-wa memverifikasi callback sebelum mengirim data WhatsApp. open-wa menandatangani setiap request dengan secret dari klien, memvalidasi tujuan HTTPS publik pada setiap koneksi, dan menolak pengalihan. Response HTTP yang berhasil mengonfirmasi bahwa request sudah diterima.
+
+open-wa mencoba ulang pengiriman yang gagal sebanyak lima kali dalam waktu sekitar 15 menit, dengan `webhook-id` yang sama. Percobaan berhenti setelah response `410` atau `413`. Webhook bisa terkirim dua kali atau di luar urutan. Pengiriman lewat poll dan stream tiba secara berurutan.
+
+Jika perpanjangan menyertakan secret penandatanganan baru, open-wa menandatangani request dengan secret lama dan baru selama sepuluh menit. Jika kunci API berubah atau jenis event ditarik, pelanggan webhook menerima envelope `terminated` yang ditandatangani. Pelanggan stream menerima pesan `notifications/events/terminated`.
+
+## Cursor dan pemutaran ulang [#cursors-and-replay]
+
+Setiap pengiriman menyertakan `cursor`. Simpan cursor terbaru. Kirim kembali cursor saat melakukan polling, menyambungkan ulang stream, atau memperpanjang langganan webhook. open-wa akan mengirim ulang event yang terlewat. open-wa menyimpan event terbaru selama `retentionMs`, dengan nilai default 15 menit.
+
+Jika cursor lebih lama dari masa tersebut, atau `maxAgeMs` menghentikan pemutaran ulang, response menetapkan `truncated: true` dan memberikan cursor baru. Setelah itu, baca status saat ini dengan tool.
+
+Event terbaru, langganan, dan pengiriman tertunda disimpan di file SQLite privat dalam `.open-wa/`, sehingga cursor tetap berlaku setelah proses dimulai ulang. Saat menjalankan open-wa di kontainer, letakkan direktori itu di penyimpanan persisten. open-wa tidak bisa memulihkan event yang terjadi saat sedang offline.
+
+## Pengaturan langganan [#subscription-settings]
+
+```json
+{
+  "mcp": {
+    "enabled": true,
+    "events": {
+      "enabled": true,
+      "storePath": ".open-wa/mcp-events.sqlite",
+      "lifetimeMs": 86400000,
+      "retentionMs": 900000,
+      "operatorPauseMs": 1800000
+    }
+  }
+}
+```
+
+`retentionMs` mengatur berapa lama event terbaru tersedia untuk diputar ulang, maksimal satu hari. Secara default, masa berlaku yang diberikan untuk webhook adalah satu hari. open-wa mengembalikan `refreshBefore` agar ChatGPT bisa memperpanjangnya. Permintaan masa berlaku yang lebih singkat dipenuhi. Request tanpa kedaluwarsa tetap mendapat masa berlaku terbatas. Atur `mcp.events.enabled` ke `false` untuk menyediakan tool tanpa langganan.
+
+[Baca kontrak event yang dihasilkan](/docs/reference/event-contracts) atau [unduh AsyncAPI](/asyncapi.json).
+
+OpenAI MCP Extensions SDK menyediakan tampilan sidebar, handler file, fitur penyebutan, dan formulir. Integrasi ini mengimplementasikan metode standar MCP Events tanpa memerlukan SDK antarmuka tersebut. [Ekstensi MCP Events](https://modelcontextprotocol.io/extensions/events/overview). [Persyaratan OpenAI MCP Events](https://developers.openai.com/plugins/build/mcp-events), [OpenAI MCP Extensions](https://github.com/openai/mcp-extensions).

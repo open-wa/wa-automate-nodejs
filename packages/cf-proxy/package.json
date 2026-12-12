@@ -1,7 +1,7 @@
 {
   "name": "@open-wa/cf-proxy",
   "version": "5.0.0",
-  "description": "Cloudflare Worker Reverse-Tunnel Proxy for Open-WA Sessions",
+  "description": "Cloudflare Worker Reverse-Tunnel Proxy for open-wa Sessions",
   "main": "./src/index.ts",
   "type": "module",
   "scripts": {

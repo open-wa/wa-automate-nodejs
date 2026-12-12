@@ -1,0 +1,25 @@
+{
+  "title": "Plugins",
+  "icon": "Puzzle",
+  "defaultOpen": false,
+  "pages": [
+    "---Primeros pasos---",
+    "getting-started",
+    "security-model",
+    "reference-plugin-walkthrough",
+    "---Ejemplos---",
+    "example-dictation",
+    "example-moderation",
+    "---Referencia---",
+    "plugin-input",
+    "hooks-reference",
+    "plugin-client",
+    "---Avanzado---",
+    "dashboard-pages",
+    "hono-routes",
+    "ai-tools",
+    "external-api-patterns",
+    "---Publicación---",
+    "publishing"
+  ]
+}

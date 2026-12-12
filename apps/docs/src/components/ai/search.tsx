@@ -21,6 +21,8 @@ import { Markdown } from '../markdown';
 import { Presence } from '@radix-ui/react-presence';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import type { ChatUIMessage, SearchTool } from '../../routes/api.chat';
+import { localizePath } from '../../lib/i18n';
+import { useLocale, useUiStrings } from '../../lib/ui-strings';
 
 const Context = createContext<{
   open: boolean;
@@ -32,6 +34,7 @@ const Context = createContext<{
 
 export function AISearchPanelHeader({ className, ...props }: ComponentProps<'div'>) {
   const { setOpen } = useAISearchContext();
+  const t = useUiStrings().askAi;
 
   return (
     <div
@@ -42,14 +45,14 @@ export function AISearchPanelHeader({ className, ...props }: ComponentProps<'div
       {...props}
     >
       <div className="flex-1 px-3 py-3">
-        <p className="mb-1 text-sm font-bold text-foreground">Ask open-wa docs</p>
+        <p className="mb-1 text-sm font-bold text-foreground">{t.title}</p>
         <p className="text-xs text-secondary-foreground/80">
-          AI can be inaccurate, please verify the answers.
+          {t.disclaimer}
         </p>
       </div>
 
       <button
-        aria-label="Close"
+        aria-label={t.close}
         className={cn(
           buttonVariants({
             size: 'icon-sm',
@@ -68,6 +71,7 @@ export function AISearchPanelHeader({ className, ...props }: ComponentProps<'div
 export function AISearchInputActions() {
   const { messages, status, setMessages, regenerate, error } = useChatContext();
   const isLoading = status === 'streaming';
+  const t = useUiStrings().askAi;
 
   if (messages.length === 0) return null;
 
@@ -96,7 +100,7 @@ export function AISearchInputActions() {
           onClick={() => regenerate()}
         >
           <RefreshCw className="size-4" />
-          Try again
+          {t.tryAgain}
         </button>
       )}
       <button
@@ -121,6 +125,7 @@ export function AISearchInput(props: ComponentProps<'form'>) {
   const { status, sendMessage, stop } = useChatContext();
   const [input, setInput] = useState(() => localStorage.getItem(StorageKeyInput) ?? '');
   const isLoading = status === 'streaming' || status === 'submitted';
+  const t = useUiStrings().askAi;
   const onStart = (e?: SyntheticEvent) => {
     e?.preventDefault();
     const message = input.trim();
@@ -157,7 +162,7 @@ export function AISearchInput(props: ComponentProps<'form'>) {
     >
       <Input
         value={input}
-        placeholder={isLoading ? 'AI is answering...' : 'Ask a question'}
+        placeholder={isLoading ? t.answering : t.placeholder}
         autoFocus
         className="min-h-14 p-3"
         disabled={status === 'streaming' || status === 'submitted'}
@@ -184,7 +189,7 @@ export function AISearchInput(props: ComponentProps<'form'>) {
           onClick={stop}
         >
           <Loader2 className="size-4 animate-spin text-secondary-foreground" />
-          Abort Answer
+          {t.abort}
         </button>
       ) : (
         <button
@@ -272,6 +277,7 @@ const roleName: Record<string, string> = {
 };
 
 function Message({ message, ...props }: { message: ChatUIMessage } & ComponentProps<'div'>) {
+  const t = useUiStrings().askAi;
   let markdown = '';
   const searchCalls: UIToolInvocation<SearchTool>[] = [];
 
@@ -312,9 +318,9 @@ function Message({ message, ...props }: { message: ChatUIMessage } & ComponentPr
           >
             <SearchIcon className="size-4" />
             {call.state === 'output-error' || call.state === 'output-denied' ? (
-              <p className="text-destructive">{call.errorText ?? 'Failed to search'}</p>
+              <p className="text-destructive">{call.errorText ?? t.searchFailed}</p>
             ) : (
-              <p>{!call.output ? 'Searching...' : `${call.output.length} search results`}</p>
+              <p>{!call.output ? t.searching : t.results(call.output.length)}</p>
             )}
           </div>
         );
@@ -452,6 +458,8 @@ export function AISearchPanelList({ className, style, ...props }: ComponentProps
   const messages = chat.messages.filter((msg) => msg.role !== 'system');
   const { setOpen, available, retryAvailability } = useAISearchContext();
   const { setOpenSearch } = useSearchContext();
+  const t = useUiStrings().askAi;
+  const locale = useLocale();
 
   return (
     <List
@@ -465,13 +473,13 @@ export function AISearchPanelList({ className, style, ...props }: ComponentProps
     >
       {available === null ? (
         <div role="status" className="mx-3 rounded-xl border border-border bg-muted p-3 text-sm text-muted-foreground">
-          Checking Ask AI availability…
+          {t.checking}
         </div>
       ) : available === false || chat.error ? (
         <div className="mx-3 rounded-xl border border-border bg-muted p-3 text-foreground">
-          <p className="mb-1 text-xs font-semibold text-muted-foreground">Ask AI unavailable</p>
+          <p className="mb-1 text-xs font-semibold text-muted-foreground">{t.unavailableLabel}</p>
           <p className="text-sm">
-            Ask AI is unavailable right now. Use docs search or the quick start guide instead.
+            {t.unavailable}
           </p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
             {available === false && (
@@ -480,7 +488,7 @@ export function AISearchPanelList({ className, style, ...props }: ComponentProps
                 className="rounded-md border border-border px-2 py-1 hover:bg-secondary"
                 onClick={retryAvailability}
               >
-                Try again
+                {t.tryAgain}
               </button>
             )}
             {available && chat.error && (
@@ -489,7 +497,7 @@ export function AISearchPanelList({ className, style, ...props }: ComponentProps
                 className="rounded-md border border-border px-2 py-1 hover:bg-secondary"
                 onClick={() => chat.regenerate()}
               >
-                Retry answer
+                {t.retry}
               </button>
             )}
             <button
@@ -500,28 +508,28 @@ export function AISearchPanelList({ className, style, ...props }: ComponentProps
                 setOpenSearch(true);
               }}
             >
-              Open search
+              {t.openSearch}
             </button>
             <a
               className="rounded-md border border-border px-2 py-1 hover:bg-secondary"
-              href="/docs/getting-started/quickstart"
+              href={localizePath('/docs/getting-started/quickstart', locale)}
               onClick={() => setOpen(false)}
             >
-              Open quick start
+              {t.openQuickstart}
             </a>
             <a
               className="rounded-md border border-border px-2 py-1 hover:bg-secondary"
-              href="/docs"
+              href={localizePath('/docs', locale)}
               onClick={() => setOpen(false)}
             >
-              Browse docs
+              {t.browseDocs}
             </a>
           </div>
         </div>
       ) : messages.length === 0 ? (
         <div className="flex size-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-muted p-6 text-center text-sm text-muted-foreground">
           <MessageCircleIcon fill="currentColor" stroke="none" />
-          <p onClick={(e) => e.stopPropagation()}>Ask about the current docs page or a runtime workflow.</p>
+          <p onClick={(e) => e.stopPropagation()}>{t.empty}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-4 px-3">

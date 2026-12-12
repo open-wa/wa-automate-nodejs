@@ -1,0 +1,60 @@
+---
+title: Batas laju dan risiko akun
+description: Atur laju pesan keluar dengan antrean dan ambil langkah yang aman jika WhatsApp membatasi akun.
+sourceHash: f8e0b08a2673a30e9e19d07f3a9649ef1e6a63a0
+---
+
+# Batas laju dan risiko akun
+
+WhatsApp tidak menerbitkan batas pengiriman otomatis dan dapat mengubahnya tanpa pemberitahuan. Karena itu, pengaturan open-wa tidak bisa menjamin akun bebas dari pembatasan. Antrean pengiriman mengatur laju trafik, tetapi pola pengiriman yang berisiko tetap bisa membuat akun dibatasi.
+
+<Callout type="warning">
+open-wa adalah alat tidak resmi dan tidak berafiliasi dengan WhatsApp atau Meta. Otomatisasi apa pun dapat terkena pembatasan atau pemblokiran. Untuk mengurangi risiko, kirim pesan hanya kepada orang yang telah memberi persetujuan, atur laju pengiriman, dan tangani kegagalan. Risiko tetap ada.
+</Callout>
+
+## Atur laju pengiriman dengan antrean [#pace-sends-with-a-queue]
+
+`concurrency` membatasi jumlah pengiriman yang berjalan bersamaan. Untuk memberi jarak antar pengiriman, atur juga intervalnya. Contoh ini memakai [`p-queue`](https://github.com/sindresorhus/p-queue#options) untuk mengizinkan paling banyak satu pengiriman dalam rentang 15 detik mana pun:
+
+```ts
+import PQueue from 'p-queue';
+import { create, SendTextError } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'paced-sender' });
+
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15_000, strict: true });
+
+async function enqueueSend(chatId: string, text: string) {
+  try {
+    return await sendQueue.add(() => client.sendText(chatId, text));
+  } catch (error) {
+    if (error instanceof SendTextError) console.error('Send failed', { chatId, code: error.code, outcome: error.outcome });
+    throw error;
+  }
+}
+
+await enqueueSend('447700900000@c.us', 'Hello');
+```
+
+Instal dependensi dengan `npm install @open-wa/wa-automate p-queue`. Jadwal ini hanya berlaku untuk proses ini, sehingga tidak berkoordinasi dengan sesi atau pengirim lain. Pilih interval yang sesuai dengan alur kerja dan orang yang Anda hubungi. Hentikan antrean jika WhatsApp membatasi akun.
+
+Untuk mengatur laju pekerjaan yang dipicu oleh pesan masuk, listener juga menerima opsi `interval` dan `intervalCap`. Lihat [praktik terbaik](/docs/operations/best-practices#queue-your-work).
+
+## Batasi alur kerja [#keep-the-workflow-bounded]
+
+- Ambil pekerjaan hanya dari sumber yang memiliki batas agar lonjakan tidak menimbulkan tumpukan pekerjaan tanpa batas.
+- Simpan status persetujuan dan penolakan bersama setiap pekerjaan. Keluarkan penerima yang memilih berhenti sebelum memasukkan pekerjaan ke antrean.
+- Kelola percobaan ulang di satu tempat. Jika antrean dan aplikasi sama-sama mencoba ulang kegagalan yang sama, trafik akan berlipat ganda.
+- Catat ID chat, operasi, hasil, dan galat. Jangan catat teks pesan atau kredensial.
+- Jeda antrean setelah terjadi kegagalan berulang dan minta seseorang menentukan kapan proses bisa dilanjutkan.
+- Jangan pernah mencoba ulang secara beruntun tanpa jeda. Jeda acak saja tidak menjamin bahwa pola pengiriman aman.
+
+## Jika akun dibatasi [#if-the-account-is-restricted]
+
+Tidak ada waktu tunggu baku. Hentikan otomatisasi, simpan peringatan atau galatnya, lalu tinjau persetujuan, panjang antrean, pengiriman duplikat, dan cara percobaan ulang dilakukan. Lanjutkan hanya jika Anda sudah memiliki rencana pengiriman yang lebih lambat dan batas yang jelas. Menunggu saja tidak menjamin akun sudah bebas dari pembatasan.
+
+## Topik terkait [#related]
+
+- [Pola agen AI](/docs/guides/ai-agent-patterns)
+- [Jenis pesan dan event](/docs/guides/messages)
+- [Praktik terbaik](/docs/operations/best-practices)

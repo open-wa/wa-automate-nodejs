@@ -1,0 +1,60 @@
+---
+title: Limites de envio e risco para a conta
+description: Controle o ritmo dos envios com uma fila e saiba o que fazer quando o WhatsApp restringir uma conta.
+sourceHash: f8e0b08a2673a30e9e19d07f3a9649ef1e6a63a0
+---
+
+# Limites de envio e risco para a conta
+
+O WhatsApp não divulga seus limites para envios automatizados e pode alterá-los sem aviso. Nenhuma configuração do open-wa garante que uma conta fique livre de restrições. Uma fila controla o ritmo dos envios, mas o risco depende também do padrão de envio.
+
+<Callout type="warning">
+O open-wa é um projeto não oficial e independente do WhatsApp e da Meta. Qualquer automação pode sofrer restrições ou banimento. Enviar mensagens apenas a quem concordou em receber, espaçar os envios e tratar falhas são medidas que reduzem o risco.
+</Callout>
+
+## Controle o ritmo dos envios com uma fila [#pace-sends-with-a-queue]
+
+A opção `concurrency` limita quantos envios podem ocorrer ao mesmo tempo. Para espaçá-los, configure também um intervalo. Este exemplo usa o [`p-queue`](https://github.com/sindresorhus/p-queue#options) para permitir no máximo um envio a cada janela de 15 segundos.
+
+```ts
+import PQueue from 'p-queue';
+import { create, SendTextError } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'paced-sender' });
+
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15_000, strict: true });
+
+async function enqueueSend(chatId: string, text: string) {
+  try {
+    return await sendQueue.add(() => client.sendText(chatId, text));
+  } catch (error) {
+    if (error instanceof SendTextError) console.error('Send failed', { chatId, code: error.code, outcome: error.outcome });
+    throw error;
+  }
+}
+
+await enqueueSend('447700900000@c.us', 'Hello');
+```
+
+Instale as dependências com `npm install @open-wa/wa-automate p-queue`. Esse agendamento vale apenas para o processo atual. As outras sessões e os outros remetentes não seguem o ritmo dessa fila. Escolha um intervalo adequado ao seu fluxo de trabalho e às pessoas que recebem as mensagens. Pare a fila se o WhatsApp restringir a conta.
+
+Para controlar o ritmo das tarefas disparadas por mensagens recebidas, use as opções `interval` e `intervalCap` dos listeners. Consulte [Boas práticas](/docs/operations/best-practices#queue-your-work).
+
+## Defina limites para o fluxo de trabalho [#keep-the-workflow-bounded]
+
+- Aceite tarefas apenas de uma origem com capacidade limitada. Assim, um pico não gera uma fila que cresce indefinidamente.
+- Registre o consentimento e a opção de deixar de receber mensagens em cada tarefa. Antes de enfileirar, exclua quem pediu para deixar de receber mensagens.
+- Centralize as novas tentativas. Quando a fila e a aplicação repetem a mesma operação após uma falha, o tráfego se multiplica.
+- Registre o ID do chat, a operação, o resultado e o erro. Deixe de fora o texto das mensagens e as credenciais.
+- Pause a fila após falhas repetidas e deixe uma pessoa decidir quando retomá-la.
+- Sempre espere entre as tentativas. Acrescentar um intervalo aleatório, por si só, não torna seguro um padrão de envio.
+
+## Se a conta for restringida [#if-the-account-is-restricted]
+
+O tempo de espera varia. Pare a automação, guarde o aviso ou erro e revise o consentimento, o tamanho da fila, os envios duplicados e as novas tentativas. Retome apenas com um plano que reduza o ritmo e estabeleça limites. O tempo de espera, por si só, não indica que a conta está liberada.
+
+## Veja também [#related]
+
+- [Padrões para agentes de IA](/docs/guides/ai-agent-patterns)
+- [Tipos de mensagem e eventos](/docs/guides/messages)
+- [Boas práticas](/docs/operations/best-practices)

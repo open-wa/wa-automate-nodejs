@@ -1,0 +1,21 @@
+---
+title: Berbagi nomor telepon
+description: Minta kontak yang menyembunyikan nomor teleponnya untuk membagikannya, atau bagikan nomor akun ini kepada mereka.
+sourceHash: fc77f19154acef8fe791ad68a0cc0e24d82ad959
+---
+
+# Berbagi nomor telepon
+
+Beberapa kontak menghubungi Anda lewat chat LID, yang menyembunyikan nomor telepon mereka. Anda bisa meminta kontak membagikan nomornya atau membagikan nomor akun ini kepada mereka.
+
+```ts
+const requestId = await client.requestPhoneNumber('123456789012345@lid');
+// Only when you mean to disclose this account's own number:
+const shareId = await client.sharePhoneNumber('123456789012345@lid');
+```
+
+`requestPhoneNumber` mengirim permintaan berbagi nomor WhatsApp ke chat pribadi. Penerima memutuskan apakah akan membagikannya. Permintaan ini tidak bisa mencari atau mengungkap nomor yang tersembunyi.
+
+`sharePhoneNumber` membagikan nomor akun yang sedang masuk kepada kontak tersebut. Metode ini hanya menerima tujuan, sehingga tidak bisa membagikan nomor lain.
+
+Kedua metode mengembalikan ID pesan. Gunakan `onAck` untuk memeriksa apakah pesan sudah sampai. Tangani balasan penerima atas permintaan sebagai event terpisah. Periksa chat sebelum mencoba lagi jika hasil pengiriman belum pasti.

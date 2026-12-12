@@ -1,0 +1,53 @@
+@import "../src/styles.css";
+@source "../src";
+
+main .studio {
+  padding: 1rem 0;
+}
+
+main .studio .studio-heading {
+  position: static;
+  padding-block: 0;
+}
+
+@media (min-width: 780px) {
+  main .studio .studio-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  main .studio .studio-mobile-navigation {
+    display: none;
+  }
+
+  main .studio .studio-panels[data-view] :is(.studio-preview, .studio-code) {
+    display: block;
+  }
+
+  main .studio .studio-panels[data-view] .studio-editor,
+  main .studio .studio-panels .studio-preview > .studio-panel-heading {
+    display: flex;
+  }
+
+  main .studio .studio-preview {
+    order: initial;
+  }
+
+  main .studio .studio-code {
+    grid-column: 1 / -1;
+  }
+
+  main .studio .studio-code pre {
+    max-height: 26rem;
+  }
+}
+
+@media (min-width: 1120px) {
+  main .studio .studio-panels {
+    grid-template-columns: minmax(240px, .95fr) minmax(260px, 1fr) minmax(280px, 1.08fr);
+  }
+
+  main .studio .studio-code {
+    grid-column: auto;
+  }
+}

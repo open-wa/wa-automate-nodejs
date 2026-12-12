@@ -1,0 +1,75 @@
+---
+title: "Asistente de chat Jev"
+seoTitle: "Asistente de IA en WhatsApp con botones y listas | open-wa"
+description: "Asistente de IA en WhatsApp que responde mensajes de texto y elige acciones de chat, como botones, listas y formularios. Comparte contexto con las llamadas y notas de voz opcionales de Voxtral."
+sourceHash: 11ef771117af7d21df0a0ceb284ef15dd14b72b1
+---
+
+# Asistente de chat Jev
+
+Usa `@open-wa/integration-jev` para tener un asistente de texto en chats normales de WhatsApp. Jev elige la siguiente acción, Mistral redacta la respuesta y open-wa envía el mensaje. El asistente admite texto, confirmaciones con etiquetas, botones, listas, formularios y tarjetas de reserva nativas.
+
+## Crea un proyecto [#create-a-project]
+
+```bash
+npm init @open-wa@latest chat-assistant -- --plugins jev
+cd chat-assistant
+```
+
+Selecciona **Easy API** si quieres usar Neo o **SDK** si quieres ejecutar tu propio código. Luego, elige JavaScript o TypeScript. El [generador de proyectos](/new/?plugins=jev) ofrece las mismas opciones. Copia `.env.example` a `.env` y completa las dos claves que lee Jev.
+
+```dotenv
+MISTRAL_API_KEY=YOUR_MISTRAL_API_KEY
+JEV_API_KEY=YOUR_JEV_API_KEY
+```
+
+Ejecuta `npm start`. open-wa detecta automáticamente el archivo `wa.config.js` o `wa.config.ts` generado e instala el plugin configurado cuando hace falta. Vincula WhatsApp. Luego, envía un mensaje de texto desde otra cuenta.
+
+## Configura el asistente [#configure-the-assistant]
+
+Si ya tienes un proyecto, agrega el plugin y las opciones que necesites.
+
+```js
+plugins: ['@open-wa/integration-jev'],
+hooks: {
+  chatFilter: { allow: ['447123456789@c.us'] },
+},
+pluginConfig: {
+  jev: {
+    agent: {
+      instructions: [
+        'Help people arrange demo appointments.',
+        'Send requested confirmations and choices in this chat.',
+      ],
+    },
+    conversation: { timeZone: 'Europe/London' },
+  },
+},
+```
+
+Puedes escribir las instrucciones como una cadena o un arreglo. `conversation.timeZone` define la zona horaria acordada. Si no la defines, la conversación debe indicar una. El modelo de respuesta predeterminado es `mistral-small-latest` y el clasificador predeterminado es `jev-latest`.
+
+Reemplaza el ID de chat del ejemplo por los IDs de los chats en los que puede actuar el asistente. `hooks.chatFilter` se aplica antes de que cada plugin reciba eventos de chat y antes de ejecutar sus acciones, incluidas las llamadas y las respuestas interactivas. Si una persona usa tanto el ID basado en su número de teléfono como el LID y conoces ambos, inclúyelos de forma explícita. Un arreglo `allow` vacío bloquea todos los chats. Si omites `chatFilter`, todos los chats quedan habilitados.
+
+En Neo, puedes editar estas opciones en **Plugins → Jev**. La vista **Chat** muestra controles de pausa, vistas previas de OpenUI, resultados de acciones y detalles expandibles sobre las decisiones. Las claves permanecen en el equipo donde se ejecuta open-wa. El modo SDK usa el mismo motor sin Neo.
+
+## Agrega voz [#add-voice]
+
+Selecciona **Jev** y **Voxtral** en el asistente de configuración o configura ambos paquetes.
+
+```js
+plugins: ['@open-wa/integration-jev', '@open-wa/integration-voxtral'],
+pluginConfig: { voxtral: { mode: 'both' } },
+```
+
+Jev procesa el texto. Voxtral gestiona las notas de voz y las llamadas. Ambos comparten el contexto reciente, las tarjetas de reserva enviadas y los resultados de los envíos. Durante una llamada, las respuestas a botones y formularios se confirman mediante el audio de la llamada. Fuera de una llamada, la selección vuelve al adaptador que envió el control. Los mensajes escritos esperan mientras sigue activa la llamada de esa misma persona. Consulta la configuración de voz y las licencias de llamadas en la [guía de Voxtral](/docs/guides/voxtral).
+
+Voxtral ya instala el motor compartido como dependencia. Agrega Jev a `plugins` si también quieres que las conversaciones de texto normales activen el asistente.
+
+## Correcciones y fechas [#corrections-and-dates]
+
+«No, dije a las 2 p. m.» puede corregir la hora de la última tarjeta de reserva y conservar la fecha, la duración y el lugar. El host limita la corrección a los campos que eligió Jev. Copia los valores literales que reconoce en los fragmentos de origen registrados y calcula las marcas de tiempo. Si faltan datos o son ambiguos, el asistente hace una pregunta.
+
+Para interpretar «mañana», el sistema toma la hora registrada del turno y la convierte a la zona horaria acordada. Un día de la semana sin calificativo significa su próxima aparición, incluido ese mismo día. «Este viernes» se refiere a la semana actual, que empieza el lunes, y «el próximo viernes» a la siguiente. Si indicas un mes y un día sin año, se usa la próxima fecha que coincida. Si una fecha es inválida o una hora es ambigua por el cambio de horario de verano, el asistente pide una aclaración. Una transcripción incorrecta aún puede aportar un valor de origen equivocado.
+
+Estas acciones cambian los mensajes del chat. Cualquier cambio en un sistema de reservas externo debe hacerse por separado. Los botones, las listas, los formularios y las tarjetas de reserva requieren una [licencia](/docs/licensing/pricing) aplicada. Las confirmaciones de texto funcionan sin licencia. Los envíos con un resultado desconocido quedan sin reintentos automáticos. La configuración y el registro de envíos se guardan localmente. El contexto reciente caduca en memoria y se borra al reiniciar.

@@ -1,0 +1,156 @@
+---
+title: Proxy de sessão com Cloudflare
+seoTitle: "Proxy Cloudflare Worker para a API do WhatsApp | open-wa"
+description: "Acesse de qualquer lugar uma sessão da API do WhatsApp que roda na sua máquina, por meio de um Cloudflare Worker e sem abrir uma porta de entrada."
+sourceHash: 94f964c9911b7831e142ae93ec9f4163b8e48889
+---
+
+# Proxy de sessão com Cloudflare
+
+O proxy de sessão com Cloudflare permite que uma sessão local da Easy API abra uma conexão WebSocket de saída com um Cloudflare Worker. Os clientes remotos acessam o Worker, então a máquina local não precisa de uma porta de entrada. Como o Worker expõe a Easy API à internet, a sessão precisa de uma chave da Easy API. Sem essa chave, a sessão não se conecta ao proxy.
+
+## Topologia e limites [#topology-and-limits]
+
+```text
+Remote consumer --HTTPS/WebSocket--> Cloudflare Worker --Durable Object--> local TunnelClient --HTTP--> Easy API
+```
+
+O Worker usa `UPSTREAM_TOKEN` para autenticar a conexão da sessão com `/sessions/:sessionId/upstream`. Ele encaminha à sessão todas as outras requisições HTTP sem alterá-las. A chave da Easy API da sessão ou o login OAuth do MCP determina quem tem acesso. O `CONSUMER_TOKEN` protege apenas o WebSocket `/connect` que o `@open-wa/socket-client` usa.
+
+O Worker encaminha cada ID de sessão a um Durable Object, que transmite as requisições à sessão e as respostas aos clientes. A sessão deve iniciar a resposta em até 30 segundos. Se isso não acontecer, o cliente recebe `504`. Depois que a resposta começa, o corpo pode continuar pelo tempo necessário. Assim, streams de eventos do MCP e arquivos de mídia grandes passam pelo proxy. Se a sessão estiver desconectada, o Worker retorna `503 Session offline` com o horário da desconexão.
+
+Só uma instância de cada sessão pode ficar conectada. Se uma segunda instância se conectar com o mesmo ID de sessão, ela substitui a primeira. A primeira para e registra um erro.
+
+O Durable Object hiberna enquanto a conexão fica ociosa, reduzindo o uso de processamento. A Cloudflare continua cobrando pelas requisições do Worker, Durable Objects, armazenamento e tráfego de saída. Consulte os [preços do Cloudflare Workers](https://developers.cloudflare.com/workers/platform/pricing/) para o plano e a conta que você usa.
+
+## Faça o deploy a partir de um diretório vazio [#deploy-from-an-empty-directory]
+
+O Worker não está publicado no npm. Faça o deploy a partir de uma cópia local do repositório do open-wa.
+
+```bash
+git clone https://github.com/open-wa/wa-automate-nodejs.git
+cd wa-automate-nodejs
+corepack enable
+pnpm install
+cd packages/cf-proxy
+pnpm exec wrangler login
+pnpm exec wrangler whoami
+```
+
+A saída de `pnpm exec wrangler whoami` deve mostrar a conta da Cloudflare que terá o Worker e seu namespace de Durable Objects.
+
+O arquivo `wrangler.jsonc` do repositório define o binding e a migração que o ponto de entrada exige.
+
+```jsonc
+{
+  "name": "open-wa-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-03-20",
+  "durable_objects": {
+    "bindings": [{
+      "name": "SESSION_TUNNEL",
+      "class_name": "SessionTunnel"
+    }]
+  },
+  "migrations": [{
+    "tag": "v1",
+    "new_classes": ["SessionTunnel"]
+  }]
+}
+```
+
+Configure os dois segredos do Worker sem gravar os valores no repositório ou no histórico do shell.
+
+```bash
+export WA_PROXY_TOKEN="$(openssl rand -hex 32)"
+export PROXY_CONSUMER_TOKEN="$(openssl rand -hex 32)"
+
+printf '%s' "$WA_PROXY_TOKEN" | pnpm exec wrangler secret put UPSTREAM_TOKEN
+printf '%s' "$PROXY_CONSUMER_TOKEN" | pnpm exec wrangler secret put CONSUMER_TOKEN
+pnpm exec wrangler deploy
+```
+
+Anote o hostname `workers.dev` criado no deploy, por exemplo, `https://open-wa-proxy.<account>.workers.dev`. A sessão local precisa do token de upstream (`WA_PROXY_TOKEN`, que a CLI lê). Apenas os clientes do `@open-wa/socket-client` precisam do token de consumidor (`PROXY_CONSUMER_TOKEN` é a variável de shell usada nesta página).
+
+## Faça o deploy a partir de uma cópia existente [#deploy-from-an-existing-checkout]
+
+Se você já tem o repositório, use o mesmo ponto de entrada e binding a partir da raiz do repositório.
+
+```bash
+pnpm install
+pnpm --filter @open-wa/cf-proxy exec wrangler whoami
+pnpm --filter @open-wa/cf-proxy exec wrangler deploy
+```
+
+Execute `secret put` novamente só quando trocar um valor. O código do Worker lê os segredos pelos nomes exatos `UPSTREAM_TOKEN` e `CONSUMER_TOKEN`. Para renomeá-los, altere o código do Worker.
+
+## Conecte uma sessão local [#attach-a-local-session]
+
+Inicie a sessão na máquina que mantém o login do WhatsApp. A Easy API inicia e abre o WebSocket de upstream assim que começa a aceitar conexões. Após uma desconexão, ela se reconecta.
+
+```bash
+export WA_PROXY_HOST='https://open-wa-proxy.<account>.workers.dev'
+npx @open-wa/wa-automate --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --proxy-host "$WA_PROXY_HOST" \
+  --proxy-token "$WA_PROXY_TOKEN"
+```
+
+As opções de proxy são opcionais quando `WA_PROXY_HOST` e `WA_PROXY_TOKEN` já estão definidos. A `@open-wa/cli` aceita as mesmas opções.
+
+A sessão se conecta a `/sessions/sales/upstream` e envia o token de upstream no cabeçalho `Authorization`. O WhatsApp e o navegador rodam na máquina local. Eles continuam determinando quando a sessão está pronta e como a Easy API se comporta.
+
+## Acesse a sessão [#consume-the-session]
+
+Chame a Easy API pelo Worker usando a mesma chave que você usaria em uma chamada local.
+
+```bash
+curl -i -X POST \
+  "${WA_PROXY_HOST}/sessions/sales/api/sendText" \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"args":["1234567890@c.us","Hello through Cloudflare"]}'
+```
+
+O Worker encaminha cabeçalhos como `Authorization` e `X-API-Key` à Easy API local sem validá-los. Se a chamada não trouxer uma chave válida, a API local retorna `401`.
+
+O SocketClient pode usar a URL de compatibilidade, que seleciona o transporte por túnel no `@open-wa/socket-client`.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const token = Bun.env.PROXY_CONSUMER_TOKEN;
+if (!token) throw new Error('Set PROXY_CONSUMER_TOKEN before connecting');
+
+const client = await SocketClient.connect(
+  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(token)}`,
+);
+console.log(await client.getHostNumber());
+```
+
+## Um hostname por sessão [#one-hostname-per-session]
+
+Clientes MCP como o ChatGPT usam OAuth para fazer login. O OAuth exige que o servidor MCP esteja na raiz de um hostname. Um prefixo de caminho como `/sessions/sales` não funciona para esses clientes. Dê a cada sessão seu próprio hostname.
+
+1. Na sua zona da Cloudflare, adicione uma rota do Worker para `*.wa.example.com/*` e um registro DNS com proxy para `*.wa.example.com`.
+2. Defina a variável `ROUTER_DOMAIN` do Worker como `wa.example.com` e faça o deploy.
+3. Inicie a sessão com `--session-id sales`. O Worker passa a encaminhar as requisições a `https://sales.wa.example.com` para o caminho raiz dessa sessão.
+
+Para usar o ID da sessão como hostname, use somente letras minúsculas, dígitos e hífens. O Worker informa o hostname público à sessão, então o OAuth do MCP usa `https://sales.wa.example.com` sem precisar configurar `oauth.publicUrl`.
+
+## Domínio personalizado [#custom-domain]
+
+Mantenha `workers.dev` até que o Worker funcione de ponta a ponta. Quando a zona da Cloudflare estiver pronta, adicione um domínio personalizado ou uma rota do Worker pelo painel da Cloudflare ou pela configuração do Wrangler. Faça o deploy novamente e substitua `WA_PROXY_HOST` pelo hostname `https://` resultante. A sessão local e os clientes remotos precisam usar o mesmo hostname do Worker. Um registro DNS que aponta para outro Worker pode gerar um endpoint que parece válido, mas está incorreto.
+
+## Solução de problemas [#troubleshooting]
+
+| Sintoma | Comando ou observação | Resultado esperado | Próxima ação |
+| --- | --- | --- | --- |
+| O deploy do Worker falha antes de criar uma rota | Execute `pnpm exec wrangler whoami` e inspecione `wrangler.jsonc` | A conta está autenticada e `SESSION_TUNNEL` está vinculado a `SessionTunnel`. | Faça login na conta correta e faça o deploy a partir de `packages/cf-proxy` ou corrija o arquivo de binding e migração. |
+| O log da sessão indica que o upstream não foi autorizado | Leia o log da sessão e execute `pnpm exec wrangler secret list` | O log da sessão indica que ela se conectou ao upstream e a lista de segredos contém `UPSTREAM_TOKEN`. | Defina esse segredo com o mesmo valor de `--proxy-token` ou `WA_PROXY_TOKEN` e reinicie a CLI. |
+| O log da sessão informa que ela não está se conectando ao proxy de sessão | Leia a linha do erro no log da sessão | A sessão tem uma chave da Easy API. | Inicie a sessão com `--api-key` ou defina `apiKey` na configuração. |
+| O cliente recebe `401` da Easy API | Execute o comando `curl` novamente com `X-API-Key` | A chave corresponde ao valor de `--api-key` da sessão. | Envie a chave da Easy API da sessão ou, no caso do MCP, faça login com OAuth. |
+| O cliente recebe `503 Session offline` | Procure `Connected upstream for session sales` no log da sessão | O WebSocket de upstream está aberto para o mesmo ID de sessão. | Inicie a sessão com as opções de proxy, use em `--session-id` o mesmo ID da URL e confirme que a sessão está pronta. |
+| O log da sessão informa que outra instância se conectou | Procure um segundo processo com o mesmo ID de sessão | Há um processo em execução por ID de sessão. | Pare o outro processo e reinicie este. |
+| O cliente recebe `504` | Faça uma requisição ao mesmo caminho em `http://localhost:8080` | A API local inicia a resposta em até 30 segundos. | Corrija a API local, o navegador ou a chave da Easy API antes de investigar o roteamento da Cloudflare. |
+

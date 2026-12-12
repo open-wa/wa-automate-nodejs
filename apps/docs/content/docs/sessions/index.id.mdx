@@ -1,0 +1,30 @@
+---
+title: "Sesi dan login"
+description: "Tautkan akun WhatsApp ke open-wa, pertahankan login, deteksi koneksi terputus, dan jalankan beberapa akun."
+sourceHash: f0a970ba1c6f4dbd0911c3b61817cdac796205bf
+---
+
+# Sesi dan login
+
+Satu sesi mewakili satu akun WhatsApp yang tertaut dan diberi nama melalui `sessionId`. Tautkan akun sekali dengan memindai QR code atau memasukkan kode di ponsel. open-wa menyimpan data login agar sesi tersambung kembali saat dijalankan lagi tanpa meminta kode baru. Halaman berikut membahas seluruh siklus hidup sesi:
+
+| Tugas | Halaman |
+| --- | --- |
+| Tautkan akun melalui QR code, pertahankan login saat proses dimulai ulang, dan pastikan sesi siap | [Login dan pertahankan sesi](/docs/sessions/authentication) |
+| Tautkan tanpa kamera dengan memasukkan kode di ponsel | [Tautkan dengan kode](/docs/sessions/link-code) |
+| Pantau startup, QR code, dan perubahan status dari kode | [Event sesi](/docs/sessions/session-events) |
+| Deteksi saat perangkat dilepas dari ponsel dan beri tahu petugas | [Deteksi logout](/docs/sessions/detect-logouts) |
+| Muat ulang sesi yang berjalan atau terapkan lisensi tanpa memulai ulang proses | [Muat ulang sesi](/docs/sessions/refresh) |
+| Jalankan beberapa akun berdampingan | [Beberapa sesi](/docs/sessions/multiple-sessions) |
+
+## Apakah sesi saya sudah siap? [#is-my-session-ready]
+
+Easy API merespons request HTTP sebelum WhatsApp selesai terhubung. Periksa kesiapan sesi sebelum mengirim pesan:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Kirim pesan hanya jika response memuat `"connected": true` dan `"session": { "ready": true, ... }`. Sebelum itu, pemanggilan metode mengembalikan `503`. Di SDK, `create()` baru selesai setelah sesi siap, sehingga Anda bisa langsung mengirim pesan sesudahnya.
+
+Jaga kerahasiaan data login tersimpan karena siapa pun yang menyalinnya dapat menggunakan akun. [Siapkan lingkungan produksi](/docs/operations/go-to-production) membahas tempat penyimpanan dan cara membuat cadangan.

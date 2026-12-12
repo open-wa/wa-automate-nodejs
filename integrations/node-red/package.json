@@ -1,6 +1,6 @@
 {
   "name": "@open-wa/node-red",
-  "version": "5.15.1",
+  "version": "5.15.2",
   "description": "Official @open-wa node-red integration.",
   "publishConfig": {
     "access": "public"
@@ -10,6 +10,8 @@
     "url": "https://github.com/open-wa/wa-automate-nodejs.git"
   },
   "keywords": [
+    "openwa",
+    "open-wa",
     "node-red",
     "whatsapp",
     "javascript",

@@ -1,0 +1,417 @@
+---
+title: "Exemplo de moderação com a OpenAI"
+description: Use a moderação da OpenAI para analisar mensagens recebidas em grupos e decida o que fazer com as mensagens sinalizadas.
+sourceHash: b80ff7d4ebd84854b1545f36f3df0aaceda0de2d
+---
+
+# Exemplo de moderação com a OpenAI
+
+Este plugin analisa o texto das mensagens recebidas em grupos usando a API de moderação da OpenAI. Dependendo da configuração, ele pode apagar uma mensagem sinalizada quando a conta conectada tem permissão, responder ao remetente e registrar o resultado. O SDK declara o hook `message.send.before`, mas o host não o aciona. Aplique sua política para mensagens de saída antes de chamar o método de envio.
+
+## Analise as mensagens recebidas [#scan-incoming-messages]
+
+```ts
+function getModeratableMessage(message: unknown) {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    body?: unknown;
+    from?: unknown;
+    chatId?: unknown;
+    id?: unknown;
+    isGroupMsg?: unknown;
+    sender?: { id?: string };
+  };
+  if (candidate.isGroupMsg !== true) return null;
+  if (typeof candidate.body !== 'string' || typeof candidate.from !== 'string') return null;
+  if (typeof candidate.chatId !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    body: candidate.body,
+    from: candidate.from,
+    chatId: candidate.chatId,
+    id: candidate.id,
+    sender: candidate.sender,
+  };
+}
+
+events.on('message.received', async ({ message }) => {
+  const msg = getModeratableMessage(message);
+
+  if (!msg) return;
+
+  const result = await checkModeration(msg.body, config.apiKey);
+
+  if (result.flagged) {
+    // Take action
+  }
+});
+```
+
+## Chame a API de moderação da OpenAI [#call-openai-moderation]
+
+```ts
+type ModerationResult = {
+  flagged: boolean;
+  categories: Record<string, boolean>;
+};
+
+async function checkModeration(text: string, apiKey: string) {
+  const response = await fetch('https://api.openai.com/v1/moderations', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ input: text }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Moderation API error: ${response.status}`);
+  }
+
+  const data = await response.json() as { results?: ModerationResult[] };
+  const [result] = data.results ?? [];
+
+  if (!result) {
+    throw new Error('Moderation API response did not include a result');
+  }
+
+  return result;
+}
+```
+
+## Verifique as mensagens antes de enviá-las [#check-messages-before-sending]
+
+Como o host não chama o hook declarado `message.send.before`, ele não consegue bloquear envios arbitrários. Aplique a moderação no seu próprio fluxo antes de chamar `client.sendText()` ou aplique a política no serviço responsável pelos envios.
+
+```ts
+async function sendModerated(client, chatId, content, logger, apiKey) {
+  const result = await checkModeration(content, apiKey);
+  if (result.flagged) {
+    logger.warn('Outgoing message blocked by moderation', { chatId });
+    return { sent: false, reason: 'flagged' };
+  }
+
+  const messageId = await client.sendText(chatId, content);
+  return { sent: true, messageId };
+}
+```
+
+## Trate as mensagens recebidas que foram sinalizadas [#act-on-flagged-incoming-messages]
+
+O hook roda depois da chegada de uma mensagem. Você pode apagá-la quando a conta conectada tem permissão, responder a quem enviou ou registrar o resultado.
+
+```ts
+if (result.flagged) {
+  // Delete the message if the connected account is a group admin
+  await client.deleteMessage(msg.chatId, msg.id);
+
+  // Warn the sender
+  await client.reply(
+    msg.from,
+    'Your message was flagged for inappropriate content.',
+    msg.id
+  );
+
+  // Log the action
+  logger.warn('Message flagged and deleted', {
+    from: msg.from,
+    categories: result.categories,
+  });
+}
+```
+
+## Modere apenas as mensagens de grupo [#group-only-moderation]
+
+Identifique as mensagens de grupo e ignore as mensagens diretas.
+
+```ts
+events.on('message.received', async ({ message }) => {
+  const msg = getModeratableMessage(message);
+
+  if (!msg) return;
+
+  // Check if this group is in the moderation list
+  if (config.groups.length > 0 && !config.groups.includes(msg.from)) {
+    return;
+  }
+
+  // Moderate the message
+});
+```
+
+## Deixe os administradores fora da moderação [#exempt-admins]
+
+```ts
+const exemptAdmins = new Set(config.adminIds || []);
+
+events.on('message.received', async ({ message }) => {
+  const msg = getModeratableMessage(message);
+
+  if (!msg) return;
+
+  if (exemptAdmins.has(msg.sender?.id)) {
+    return; // Admin messages are exempt
+  }
+});
+```
+
+## Apague as mensagens sinalizadas [#delete-flagged-messages]
+
+```ts
+// Delete the message
+if (msg.chatId && msg.id) {
+  await client.deleteMessage(msg.chatId, msg.id);
+}
+```
+
+**Observações**
+- O bot precisa ser administrador do grupo para apagar mensagens.
+- Pode haver um prazo máximo para apagar uma mensagem.
+- O comportamento da exclusão pode variar entre mensagens recebidas e enviadas.
+
+## Registre as ações [#log-actions]
+
+```ts
+logger.warn('Moderation action taken', {
+  from: msg.from,
+  groupId: msg.chatId,
+  flagged: result.flagged,
+  categories: result.categories,
+  action: 'deleted',
+});
+```
+
+## Esquema de configuração [#configuration-schema]
+
+```ts
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'OpenAI API key is required'),
+  groups: z.array(z.string()).default([]), // Empty = all groups
+  adminIds: z.array(z.string()).default([]), // Exempt admins
+  actions: z.object({
+    delete: z.boolean().default(true),
+    warn: z.boolean().default(true),
+    log: z.boolean().default(true),
+  }).default({}),
+});
+```
+
+## Exemplo completo de código [#full-code-example]
+
+```ts
+// moderation.ts
+import { createPlugin, z } from '@open-wa/plugin-sdk';
+
+type ModerationResult = {
+  flagged: boolean;
+  categories: Record<string, boolean>;
+};
+
+type ModeratableMessage = {
+  body: string;
+  from: string;
+  chatId: string;
+  id: string;
+  sender?: { id?: string };
+};
+
+function getModeratableMessage(message: unknown): ModeratableMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    body?: unknown;
+    from?: unknown;
+    chatId?: unknown;
+    isGroupMsg?: unknown;
+    id?: unknown;
+    sender?: { id?: string };
+  };
+
+  if (candidate.isGroupMsg !== true) return null;
+  if (typeof candidate.body !== 'string' || candidate.body.length === 0) return null;
+  if (typeof candidate.from !== 'string') return null;
+  if (typeof candidate.chatId !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    body: candidate.body,
+    from: candidate.from,
+    chatId: candidate.chatId,
+    id: candidate.id,
+    sender: candidate.sender,
+  };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'OpenAI API key is required'),
+  groups: z.array(z.string()).default([]),
+  adminIds: z.array(z.string()).default([]),
+  actions: z.object({
+    delete: z.boolean().default(true),
+    warn: z.boolean().default(true),
+    log: z.boolean().default(true),
+  }).default({}),
+});
+
+async function checkModeration(text: string, apiKey: string): Promise<ModerationResult> {
+  const response = await fetch('https://api.openai.com/v1/moderations', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ input: text }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Moderation API error: ${response.status}`);
+  }
+
+  const data = await response.json() as { results?: ModerationResult[] };
+  const [result] = data.results ?? [];
+
+  if (!result) {
+    throw new Error('Moderation API response did not include a result');
+  }
+
+  return result;
+}
+
+export default createPlugin({
+  meta: { name: 'openai-moderation' },
+  configSchema,
+  init: async ({ events, logger, config, client }) => {
+    logger.info('OpenAI Moderation loaded', {
+      groups: config.groups.length > 0 ? config.groups : 'all',
+    });
+
+    const exemptAdmins = new Set(config.adminIds);
+
+    events.on('message.received', async ({ message }) => {
+      const msg = getModeratableMessage(message);
+
+      if (!msg) return;
+
+      // Skip exempt admins
+      if (exemptAdmins.has(msg.sender?.id)) return;
+
+      // Check group filter
+      if (config.groups.length > 0 && !config.groups.includes(msg.from)) return;
+
+      try {
+        const result = await checkModeration(msg.body, config.apiKey);
+
+        if (result.flagged) {
+          if (config.actions.log) {
+            logger.warn('Message flagged', {
+              from: msg.from,
+              categories: result.categories,
+            });
+          }
+
+          if (config.actions.delete) {
+            try {
+              await client.deleteMessage(msg.chatId, msg.id);
+              logger.info('Message deleted');
+            } catch (error) {
+              logger.error('Failed to delete message', { error: errorMessage(error) });
+            }
+          }
+
+          if (config.actions.warn) {
+            await client.reply(
+              msg.from,
+              'Your message was flagged for inappropriate content.',
+              msg.id
+            );
+          }
+        }
+      } catch (error) {
+        logger.error('Moderation check failed', { error: errorMessage(error) });
+        // Continue processing. Do not treat API errors as moderation decisions.
+      }
+    });
+  },
+});
+```
+
+## Carregue o plugin [#load-the-plugin]
+
+Use a configuração do TypeScript de [Publicar um plugin](/docs/plugins/publishing) para compilar `src/moderation.ts` em `dist/moderation.js`. Salve a configuração a seguir como `wa.config.mjs` no mesmo diretório que contém `src` e `dist`.
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    new URL('./dist/moderation.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'openai-moderation': {
+      apiKey: process.env.OPENAI_API_KEY,
+      groups: ['123456789@g.us'], // Specific group IDs
+      adminIds: ['1234567890@c.us'], // Exempt admin IDs
+      actions: {
+        delete: true,
+        warn: true,
+        log: true,
+      },
+    },
+  },
+};
+```
+
+No diretório que contém `wa.config.mjs`, inicie a sessão com o comando abaixo.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id moderation-example
+```
+
+## Limite as requisições simultâneas de moderação [#bound-concurrent-moderation-requests]
+
+### Chamadas simultâneas [#concurrent-calls]
+
+O plugin chama a API de moderação para cada mensagem. Se seu grupo tiver um volume alto, limite o número de chamadas simultâneas.
+
+```ts
+import PQueue from 'p-queue';
+const queue = new PQueue({ concurrency: 5 });
+
+events.on('message.received', async ({ message }) => {
+  const msg = getModeratableMessage(message);
+  if (!msg) return;
+  await queue.add(async () => {
+    const result = await checkModeration(msg.body, config.apiKey);
+    // ... handle result ...
+  }).catch(error => {
+    logger.error('Moderation request failed', { error: error.message });
+  });
+});
+```
+
+### Cache [#caching]
+
+Guarde em cache os resultados recentes da moderação para mensagens idênticas.
+
+```ts
+const cache = new Map<string, { flagged: boolean; timestamp: number }>();
+const CACHE_TTL = 60 * 1000; // 1 minute
+
+function getCached(text: string) {
+  const entry = cache.get(text);
+  if (entry && Date.now() - entry.timestamp < CACHE_TTL) {
+    return entry;
+  }
+  return null;
+}
+```
+
+## Veja também [#related]
+
+- **[Crie seu primeiro plugin](/docs/plugins/getting-started)** para ter um plugin em funcionamento.
+- **[Modelo de segurança dos plugins](/docs/plugins/security-model)** para entender os limites de segurança.
+- **[Padrões para APIs externas](/docs/plugins/external-api-patterns)** para chamar serviços externos.

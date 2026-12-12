@@ -1,0 +1,32 @@
+---
+title: "Preços"
+seoTitle: "Preços do open-wa: API WhatsApp grátis para começar | open-wa"
+description: "Comece a usar a API do WhatsApp do open-wa gratuitamente, compare as opções de licença e aprenda a aplicar uma chave de licença."
+sourceHash: d077c51ca6a32a4adbc140fc3b683b4fcd424888
+---
+
+# Preços
+
+Você pode usar o open-wa gratuitamente. Siga o [guia rápido gratuito](/docs/getting-started/quickstart) para conectar sua conta do WhatsApp, ler chats e enviar mensagens a chats existentes.
+
+<GetLicenseButton className="not-prose my-2" label="Ver opções de licença" />
+
+## Opções de licença paga [#paid-license-options]
+
+O formulário de licença lista as chaves para recursos **Insiders** e **Restricted**. Cada chave de licença fica associada a um único número do WhatsApp.
+
+| O que você quer fazer | Requisito em tempo de execução |
+| --- | --- |
+| Ler chats ou enviar mensagens comuns a chats existentes | Dispensa licença |
+| Consultar um número ou perfil com `checkNumberStatus` ou `getNumberProfile` | Recurso Insiders |
+| Criar um grupo com `createGroup` ou entrar com `joinGroupViaLink` | Recurso Restricted |
+
+A tabela mostra exemplos de requisitos em tempo de execução. Consulte a oferta atual para ver os recursos incluídos na compra.
+
+## Como a chave fica vinculada ao número [#how-a-key-binds-to-a-number]
+
+Cada licença fica associada a um número do WhatsApp, informado na compra. Quando uma sessão inicia com uma chave, o open-wa verifica a chave em relação ao número conectado. Os recursos da licença só ficam disponíveis naquele número. Passe a chave como `licenseKey` a `create()`. Na Easy API, use `--license-key` ou `WA_LICENSE_KEY`. Para aplicar a chave sem reiniciar, use o selo de licença no painel. Para transferir a licença para outro número, abra o gerenciador de licenças na sua [conta open-wa](https://app.openwa.cloud/dashboard?view=licenses) e consulte as opções disponíveis.
+
+## Se a chave não funcionar [#if-a-key-doesnt-work]
+
+A sessão ainda inicia e os métodos que dispensam licença continuam funcionando. Um problema na chave não tira o bot do ar. Leia o objeto `license` em `/health` ou chame `client.getLicenseFeatures()` no SDK. Confira o valor de `status`. `invalid` indica que a sessão rejeitou a chave. Em geral, a sessão está conectada a outro número ou a assinatura terminou. `missing` indica que a sessão não recebeu uma chave. Corrija o número ou regularize a assinatura. Depois, reaplique a chave no painel ou reinicie a sessão. Se o problema continuar, peça ajuda no [Discord](https://discord.gg/dnpp72a) e inclua o objeto `license` de `/health` com a chave e o número ocultados.

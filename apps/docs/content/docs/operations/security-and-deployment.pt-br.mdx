@@ -1,0 +1,142 @@
+---
+title: Segurança e deploy
+description: Proteja a Easy API com uma chave e HTTPS, mantenha as sessões e os webhooks privados e escolha uma arquitetura de deploy.
+sourceHash: b91e2b6a4fd069a6850fff29cd9e8d6659072088
+---
+
+# Segurança e deploy
+
+Quem consegue acessar a Easy API pode usar a conta do WhatsApp vinculada a ela. Em produção, use uma chave de API, coloque a API em uma rede privada ou atrás de HTTPS e proteja o arquivo de sessão. Por padrão, a Easy API escuta em `localhost:8080`. Assim, o acesso fica restrito à máquina até você mudar o endereço com `--host` ou `WA_HOST`.
+
+## Chaves de API [#api-keys]
+
+### Configure uma chave [#set-a-key]
+
+Sem uma chave, qualquer pessoa que consiga acessar a porta poderá usar todas as rotas da API. Gere uma chave aleatória.
+
+```bash
+openssl rand -hex 32
+# or
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Forneça a chave por uma variável de ambiente e mantenha-a fora dos arquivos versionados.
+
+```bash
+export WA_API_KEY="your-generated-key"
+npx @open-wa/wa-automate
+```
+
+A Easy API lê `WA_API_KEY` automaticamente. Você também pode usar `--api-key`. Os clientes enviam a chave no cabeçalho `X-API-Key`. Em produção, guarde-a em um gerenciador de segredos como AWS Secrets Manager, HashiCorp Vault ou Doppler.
+
+### Troque a chave [#rotate-a-key]
+
+A API lê a chave durante a inicialização. Para trocá-la, reinicie a API com o novo valor. Mantenha o arquivo de sessão para continuar usando o WhatsApp já vinculado.
+
+### Se uma chave vazar [#if-a-key-leaks]
+
+1. Pare a sessão em execução.
+2. Gere uma chave nova e reinicie a sessão com ela.
+3. Revise as operações feitas com a chave antiga.
+4. Se você suspeitar que alguém usou a conta, desconecte o dispositivo vinculado pelo celular e vincule-o novamente.
+
+## Rede [#network]
+
+### Evite expor a porta diretamente [#dont-expose-the-port-directly]
+
+Nunca exponha a Easy API à internet sem uma chave. O endpoint `/health` continua público mesmo com uma chave configurada e pode incluir o QR code e dados de diagnóstico. Mantenha-o fora das rotas públicas. Configure pelo menos uma chave de API e coloque um proxy reverso com HTTPS à frente da API. Quando possível, restrinja o acesso a endereços IP conhecidos.
+
+### Proxy reverso [#reverse-proxy]
+
+**nginx:**
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name whatsapp-api.example.com;
+
+    location /health { return 404; }
+
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+**Caddy:**
+
+```
+whatsapp-api.example.com {
+    respond /health 404
+    reverse_proxy localhost:8080
+}
+```
+
+A Easy API limita cada cliente a 100 requisições por minuto e usa `X-Forwarded-For` ou `X-Real-IP` para identificá-lo. Configure o proxy para preencher um desses cabeçalhos.
+
+### Cloudflare Tunnel [#cloudflare-tunnel]
+
+O Cloudflare Tunnel acessa uma API local sem abrir uma porta de entrada.
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+
+O túnel cria uma rota pública. Mantenha a chave de API ativa e bloqueie o acesso a `/health`. Para acesso remoto sem rota pública, use o [proxy de sessão da Cloudflare](/docs/guides/cf-proxy).
+
+### Firewall [#firewall]
+
+Se precisar expor a porta, libere o acesso apenas para os endereços que precisam dela.
+
+```bash
+ufw allow from 1.2.3.4 to any port 8080
+```
+
+## Webhooks [#webhooks]
+
+Quando o open-wa enviar webhooks ao seu serviço, use uma URL HTTPS, configure um cabeçalho com um segredo compartilhado em `headers` no plugin de webhook e rejeite requisições que não incluam esse cabeçalho. O plugin não assina os payloads. Dimensione o receptor para os valores padrão do plugin. São 10 entregas simultâneas, 3 novas tentativas com intervalos exponenciais a partir de 1 segundo e um tempo limite de 30 segundos. Consulte [Receber webhooks](/docs/guides/receive-webhooks).
+
+## MCP [#mcp]
+
+Para iniciar, o MCP exige uma chave de API. Cada requisição ao MCP deve enviar a chave no cabeçalho `X-API-Key`. Os cabeçalhos `api_key` e `key` também funcionam. Chaves na string de consulta são recusadas.
+
+O MCP disponibiliza todos os métodos da Easy API como ferramentas, sem permissões individuais por ferramenta. Qualquer agente com a chave pode ler todos os chats, enviar mensagens a qualquer contato e consultar detalhes da sessão. Mantenha a chave em segredo, entregue-a apenas a agentes de confiança e mantenha o endpoint atrás do proxy reverso. Acompanhe o uso pelos logs de acesso do proxy e pela página de MCP no painel.
+
+## Tokens do proxy de sessão da Cloudflare [#cloudflare-session-proxy-tokens]
+
+O [proxy de sessão da Cloudflare](/docs/guides/cf-proxy) autentica os consumidores com tokens. Troque-os periodicamente. Atualize o token no Worker, atualize a string de conexão do consumidor e teste a nova conexão antes de remover o token antigo.
+
+## Arquiteturas de deploy [#deployment-layouts]
+
+### Servidor único [#single-server]
+
+```
+[Your app] ←→ [open-wa Easy API] ←→ WhatsApp
+```
+
+Execute `npx @open-wa/wa-automate` com `WA_API_KEY` configurada, usando PM2, systemd ou outro gerenciador de processos.
+
+### Docker [#docker]
+
+Siga o [guia do Docker](/docs/getting-started/docker) para manter o arquivo da sessão em armazenamento persistente, configurar a chave e restringir a porta à interface de loopback, pois `/health` é público.
+
+### Proxy da Cloudflare e sessão local [#cloudflare-proxy-and-a-local-session]
+
+```
+[Your app] ←→ [Cloudflare session proxy] ←→ [open-wa Easy API, local] ←→ WhatsApp
+```
+
+O servidor fica sem portas de entrada abertas. Consulte o [proxy de sessão da Cloudflare](/docs/guides/cf-proxy).
+
+### Kubernetes [#kubernetes]
+
+Execute um pod por sessão, pois as sessões não compartilham estado. Dê a cada pod um volume persistente para seu arquivo de sessão. Para aumentar a capacidade, adicione mais sessões. Dois processos nunca devem compartilhar um perfil.
+
+## Veja também [#related]
+
+- [Entrada em produção](/docs/operations/go-to-production)
+- [Docker](/docs/getting-started/docker)
+- [Mantenha segredos fora da configuração](/docs/guides/config-secrets)
+- [Boas práticas](/docs/operations/best-practices)

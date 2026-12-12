@@ -1,0 +1,115 @@
+---
+title: HyperEmitter dan Effect
+description: Pemanggilan callback, kepemilikan scope Effect, dan pengamatan melalui PubSub opsional.
+sourceHash: ea1f7597dbdbe005fa3ec2e29aaf6237af5f66b6
+---
+
+# HyperEmitter dan Effect
+
+Mode hibrida Effect dan API PubSub opsional di halaman ini tersedia mulai
+open-wa 5.6.0.
+
+`@open-wa/hyperemitter` mengekspor dua emitter. `ev` bersama milik open-wa memakai
+fasad `EventEmitter`, sedangkan `client.events` memakai `HyperEmitter` bertipe.
+
+| Antarmuka | `EventEmitter` / `ev` | `HyperEmitter<TMap>` / `client.events` |
+| --- | --- | --- |
+| Argumen callback | `(...args)`. Event global native meneruskan `(payload, sessionId, namespace)`. | Satu payload bertipe |
+| Wildcard default | `*` mencocokkan satu segmen. `**` mencocokkan nol segmen atau lebih di posisi mana pun. | `+` mencocokkan satu segmen. `#` di akhir mencocokkan nol segmen atau lebih. |
+| Frame dalam antrean | `{ event, args }` | `{ event, payload }`, dengan tipe event dan payload yang saling terkait |
+| Tunggu pekerjaan listener | `emitAsync()` atau `emitEffect()` | `emitEffect()` |
+
+Untuk contoh yang dapat dijalankan, baca [Proses event dengan Effect](/docs/guides/effect-event-streams).
+Untuk payload WhatsApp dan alias sesi, baca [Referensi event](/docs/reference/events)
+dan [Event sesi](/docs/sessions/session-events).
+
+## Pemanggilan callback dan kepemilikan listener [#dispatch-and-listener-ownership]
+
+| Metode | Perilaku |
+| --- | --- |
+| `on(event, listener, options?)` | Langsung mendaftarkan callback. Callback biasa berjalan secara sinkron selama `emit()`. |
+| `once(event, listener, options?)` | Menghapus pendaftaran sebelum pemanggilan pertama, termasuk saat event dipancarkan secara rekursif. |
+| `off(event, listener)` | Menghapus pendaftaran dengan referensi callback asli. |
+| `onScoped(event, listener, options?)` | Mengembalikan Effect yang memerlukan `Scope`. Saat dijalankan, Effect mendaftarkan listener. Menutup scope menghapus listener dan menginterupsi pekerjaannya yang masih berlangsung. |
+| `onAnyScoped(listener, options?)` | Mengelola listener penangkap semua event dengan cara yang sama. Callback menerima `(event, ...args)` pada `ev` atau `(event, payload)` pada `HyperEmitter`. |
+| `emit(event, ...args)` / `emit(event, payload)` | Memublikasikan satu pengamatan jika hub tersedia, lalu memanggil callback yang cocok. Nilai kembalian menunjukkan apakah callback listener ditemukan, terlepas dari apakah hub antrean menerima event. |
+| `emitEffect(event, ...args)` / `emitEffect(event, payload)` | Mengembalikan Effect yang memanggil listener langsung dan menunggu pekerjaannya selesai saat Effect dijalankan. Pemancaran event baru terjadi ketika Effect berjalan. |
+| `close()` | Mengembalikan Effect yang menutup emitter, menghapus listener, menginterupsi pekerjaan yang dikelolanya, dan mematikan PubSub. Penyelesaian semua event dalam antrean tidak dijamin. |
+| `isClosed` | Melaporkan apakah emitter pemilik sudah ditutup. Emitter yang ditutup menolak pendaftaran baru. |
+
+Listener dapat mengembalikan Promise atau Effect. `emit()` memulai pekerjaan itu dalam fiber
+yang dikelola emitter atau pendaftaran dengan scope. Panggilan kembali sebelum pekerjaan asinkron
+selesai. `emitEffect()` menunggu dan meneruskan kegagalan listener yang tidak tertangani melalui
+kanal galatnya. Pembatalan Effect tidak dapat mengurungkan efek samping eksternal yang
+sudah dimulai oleh Promise. Operasi tersebut harus mendukung pembatalan sendiri.
+
+Fasad publik juga mempertahankan metode callback yang sudah ada, yaitu `addListener`,
+`prependListener`, `prependOnceListener`, `many`, `prependMany`, `onAny`,
+`prependAny`, `offAny`, `removeListener`, `removeAllListeners`, `listeners`,
+`listenersAny`, `listenerCount`, `hasListeners`, `eventNames`, `setMaxListeners`,
+`getMaxListeners`, `waitFor`, `listenTo`, dan `stopListeningTo`. Nama event dapat
+berupa string, simbol, atau array namespace. Fungsi biasa menerima emitter
+sebagai `this` dengan nama event saat ini di `this.event`.
+
+`await ev.emitAsync(event, ...args)` mengembalikan hasil callback langsung sesuai urutan
+listener. `emitAsync()` dan `emitEffect()` berjalan tanpa menunggu konsumen PubSub.
+Konsumen tersebut harus menentukan kebijakan konfirmasi, batas waktu, dan percobaan ulang sendiri.
+
+`onGlobalEvent(event, listener)` dari `@open-wa/wa-automate` adalah fungsi bantuan bersama
+untuk `ev.onScoped()`. Menghentikan klien akan menutup emitter lokalnya
+dan melepas koneksi penerusannya ke emitter global. `ev` tingkat proses
+dan subscription sesi lain tetap terbuka. Tutup `ev` hanya jika aplikasi Anda
+mengendalikan masa aktif seluruh aliran event tingkat proses.
+
+## Metode PubSub [#pubsub-methods]
+
+Kedua emitter menyediakan metode berikut.
+
+| Metode | Nilai kembalian dan perilaku |
+| --- | --- |
+| `pubsub(options?)` | `PubSub.PubSub<Frame>` native. Akses pertama membuat hub secara sinkron. Panggilan selanjutnya mengembalikan hub yang sama. |
+| `subscribe(options?)` | `Effect<PubSub.Subscription<Frame>, never, Scope>`. Saat dijalankan, Effect membuat hub dan subscription. Subscription dilepas saat scope-nya ditutup. |
+| `stream(options?)` | `Stream<Frame>`. Subscription dibuat saat stream mulai dikonsumsi dan dilepas saat konsumsi berakhir. |
+| `hasPubSub` | Bernilai true selama hub tersedia dan aktif. Membaca properti ini tidak membuat hub. |
+| `pubsubStatus` | `{ enabled, shutdown, strategy, accepted, rejected }`. Membaca properti ini tidak membuat hub. |
+
+Envelope dalam antrean serta array argumen dan namespace dibekukan. Objek payload mempertahankan
+identitas aslinya tanpa dibekukan secara mendalam atau disalin. Pengamatan
+dipublikasikan sebelum callback dipanggil, sehingga pemancaran rekursif mempertahankan
+urutan antrean awal. Frame mencatat pemancaran event, termasuk saat callback gagal.
+
+`PubSub.publish(ev.pubsub(), frame)` memublikasikan langsung ke pembaca antrean. Panggilan ini
+melewati callback dan penghitung emitter. Gunakan `emit()`,
+`emitAsync()`, atau `emitEffect()` untuk mengirim melalui kedua antarmuka.
+
+Pemilik mematikan hub saat `close()` dipanggil, sehingga pembaca yang sedang menunggu diinterupsi.
+Memanggil `PubSub.shutdown(hub)` native secara langsung juga menghentikan pengamatan dari antrean.
+Callback biasa tetap dipanggil selama emitter masih terbuka. Saat berbagi hub antar modul,
+serahkan penghentian hub kepada pemiliknya.
+
+## Opsi PubSub [#pubsub-options]
+
+Pilih opsi sebelum akses pertama ke `pubsub()`, sebelum menjalankan `subscribe()`, atau sebelum mengonsumsi
+`stream()`. Opsi yang bertentangan dengan konfigurasi yang sudah berlaku akan melempar galat.
+Hub yang ada tidak diganti diam-diam.
+
+| Opsi | Nilai default | Arti |
+| --- | --- | --- |
+| `strategy` | `'unbounded'` | `'unbounded'`, `'dropping'`, atau `'sliding'`. Dengan ketiganya, produsen sinkron tidak perlu menunggu pembaca antrean. |
+| `capacity` | Tidak ada | Bilangan bulat positif yang wajib untuk dropping atau sliding. Opsi ini tidak valid untuk unbounded. |
+| `replay` | `0` | Bilangan bulat nonnegatif yang menentukan jumlah frame terbaru yang disimpan untuk pelanggan berikutnya, terlepas dari kebijakan kapasitas pelanggan aktif. |
+
+Antrean tanpa batas menahan frame yang belum dibaca oleh pelanggan aktif tanpa membatasi
+memori. Dropping menolak pengamatan baru saat antrean penuh. Sliding membuang pengamatan lama yang
+masih tertunda untuk menerima pengamatan baru. Replay menyimpan frame meski tidak ada pelanggan
+aktif, jadi pilih ukurannya sesuai kebutuhan.
+
+`pubsubStatus.accepted` dan `.rejected` menghitung publikasi melalui metode
+emitter. Hitungan penerimaan hanya menunjukkan bahwa publikasi diterima. Penghapusan oleh sliding tidak menambah
+`rejected`, dan publikasi native langsung tidak dihitung. Setelah penghentian, `enabled`
+tetap menunjukkan bahwa hub pernah dibuat. Gunakan `shutdown` atau `hasPubSub` untuk memeriksa apakah hub
+masih aktif.
+
+Backpressure dengan kapasitas terbatas dan tanpa kehilangan data memerlukan produsen berbasis Effect yang dapat dijeda.
+Gunakan PubSub atau Queue yang dikelola integrasi untuk alur kerja ini. `emit()` yang sinkron
+tidak menyediakan opsi tersebut.

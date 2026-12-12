@@ -1,0 +1,156 @@
+---
+title: "Konfirmasi dan pengingat janji temu"
+seoTitle: "Konfirmasi booking dan pengingat otomatis di WhatsApp | open-wa"
+description: "Kirim konfirmasi booking di WhatsApp dengan tombol Confirm dan Reschedule, perbarui sistem pemesanan saat pelanggan menekan salah satunya, lalu kirim pengingat otomatis sebelum janji temu."
+sourceHash: 64b0a1ad0627dbc84b57de8bb151cae166a8c943
+---
+
+# Konfirmasi dan pengingat janji temu
+
+Panduan ini mengirim kartu janji temu bawaan kepada pelanggan, disusul tombol **Confirm** dan **Reschedule**. Saat pelanggan mengetuk salah satu tombol, aplikasi memperbarui sistem pemesanan. Aplikasi juga mengirim pengingat sehari sebelum janji temu. Kartu dan tombol dikirim melalui [`sendInteractive`](/docs/reference/client/messages#sendinteractive), yang memerlukan [lisensi](/docs/licensing/pricing) untuk nomor pengirim. Pelanggan melihat detail janji temu dan opsi untuk menambahkannya ke kalender. Setelah mengetuk **Confirm**, pelanggan menerima balasan `Thanks, you are confirmed. See you then.`.
+
+## Sebelum memulai [#before-you-start]
+
+- Proyek Bun dengan paket `@open-wa/wa-automate` terpasang (`bun add @open-wa/wa-automate`).
+- Kunci lisensi untuk nomor pengirim di `WA_LICENSE_KEY`.
+- Data pemesanan yang memuat ID, waktu mulai dan selesai, lokasi, serta nomor telepon pelanggan.
+
+## Kirim kartu dan tombol [#send-the-card-and-the-buttons]
+
+Kartu janji temu menampilkan tanggal, waktu, dan lokasi di tampilan detail WhatsApp. Pelanggan juga bisa menambahkannya ke kalender. Kirim tombol balasan dalam pesan kedua karena kartu janji temu tidak mendukung tombol tersebut. Masukkan ID pemesanan ke `id` setiap tombol. ID ini dikembalikan saat pelanggan mengetuk tombol sehingga aplikasi tak perlu melacak ID pesan.
+
+```ts title="bookings.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bookings', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+type Booking = {
+  id: string; phone: string; service: string;
+  startAt: string; endAt: string; location: string; manageUrl: string;
+};
+
+export async function sendConfirmation(booking: Booking) {
+  const to = `${booking.phone}@c.us`;
+
+  await client.sendInteractive(to, {
+    type: 'booking',
+    title: booking.service,
+    body: 'Here are your appointment details.',
+    booking: {
+      startAt: booking.startAt, // for example '2026-12-03T10:00:00+00:00'
+      endAt: booking.endAt,
+      location: booking.location,
+      managementUrl: booking.manageUrl,
+    },
+  });
+
+  await client.sendInteractive(to, {
+    type: 'buttons',
+    body: 'Can you make it?',
+    actions: [
+      { type: 'reply', id: `confirm:${booking.id}`, label: 'Confirm' },
+      { type: 'reply', id: `reschedule:${booking.id}`, label: 'Reschedule' },
+    ],
+  });
+}
+```
+
+`sendInteractive` memvalidasi dokumen sebelum mengirimnya. Pemesanan harus memuat `location`, `url`, atau `phoneNumber`. Nilai `endAt` harus sesudah `startAt`. Waktu yang menyertakan offset dinormalisasi secara otomatis. Setiap pemanggilan menghasilkan ID pesan yang mengonfirmasi pengiriman. Untuk mengetahui apakah pelanggan melihat pesan, diperlukan informasi lain.
+
+## Tangani ketukan tombol [#handle-the-tap]
+
+Daftarkan handler [`onInteractiveResponse`](/docs/reference/client/events#interactiveresponse) sekali saat aplikasi mulai berjalan:
+
+```ts title="bookings.mts"
+const handled = new Set<string>();
+
+client.onInteractiveResponse(async (response) => {
+  if (response.type !== 'reply') return;
+  if (handled.has(response.messageId)) return; // the same tap can arrive twice
+  handled.add(response.messageId);
+
+  const [action, bookingId] = response.id.split(':');
+  if (action === 'confirm') {
+    await markConfirmed(bookingId); // your booking system
+    await client.sendText(response.chatId, 'Thanks, you are confirmed. See you then.');
+  } else if (action === 'reschedule') {
+    await client.sendText(response.chatId, `No problem. Pick a new time here: ${await rescheduleLink(bookingId)}`);
+  }
+});
+```
+
+`response.chatId` adalah ID chat pelanggan. `response.id` adalah ID tombol yang Anda tetapkan. Jika proses dapat dimulai ulang, simpan `response.messageId` di basis data sebagai pengganti `Set`. Dengan begitu, pengiriman event yang berulang tidak memicu konfirmasi dua kali.
+
+## Kirim pengingat janji temu [#send-an-appointment-reminder]
+
+Pengingat dikirim dengan [`sendText`](/docs/reference/client/messages#sendtext) pada waktu yang dijadwalkan. Aplikasi Anda menyimpan jadwal pengingat, memeriksa apakah janji temu masih berlaku tepat sebelum mengirimnya, lalu mencatat hasilnya. Jadwalkan pengingat saat mengirim konfirmasi. Batalkan pengingat jika janji temu dibatalkan atau dipindah.
+
+```ts title="bookings.mts"
+import { SendTextError } from '@open-wa/wa-automate';
+
+const REMINDER_LEAD_MS = 24 * 60 * 60_000; // one day before the appointment
+
+type Reminder = { bookingId: string; remindAt: number; status: 'scheduled' | 'sent' | 'cancelled' | 'failed' | 'unknown' };
+
+// Use your database in production, so reminders survive a restart.
+const reminders = new Map<string, Reminder>();
+
+export function scheduleReminder(booking: Booking) {
+  // Calling it again for a moved booking replaces the old reminder.
+  reminders.set(booking.id, { bookingId: booking.id, remindAt: Date.parse(booking.startAt) - REMINDER_LEAD_MS, status: 'scheduled' });
+}
+
+export function cancelReminder(bookingId: string) {
+  const reminder = reminders.get(bookingId);
+  if (reminder?.status === 'scheduled') reminder.status = 'cancelled';
+}
+
+async function sendDueReminders() {
+  for (const reminder of reminders.values()) {
+    if (reminder.status !== 'scheduled' || reminder.remindAt > Date.now()) continue;
+
+    const booking = await findBooking(reminder.bookingId); // your booking system; null once cancelled
+    if (!booking) {
+      reminder.status = 'cancelled';
+      continue;
+    }
+
+    reminder.status = 'sent'; // mark it first, so an overlapping run can't send it twice
+    const when = new Date(booking.startAt).toLocaleString('en-GB', {
+      dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/London',
+    });
+    try {
+      await client.sendText(`${booking.phone}@c.us`, `Reminder: ${booking.service} on ${when} at ${booking.location}. Reply here if you need to change it.`);
+    } catch (error) {
+      if (!(error instanceof SendTextError)) throw error;
+      // not_sent: nothing reached the chat. unknown: it may have, so check the chat before resending.
+      reminder.status = error.outcome === 'not_sent' ? 'failed' : 'unknown';
+      console.error(`Reminder for ${booking.id} ${reminder.status}: ${error.code}`);
+    }
+  }
+}
+
+setInterval(() => void sendDueReminders().catch(console.error), 60_000);
+```
+
+Panggil `scheduleReminder(booking)` setelah `sendConfirmation(booking)`. Panggil `cancelReminder(bookingId)` dari alur pembatalan dan dari cabang **Reschedule** pada handler tombol di atas. Jadwalkan pengingat baru setelah pelanggan memilih waktu baru. Pelanggan melihat teks pengingat di chat yang sama dengan kartu janji temu. ID pesan yang dikembalikan mengonfirmasi pengiriman tanpa menunjukkan apakah pelanggan membacanya. Jika pelanggan membalas pengingat dengan teks, balasan masuk melalui [`onMessage`](/docs/reference/client/events#message) seperti pesan lainnya.
+
+## Dari Easy API [#from-the-easy-api]
+
+Anda bisa melakukan hal yang sama melalui HTTP dari bahasa pemrograman apa pun. Kirim setiap pesan ke `POST /api/messages/sendInteractive` dengan `{ "to": "447700900123@c.us", "content": { ... } }`. Gunakan dokumen yang sama seperti di atas:
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendInteractive \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":{"type":"buttons","body":"Can you make it?","actions":[{"type":"reply","id":"confirm:bk_123","label":"Confirm"},{"type":"reply","id":"reschedule:bk_123","label":"Reschedule"}]}}'
+```
+
+Ketukan tombol tiba sebagai event `interactive.response`, dengan response di `payload.response`. Baca event dari stream (`GET /api/events?topics=interactive.response`) atau teruskan ke backend Anda melalui [webhook](/docs/guides/receive-webhooks). Untuk meneruskan event, tambahkan `interactive.response` ke `events` webhook tersebut.
+
+## Langkah berikutnya [#next-steps]
+
+- [Pesan interaktif](/docs/guides/interactive-messages) membahas daftar, formulir, carousel, dan semua kolom pemesanan.
+- [`sendInteractive` dalam referensi Pesan](/docs/reference/client/messages#sendinteractive) memuat parameter dan rute HTTP.
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api) menjelaskan apa yang dikonfirmasi oleh ID pesan dari `sendText`.
+- [Event kalender dan RSVP](/docs/guides/whatsapp-events) bisa digunakan jika Anda menginginkan event WhatsApp dengan balasan hadir atau tidak hadir.
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) sebelum pelanggan mulai mengandalkannya.

@@ -1,0 +1,20 @@
+---
+title: "Contoh aplikasi"
+seoTitle: "Contoh API WhatsApp: OTP, booking, dan bot Python | open-wa"
+description: "Contoh lengkap API WhatsApp dengan open-wa untuk tugas umum: kirim OTP, konfirmasi booking, bot layanan pelanggan, dan bot Python, beserta hasil dan prasyarat masing-masing."
+sourceHash: dd89f16d84a52e63041e17d7cc7600e75b6658be
+---
+
+# Contoh aplikasi
+
+Setiap contoh menyelesaikan satu tugas dan siap disalin ke aplikasi Anda. Pilih hasil yang Anda inginkan, lalu siapkan prasyaratnya.
+
+- **[Kirim OTP](/docs/build/send-otp).** Backend Anda mengirim kode enam digit ke WhatsApp pengguna dan memverifikasinya. Alur ini mencakup masa berlaku, batas percobaan, dan pengiriman ulang atas permintaan pengguna. *Anda perlu* lisensi untuk nomor pengirim karena sebagian besar penerima belum pernah menghubungi Anda.
+- **[Konfirmasi dan pengingat janji temu](/docs/build/booking-confirmation).** Pelanggan menerima kartu janji temu dengan tombol Confirm dan Reschedule. Sistem pemesanan Anda diperbarui ketika pelanggan mengetuk salah satunya. Pelanggan juga menerima pengingat sebelum janji temu. *Anda perlu* lisensi untuk nomor pengirim agar bisa mengirim kartu dan tombol interaktif.
+- **[Jalankan bot layanan pelanggan](/docs/build/support-bot).** Bot Node.js menjawab pertanyaan umum dari menu, membalas di luar jam kerja, dan mengalihkan chat ke petugas atas permintaan pelanggan. *Anda perlu* menautkan akun WhatsApp. Karena pelanggan mengirim pesan lebih dulu, Anda dapat menjalankan bot tanpa membeli lisensi.
+- **[Buat bot WhatsApp dengan Python](/docs/build/whatsapp-bot-python).** Aplikasi Flask menerima setiap pesan melalui webhook dan membalas lewat HTTP. Saat menerima `!help`, aplikasi mengirim daftar perintah. *Anda perlu* Python 3.10 atau lebih baru. open-wa berjalan di Node.js secara terpisah.
+- **[Kirim pesan dari PHP](/docs/build/send-whatsapp-message-php).** Skrip PHP mengirim teks dengan cURL atau Guzzle, lalu membaca ID pesan yang dikembalikan Easy API. *Anda perlu* PHP 8.1 atau lebih baru dan Easy API yang sedang berjalan.
+
+## Sebelum mencoba contoh [#before-any-recipe]
+
+Semua contoh berjalan pada sesi yang sudah ditautkan. Jika belum punya sesi tersebut, ikuti [panduan mulai cepat](/docs/getting-started/quickstart) dari `npm init @open-wa@latest` hingga sesi siap. Panduan [kirim pesan WhatsApp](/docs/guides/send-message-api) menunjukkan satu pemanggilan yang menjadi dasar sebagian besar contoh.

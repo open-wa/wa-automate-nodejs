@@ -1,0 +1,39 @@
+---
+title: "Pilih paket"
+description: "Pilih paket npm sesuai tempat sesi WhatsApp berjalan dan aplikasi yang Anda buat."
+sourceHash: 55329000b89ba9c7b591b026856395ea2c8750e0
+---
+
+# Pilih paket
+
+Sebagian besar aplikasi hanya membutuhkan `@open-wa/wa-automate`. Tambahkan paket lain jika kode berjalan di luar proses sesi atau jika Anda membuat plugin.
+
+| Yang ingin Anda lakukan | Paket | Mulai dari sini |
+| --- | --- | --- |
+| Menjalankan server HTTP untuk sesi | `@open-wa/wa-automate` | [Easy API](/docs/getting-started/easy-api) |
+| Menjalankan sesi di dalam program Node.js | `@open-wa/wa-automate` | [SDK](/docs/getting-started/custom-code) |
+| Memanggil Easy API yang sedang berjalan dari layanan Node.js lain | `@open-wa/socket-client` | [SocketClient](/docs/guides/socket-client) |
+| Meneruskan event ke backend Anda melalui HTTP | `@open-wa/integration-webhook` | [Terima webhook](/docs/guides/receive-webhooks) |
+| Menghubungkan kotak masuk Chatwoot | `@open-wa/integration-chatwoot` | [Chatwoot](/docs/guides/chatwoot) |
+| Menggunakan WhatsApp dari alur Node-RED | `@open-wa/node-red` | [Node-RED](/docs/guides/node-red) |
+| Menyimpan media masuk di S3 | `@open-wa/integration-s3` | [Media di S3](/docs/guides/s3-media) |
+| Membuat plugin | `@open-wa/plugin-sdk` | [Plugin](/docs/plugins/getting-started) |
+| Mendekripsi media WhatsApp yang diunduh | `@open-wa/decrypt` | [Media](/docs/guides/media) |
+
+Jika Anda menginstal paket tanpa menentukan versi, npm memilih rilis saat ini, misalnya pada `npm install @open-wa/wa-automate`. Gunakan versi yang sama untuk semua paket `@open-wa` dalam satu proyek. Catatan rilis tersedia di [GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+
+## Driver browser [#browser-drivers]
+
+`create()` memasang dan menjalankan Chrome melalui Puppeteer secara otomatis. Anda tidak perlu memasang paket driver tambahan untuk SDK atau Easy API. Gunakan paket driver jika Anda memulai runtime sendiri dengan `createClient()`:
+
+| Paket | Kegunaan |
+| --- | --- |
+| `@open-wa/driver-puppeteer` | Chrome atau Chromium. Driver default dengan dukungan paling lengkap. |
+| `@open-wa/driver-lightpanda` | Browser eksperimental Lightpanda. Belum mendukung video, tangkapan layar, atau rendering. |
+| `@open-wa/driver-playwright` | Adaptor untuk lingkungan yang sudah menggunakan Playwright. |
+
+Lihat [createClient dan driver](/docs/concepts/create-client-and-drivers) untuk cara meneruskan driver.
+
+## Paket tingkat rendah [#lower-level-packages]
+
+Daftar ini membantu Anda mengenali paket di lockfile. Anda tidak perlu memasangnya untuk membuat aplikasi dengan open-wa. Paket `@open-wa/client` memuat metode client dan `@open-wa/core` menjalankan sesi beserta event-nya. Paket `@open-wa/config` memuat dan memvalidasi konfigurasi. Paket `@open-wa/session-sync` menyinkronkan data login tersimpan ke penyimpanan. Paket `@open-wa/screencaster` menyiarkan layar browser, sedangkan `@open-wa/hyperemitter` adalah event emitter bertipe.

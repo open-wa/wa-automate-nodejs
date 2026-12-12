@@ -1,0 +1,93 @@
+---
+title: "Panduan mulai cepat"
+description: "Buat proyek open-wa, tautkan akun WhatsApp, lalu kirim pesan pertama Anda."
+sourceHash: b36c29f452df5fb608493fa94749568cf7ed157e
+---
+
+# Panduan mulai cepat
+
+Anda memerlukan **Node.js 22.21.1 atau lebih baru**, npm, dan ponsel dengan WhatsApp.
+
+## 1. Buat proyek Anda [#1-create-your-project]
+
+```bash title="Create your project"
+npm init @open-wa@latest my-bot
+cd my-bot
+```
+
+Di panduan interaktif, pilih **Easy API** jika Anda ingin mengirim pesan melalui HTTP dari bahasa pemrograman apa pun, atau **SDK** jika ingin menulis bot di Node.js. Pilih JavaScript atau TypeScript. Biarkan opsi browser pada **Detect at startup** kecuali Anda sudah tahu browser yang ingin diunduh.
+
+Untuk menentukan pilihan ini dari skrip atau melihat semua flag dan file yang dihasilkan, baca [opsi generator](/docs/getting-started/quickstart/generator-options). [Pembuat proyek](/new/) menyediakan pilihan yang sama di situs ini dan memberikan perintah yang bisa Anda salin.
+
+## 2. Jalankan proyek dan tautkan akun [#2-start-and-link-whatsapp]
+
+```bash
+npm start
+```
+
+Di ponsel, buka **WhatsApp → Perangkat tertaut → Tautkan perangkat**. Pindai QR code yang muncul di terminal. Biarkan terminal terbuka. Untuk menghentikan proyek, tekan `Ctrl+C`. Jika Anda menjalankan proyek lagi dari direktori yang sama, data login akan digunakan kembali sehingga pemindaian cukup dilakukan sekali.
+
+## 3. Kirim pesan [#3-send-a-message]
+
+Gunakan chat dengan seseorang yang menunggu pesan Anda. Ganti `447700900123` dengan nomor internasional lengkap penerima tanpa `+` atau spasi.
+
+### Easy API [#easy-api]
+
+Pastikan sesi siap dari terminal lain:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+Response-nya panjang. Periksa kolom berikut:
+
+```json
+{
+  "status": "ok",
+  "version": "<installed version>",
+  "connected": true,
+  "session": {
+    "state": "READY",
+    "status": "ready",
+    "ready": true,
+    "exposureSafe": true,
+    "pending": [],
+    "blockers": []
+  }
+}
+```
+
+`status: "ok"` hanya menunjukkan bahwa server HTTP sudah berjalan. Tunggu sampai `connected` dan `session.ready` sama-sama bernilai `true`, lalu kirim pesan:
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendText \
+  -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":"Hello from open-wa"}'
+```
+
+Jika pengiriman berhasil, API mengembalikan ID pesan baru:
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4"
+}
+```
+
+ID mengonfirmasi bahwa WhatsApp menerima pesan untuk dikirim. Untuk mengetahui apakah pesan sampai atau sudah dibaca, periksa status pengiriman secara terpisah. Jika Anda menetapkan `WA_API_KEY` di `.env`, tambahkan `-H "X-API-Key: <your key>"` pada kedua request. Di PowerShell, ketik `curl.exe` sebagai pengganti `curl`.
+
+Selama proyek berjalan, Anda juga dapat membuka dasbor Neo di [http://127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/) dan penjelajah API di [http://127.0.0.1:8080/api-docs/](http://127.0.0.1:8080/api-docs/), keduanya di mesin Anda.
+
+### SDK [#sdk]
+
+File `index.js` atau `index.ts` yang dibuat generator sudah menangani pesan. Dari akun WhatsApp lain, kirim `!ping` ke nomor yang ditautkan. Bot membalas `pong`. Tambahkan handler Anda sendiri di file itu dengan mengikuti langkah di [halaman SDK](/docs/getting-started/custom-code).
+
+## Langkah berikutnya [#next-steps]
+
+- [Coba WhatsApp melalui MCP](/docs/guides/mcp) dengan akun uji khusus, lalu panggil alat baca-saja secara lokal.
+- [Terima webhook WhatsApp](/docs/guides/receive-webhooks) melalui penerima Express lokal dan periksa pengiriman contoh sebelum menautkan akun.
+- [Easy API](/docs/getting-started/easy-api) membahas kunci API, event, dan pengiriman dari JavaScript atau Python.
+- [SDK](/docs/getting-started/custom-code) membahas handler, konfigurasi, dan penghentian proses.
+- [Contoh aplikasi](/docs/build/send-otp) menyediakan contoh lengkap kode sekali pakai, konfirmasi janji temu, dan bot layanan pelanggan.
+- [Voxtral](/docs/guides/voxtral) menambahkan asisten suara jika Anda memilihnya di panduan interaktif.
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) berisi daftar periksa sebelum pelanggan mulai mengandalkan bot.

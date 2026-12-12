@@ -1,6 +1,6 @@
 {
   "name": "@open-wa/screencaster",
-  "version": "5.15.1",
+  "version": "5.15.2",
   "description": "Headless browser screencasting for open-wa \u2014 treeshakable server + client",
   "type": "module",
   "exports": {
@@ -70,6 +70,7 @@
     }
   },
   "keywords": [
+    "openwa",
     "open-wa",
     "whatsapp",
     "screencaster",

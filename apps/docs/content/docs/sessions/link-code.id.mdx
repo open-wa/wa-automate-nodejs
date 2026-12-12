@@ -1,0 +1,59 @@
+---
+title: "Tautkan dengan kode"
+description: "Tautkan akun WhatsApp dengan memasukkan kode di ponsel tanpa memindai QR code."
+sourceHash: 2e9f0b90bf8e49a8f5348c78f0fcaa771bf49a71
+---
+
+# Tautkan dengan kode
+
+Gunakan kode tautan jika Anda tidak dapat mengarahkan kamera ponsel ke layar untuk memindai QR code, misalnya saat menjalankan open-wa di server jarak jauh. Berikan nomor telepon akun ke open-wa. open-wa menampilkan kode pendek untuk Anda masukkan di WhatsApp pada ponsel tersebut.
+
+<Callout type="warning" title="Jaga kerahasiaan kode">
+Siapa pun yang memasukkan kode di ponsel dapat menautkan akun Anda. open-wa hanya menampilkan kode di terminal lokal. Jangan teruskan kode ke rute HTTP, log bersama, chat, atau laporan masalah.
+</Callout>
+
+## Tetapkan nomor telepon [#set-the-phone-number]
+
+Tetapkan `linkCode` ke nomor internasional lengkap akun. Gunakan digit saja, tanpa `+`, spasi, tanda kurung, atau tanda hubung. Masukkan `447123456789` sebagai pengganti `+44 7123 456789`. Simpan ID chat seperti `447123456789@c.us` untuk pengiriman pesan. `linkCode` memerlukan nomor telepon.
+
+**SDK:** teruskan nomor ke `create()`. Fungsi ini menampilkan kode dan baru selesai saat sesi siap.
+
+```js title="index.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'link-code-demo',
+  linkCode: '447123456789',
+});
+
+console.log('WhatsApp session ready');
+```
+
+```bash
+npm install @open-wa/wa-automate
+node index.mjs
+```
+
+**Easy API:** atur `linkCode` di `wa.config.js` atau tetapkan variabel lingkungan `WA_LINK_CODE`. Opsi ini tidak memiliki flag CLI:
+
+```bash
+WA_LINK_CODE=447123456789 npx @open-wa/wa-automate --session-id sales
+```
+
+Terminal menampilkan kode pada baris yang diawali dengan `Link code (local console only):`.
+
+## Masukkan kode di ponsel [#enter-the-code-on-your-phone]
+
+Di ponsel yang memiliki nomor tersebut:
+
+1. Buka WhatsApp.
+2. Buka **Pengaturan** di iPhone atau menu **⋮** di Android, lalu pilih **Perangkat tertaut**.
+3. Ketuk **Tautkan perangkat**.
+4. Pilih **Tautkan dengan nomor telepon**.
+5. Masukkan kode dari terminal dan konfirmasi.
+
+## Pastikan sesi siap [#check-the-session-is-ready]
+
+`create()` baru selesai setelah sesi bisa mengirim pesan. Di Easy API, tunggu hingga `/health` melaporkan `connected: true` dan `session.ready: true`. Ponsel masih harus menyelesaikan penautan setelah kode tampil.
+
+Kode memiliki masa berlaku. Jika ponsel menolak kode atau batas waktu login terlampaui, hentikan dan jalankan kembali open-wa untuk memperoleh kode baru. Setelah akun tertaut, open-wa menggunakan kembali data login saat dijalankan lagi tanpa menampilkan kode. Lihat [Login dan pertahankan sesi](/docs/sessions/authentication).

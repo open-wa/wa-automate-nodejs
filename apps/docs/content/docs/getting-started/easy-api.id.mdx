@@ -1,0 +1,120 @@
+---
+title: "Easy API"
+description: "Jalankan open-wa sebagai server HTTP, tautkan WhatsApp, lalu kirim pesan dan terima event dari bahasa pemrograman apa pun."
+sourceHash: 29ab1e33649ddfade7e912a7af47a0a73f69485c
+---
+
+# Easy API
+
+Easy API menjalankan sesi WhatsApp di satu proses Node.js dan memungkinkan program apa pun mengendalikannya melalui HTTP. Gunakan Easy API jika aplikasi Anda memakai bahasa selain Node.js, berjalan di mesin lain, atau memerlukan dasbor Neo. Anda memerlukan **Node.js 22.21.1 atau lebih baru**.
+
+## Jalankan server [#start-the-server]
+
+Buat proyek dan tetapkan kunci API sebelum menjalankannya untuk pertama kali:
+
+```bash
+npm init @open-wa@latest my-api -- --mode easy-api
+cd my-api
+cp .env.example .env
+```
+
+Tambahkan nilai acak yang panjang ke `.env` sebagai `WA_API_KEY`. Gunakan minimal 8 karakter. Lalu jalankan proyek:
+
+```bash
+npm start
+```
+
+Pindai QR code melalui **WhatsApp → Perangkat tertaut → Tautkan perangkat**. Server mendengarkan di `127.0.0.1:8080` dan menampilkan alamat dasbor serta penjelajah API:
+
+- Dasbor Neo: [http://127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/) (di mesin Anda)
+- Penjelajah API: [http://127.0.0.1:8080/api-docs/](http://127.0.0.1:8080/api-docs/) (di mesin Anda)
+
+Tanpa membuat proyek, jalankan server yang sama dengan `npx @open-wa/wa-automate --session-id my-api --api-key "<key>"`. Lihat semua flag, file konfigurasi, dan variabel lingkungan `WA_*` di [Konfigurasi](/docs/guides/configuration-and-cli).
+
+## Tunggu hingga sesi siap [#wait-for-readiness]
+
+Server HTTP mulai merespons sebelum penautan WhatsApp selesai. Periksa `/health` dan tunggu sampai `connected` serta `session.ready` sama-sama bernilai `true`:
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+```json
+{
+  "status": "ok",
+  "connected": true,
+  "session": { "state": "READY", "status": "ready", "ready": true, "pending": [], "blockers": [] }
+}
+```
+
+Sebelum sesi siap, pemanggilan metode mengembalikan `503` dengan `{ "error": "API not available until the session is truly ready", "status": 503 }`. Anda dapat memanggil `/health` tanpa kunci API.
+
+## Kirim pesan [#send-a-message]
+
+Setiap metode memiliki rute `POST` di `/api/<namespace>/<method>` yang menerima parameter metode sebagai objek JSON. Kirim kunci melalui header `X-API-Key`. Contoh ini membaca kunci dari variabel shell `WA_API_KEY`, jadi jalankan `export WA_API_KEY='<your key>'` terlebih dahulu. Gunakan ID chat dari percakapan yang sudah dimiliki akun tertaut. Untuk memulai chat dengan nomor baru, Anda membutuhkan [lisensi](/docs/licensing/pricing).
+
+```bash tab="cURL" tab-group="openwa-http-language" title="HTTP request"
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "content": "Hello from Easy API"}'
+```
+
+```js tab="JavaScript" title="Node.js fetch"
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'X-API-Key': process.env.WA_API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ to: '447700900123@c.us', content: 'Hello from Easy API' }),
+});
+if (!response.ok) throw new Error(await response.text());
+const { data: messageId } = await response.json();
+console.log(messageId);
+```
+
+```python tab="Python" title="Python · requests"
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": "447700900123@c.us", "content": "Hello from Easy API"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+Pemanggilan yang berhasil mengembalikan `{ "success": true, "data": ... }`. Untuk `sendText`, `data` berisi ID pesan baru:
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4" }
+```
+
+ID tersebut menunjukkan bahwa WhatsApp menerima pesan untuk dikirim. Status pesan sampai ke penerima diperiksa secara terpisah. Jika pemanggilan gagal, server mengembalikan error HTTP dengan `{ "error": "..." }`. Jika error menyatakan hasilnya belum pasti, periksa chat sebelum mengirim ulang karena pesan mungkin sudah tiba.
+
+## Terima pesan [#receive-messages]
+
+Buka stream event sebelum Anda membutuhkannya. Ini adalah stream Server-Sent Events yang difilter dengan `topics`:
+
+```bash
+curl --no-buffer 'http://127.0.0.1:8080/api/events?topics=message.received,ack.changed' \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+Setiap baris `data:` adalah objek pembungkus JSON berisi `id`, `event`, `payload`, `ts`, dan `sessionId`. Pesan masuk tersedia di `payload.message`. Stream tidak memutar ulang event yang terlewat saat koneksi terputus.
+
+Jika server perlu menerima pesan tanpa terus membuka koneksi, gunakan webhook. Panduan [Terima pesan](/docs/guides/receive-messages) membandingkan stream, webhook, dan `onMessage`. Panduan [Terima webhook](/docs/guides/receive-webhooks) menunjukkan cara mengonfigurasinya. Program Node.js di mesin lain dapat menggunakan [SocketClient](/docs/guides/socket-client) untuk memanggil metode dan mendengarkan event seperti saat memakai SDK.
+
+## Media dan metode lain [#media-and-other-methods]
+
+Path file di request dibaca pada mesin yang menjalankan Easy API. Jika file berada di tempat lain, kirim URL publik atau URL data. [Penjelajah API](http://127.0.0.1:8080/api-docs/) di mesin Anda dan [referensi API](/docs/reference/client) mencantumkan kolom setiap metode. Mulai dari [media](/docs/guides/media), [pesan interaktif](/docs/guides/interactive-messages), dan [event kalender](/docs/guides/whatsapp-events).
+
+## Batasi akses [#keep-it-private]
+
+Endpoint `/health` bisa diakses tanpa autentikasi dan dapat memuat QR code penautan. Jalankan server di `127.0.0.1` atau jaringan privat. Hindari membuka akses ke `/health` melalui proxy publik. Kirim `X-API-Key` pada setiap request lain dan gunakan HTTPS untuk semua trafik yang keluar dari mesin. [Docker](/docs/getting-started/docker) menjalankan server yang sama di kontainer. [Proxy sesi Cloudflare](/docs/guides/cf-proxy) memberi akses ke server itu tanpa membuka port.
+
+Ikuti panduan [siapkan lingkungan produksi](/docs/operations/go-to-production) sebelum pelanggan mulai mengandalkan layanan.

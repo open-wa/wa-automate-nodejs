@@ -1,22 +1,22 @@
 ---
 title: Run a support bot
-seoTitle: "WhatsApp customer support bot with human hand-off in Node.js | open-wa"
+seoTitle: "Build a WhatsApp support bot with Bun and human hand-off | open-wa"
 description: Answer common customer questions on WhatsApp automatically, reply out of hours, and hand a conversation to a person when the bot can't help.
 ---
 
 # Run a support bot
 
-This recipe runs a WhatsApp support bot in Node.js. It answers common questions from a menu, tells people when you're closed, and hands the chat to a person when they ask for one or the bot doesn't understand. It listens with [`onMessage`](/docs/reference/client/events#message) and answers with [`sendText`](/docs/reference/client/messages#sendtext) and `reply`, all free methods, so it doesn't need a license as long as customers message you first. When it works, any message to the linked number gets the numbered menu back, and `0` hands the chat to your team.
+This recipe runs a WhatsApp support bot with Bun. It answers common questions from a menu, tells people when you're closed, and hands the chat to a person when they ask for one or the bot doesn't understand. It listens with [`onMessage`](/docs/reference/client/events#message) and answers with [`sendText`](/docs/reference/client/messages#sendtext) and `reply`, all free methods, so it doesn't need a license as long as customers message you first. When it works, any message to the linked number gets the numbered menu back, and `0` hands the chat to your team.
 
 ## Before you start
 
-- Node.js 22.21.1 or newer and a WhatsApp account you can link.
+- Bun and a WhatsApp account you can link.
 - A WhatsApp group your support staff are in, to receive hand-off alerts. Its chat ID ends in `@g.us`; log `message.from` for a message sent in that group to find it.
 
 ```bash
 mkdir support-bot && cd support-bot
-npm init -y && npm pkg set type=module
-npm install @open-wa/wa-automate
+bun init -y
+bun add @open-wa/wa-automate
 ```
 
 ## The bot
@@ -24,7 +24,7 @@ npm install @open-wa/wa-automate
 ```js title="bot.js"
 import { create } from '@open-wa/wa-automate';
 
-const STAFF_GROUP = process.env.STAFF_GROUP_ID; // for example '120363012345678901@g.us'
+const STAFF_GROUP = Bun.env.STAFF_GROUP_ID; // for example '120363012345678901@g.us'
 const HANDOFF_MS = 4 * 60 * 60_000; // the bot stays quiet in a handed-off chat for 4 hours
 
 const answers = {
@@ -85,7 +85,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 ```
 
 ```bash
-STAFF_GROUP_ID='120363012345678901@g.us' node bot.js
+STAFF_GROUP_ID='120363012345678901@g.us' bun bot.js
 ```
 
 Scan the QR code on first run; the login is saved for the next start. Then message the linked number from another phone: any message gets the menu, a number gets its answer, and `0` hands the chat over.

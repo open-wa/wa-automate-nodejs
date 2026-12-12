@@ -113,13 +113,16 @@ curl -i -X POST \
 
 The Worker forwards headers such as `Authorization` and `X-API-Key` to the local Easy API without checking them. A caller without a valid key receives the local API's `401` response.
 
-Node clients can use the compatibility URL, which selects the tunnel transport in `@open-wa/socket-client`:
+SocketClient can use the compatibility URL, which selects the tunnel transport in `@open-wa/socket-client`:
 
 ```ts
 import { SocketClient } from '@open-wa/socket-client';
 
+const token = Bun.env.PROXY_CONSUMER_TOKEN;
+if (!token) throw new Error('Set PROXY_CONSUMER_TOKEN before connecting');
+
 const client = await SocketClient.connect(
-  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(process.env.PROXY_CONSUMER_TOKEN)}`,
+  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(token)}`,
 );
 console.log(await client.getHostNumber());
 ```

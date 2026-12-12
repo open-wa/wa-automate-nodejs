@@ -1,0 +1,157 @@
+---
+title: "Confirmações de agendamento e lembretes"
+seoTitle: "Confirmação de agendamento e lembrete no WhatsApp | open-wa"
+description: "Envie confirmações de agendamento no WhatsApp com os botões Confirmar e Reagendar, atualize seu sistema quando o cliente tocar em um deles e mande um lembrete automático antes do horário."
+sourceHash: 64b0a1ad0627dbc84b57de8bb151cae166a8c943
+---
+
+# Confirmações de agendamento e lembretes
+
+Neste exemplo, você envia ao cliente um cartão nativo com os dados do agendamento, seguido dos botões **Confirm** (Confirmar) e **Reschedule** (Reagendar). O aplicativo atualiza seu sistema quando o cliente toca em um dos botões e envia um lembrete no dia anterior. O cartão e os botões usam [`sendInteractive`](/docs/reference/client/messages#sendinteractive), que exige uma [licença](/docs/licensing/pricing) no número de envio. Quando o fluxo funciona, o cliente vê os detalhes do compromisso e a opção de adicioná-lo ao calendário, toca em **Confirm** e recebe a resposta `Thanks, you are confirmed. See you then.`.
+
+## Antes de começar [#before-you-start]
+
+- Um projeto Bun com `@open-wa/wa-automate` instalado (`bun add @open-wa/wa-automate`).
+- Uma chave de licença para o número de envio em `WA_LICENSE_KEY`.
+- Um registro de agendamento com ID, horários de início e fim, local e número de telefone do cliente.
+
+## Envie o cartão e os botões [#send-the-card-and-the-buttons]
+
+O cartão mostra a data, o horário e o local na tela de detalhes do próprio WhatsApp, com a opção de adicionar o compromisso ao calendário. Envie os botões de resposta em uma segunda mensagem, pois o cartão de agendamento não comporta esses botões. Inclua o ID do agendamento no `id` de cada botão. Você recebe esse valor quando o cliente toca no botão, então não precisa acompanhar os IDs das mensagens.
+
+```ts title="bookings.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bookings', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+type Booking = {
+  id: string; phone: string; service: string;
+  startAt: string; endAt: string; location: string; manageUrl: string;
+};
+
+export async function sendConfirmation(booking: Booking) {
+  const to = `${booking.phone}@c.us`;
+
+  await client.sendInteractive(to, {
+    type: 'booking',
+    title: booking.service,
+    body: 'Here are your appointment details.',
+    booking: {
+      startAt: booking.startAt, // for example '2026-12-03T10:00:00+00:00'
+      endAt: booking.endAt,
+      location: booking.location,
+      managementUrl: booking.manageUrl,
+    },
+  });
+
+  await client.sendInteractive(to, {
+    type: 'buttons',
+    body: 'Can you make it?',
+    actions: [
+      { type: 'reply', id: `confirm:${booking.id}`, label: 'Confirm' },
+      { type: 'reply', id: `reschedule:${booking.id}`, label: 'Reschedule' },
+    ],
+  });
+}
+```
+
+`sendInteractive` valida o documento antes de enviá-lo. O agendamento precisa de `location`, `url` ou `phoneNumber`, e `endAt` deve ser posterior a `startAt`. A API normaliza os horários que incluem um deslocamento de fuso horário. Cada chamada retorna o ID da mensagem enviada, o que confirma o envio. Para saber se o cliente viu a mensagem, o ID por si só não basta.
+
+## Trate o toque no botão [#handle-the-tap]
+
+Registre um manipulador de [`onInteractiveResponse`](/docs/reference/client/events#interactiveresponse) uma vez, ao iniciar seu aplicativo.
+
+```ts title="bookings.mts"
+const handled = new Set<string>();
+
+client.onInteractiveResponse(async (response) => {
+  if (response.type !== 'reply') return;
+  if (handled.has(response.messageId)) return; // the same tap can arrive twice
+  handled.add(response.messageId);
+
+  const [action, bookingId] = response.id.split(':');
+  if (action === 'confirm') {
+    await markConfirmed(bookingId); // your booking system
+    await client.sendText(response.chatId, 'Thanks, you are confirmed. See you then.');
+  } else if (action === 'reschedule') {
+    await client.sendText(response.chatId, `No problem. Pick a new time here: ${await rescheduleLink(bookingId)}`);
+  }
+});
+```
+
+`response.chatId` identifica o chat do cliente, e `response.id` é o ID que você definiu para o botão. Se o processo puder reiniciar, armazene `response.messageId` no banco de dados em vez de usar um `Set`. Assim, uma entrega repetida não confirma o agendamento duas vezes.
+
+## Envie um lembrete do compromisso [#send-an-appointment-reminder]
+
+Para enviar um lembrete, basta chamar [`sendText`](/docs/reference/client/messages#sendtext) no momento certo. Seu aplicativo guarda o horário de cada lembrete, verifica se o agendamento continua válido logo antes do envio e registra o resultado. Programe o lembrete ao enviar a confirmação e cancele-o quando o agendamento for cancelado ou alterado.
+
+```ts title="bookings.mts"
+import { SendTextError } from '@open-wa/wa-automate';
+
+const REMINDER_LEAD_MS = 24 * 60 * 60_000; // one day before the appointment
+
+type Reminder = { bookingId: string; remindAt: number; status: 'scheduled' | 'sent' | 'cancelled' | 'failed' | 'unknown' };
+
+// Use your database in production, so reminders survive a restart.
+const reminders = new Map<string, Reminder>();
+
+export function scheduleReminder(booking: Booking) {
+  // Calling it again for a moved booking replaces the old reminder.
+  reminders.set(booking.id, { bookingId: booking.id, remindAt: Date.parse(booking.startAt) - REMINDER_LEAD_MS, status: 'scheduled' });
+}
+
+export function cancelReminder(bookingId: string) {
+  const reminder = reminders.get(bookingId);
+  if (reminder?.status === 'scheduled') reminder.status = 'cancelled';
+}
+
+async function sendDueReminders() {
+  for (const reminder of reminders.values()) {
+    if (reminder.status !== 'scheduled' || reminder.remindAt > Date.now()) continue;
+
+    const booking = await findBooking(reminder.bookingId); // your booking system; null once cancelled
+    if (!booking) {
+      reminder.status = 'cancelled';
+      continue;
+    }
+
+    reminder.status = 'sent'; // mark it first, so an overlapping run can't send it twice
+    const when = new Date(booking.startAt).toLocaleString('en-GB', {
+      dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/London',
+    });
+    try {
+      await client.sendText(`${booking.phone}@c.us`, `Reminder: ${booking.service} on ${when} at ${booking.location}. Reply here if you need to change it.`);
+    } catch (error) {
+      if (!(error instanceof SendTextError)) throw error;
+      // not_sent: nothing reached the chat. unknown: it may have, so check the chat before resending.
+      reminder.status = error.outcome === 'not_sent' ? 'failed' : 'unknown';
+      console.error(`Reminder for ${booking.id} ${reminder.status}: ${error.code}`);
+    }
+  }
+}
+
+setInterval(() => void sendDueReminders().catch(console.error), 60_000);
+```
+
+Após `sendConfirmation(booking)`, chame `scheduleReminder(booking)`. Chame `cancelReminder(bookingId)` no fluxo de cancelamento e na ramificação **Reschedule** do manipulador acima. Assim que o cliente escolher outro horário, programe um novo lembrete. O cliente vê o texto do lembrete no mesmo chat do cartão de agendamento. O ID retornado confirma o envio, e a leitura depende do cliente. Se o cliente responder ao lembrete por texto, [`onMessage`](/docs/reference/client/events#message) recebe a resposta como qualquer outra mensagem.
+
+## Pela Easy API [#from-the-easy-api]
+
+Você pode fazer o mesmo por HTTP em qualquer linguagem. Envie cada mensagem a `POST /api/messages/sendInteractive` com `{ "to": "447700900123@c.us", "content": { ... } }`, usando os mesmos documentos do exemplo anterior.
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendInteractive \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":{"type":"buttons","body":"Can you make it?","actions":[{"type":"reply","id":"confirm:bk_123","label":"Confirm"},{"type":"reply","id":"reschedule:bk_123","label":"Reschedule"}]}}'
+```
+
+Cada toque chega como um evento `interactive.response`, com a resposta em `payload.response`. Leia esses eventos no fluxo de eventos (`GET /api/events?topics=interactive.response`) ou encaminhe-os ao seu backend com um [webhook](/docs/guides/receive-webhooks). Para isso, adicione `interactive.response` a `events` na configuração do webhook.
+
+## Próximos passos [#next-steps]
+
+- [Mensagens interativas](/docs/guides/interactive-messages) apresenta listas, formulários, carrosséis e todos os campos de agendamento.
+- [`sendInteractive` na referência de mensagens](/docs/reference/client/messages#sendinteractive) lista os parâmetros e as rotas HTTP.
+- [Envie uma mensagem pelo WhatsApp](/docs/guides/send-message-api) explica o que o ID de mensagem retornado por `sendText` confirma.
+- [Eventos de calendário e confirmação de presença](/docs/guides/whatsapp-events) é a alternativa para criar um evento no WhatsApp em que os convidados podem responder se vão comparecer.
+- [Passe para produção](/docs/operations/go-to-production) antes que os clientes passem a depender desse fluxo.
+

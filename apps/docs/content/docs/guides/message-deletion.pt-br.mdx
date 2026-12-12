@@ -1,0 +1,53 @@
+---
+title: "Apagar mensagens"
+description: "Apague uma mensagem para todos ou apenas nesta conta e trate as falhas ao apagar."
+sourceHash: 4c5f34dcd393e45d36051d0935d3c0d350cdcd19
+---
+
+# Apagar mensagens
+
+`deleteMessage(chatId, messageId, onlyLocal?)` recebe o ID do chat, um ID de mensagem ou uma lista de IDs e a opção `onlyLocal`. Retorna `true` quando o open-wa conclui a operação e `false` quando não encontra o chat. Também retorna `true` quando nenhum dos IDs corresponde a uma mensagem carregada. Por isso, `true` por si só não confirma que uma mensagem foi apagada. Mesmo quando a operação para todos é concluída, não há como confirmar que a cópia desapareceu para cada destinatário.
+
+## Apague para todos ou apenas nesta conta [#delete-for-everyone-or-only-here]
+
+Por padrão (`onlyLocal: false`), o open-wa apaga para todos as mensagens enviadas por esta conta. Para mensagens recebidas, apaga apenas nesta conta. Para apagar para todos, valem as regras do WhatsApp sobre quem enviou a mensagem, as permissões no grupo e o tempo desde o envio.
+
+```ts
+const messageId = await client.sendText('447700900000@c.us', 'This message may be removed shortly.');
+
+const deleted = await client.deleteMessage('447700900000@c.us', messageId);
+if (!deleted) console.error('The deletion did not complete; check the chat and message IDs');
+```
+
+`sendText` retorna um ID de mensagem que você pode passar diretamente para `deleteMessage`. Use os IDs retornados pelo envio ou pelos eventos de mensagem para evitar montar os IDs manualmente.
+
+Defina `onlyLocal: true` para remover a mensagem apenas da visualização desta conta. Ela continua nos outros dispositivos e com os destinatários.
+
+```ts
+await client.deleteMessage('447700900000@c.us', 'false_447700900000@c.us_ABC123', true);
+```
+
+## Apague mensagens em um handler [#delete-from-a-message-handler]
+
+Você pode apagar mensagens em um handler. O WhatsApp pode recusar a exclusão para todos de mensagens de outras pessoas se a conta não for administradora do grupo. Mensagens antigas também podem ter passado do prazo. Trate as falhas de forma explícita.
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.body.includes('[remove]')) return;
+
+  try {
+    const deleted = await client.deleteMessage(message.chatId, message.id, false);
+    if (!deleted) console.warn('Deletion was refused', { chatId: message.chatId, messageId: message.id });
+  } catch (error) {
+    console.error('Deletion failed', error);
+  }
+});
+```
+
+Apagar uma mensagem não impede que alguém já a tenha visto, copiado ou salvo. Se sua política exige remoção imediata do conteúdo, apague a cópia que você armazenou e interrompa o processamento posterior sem esperar pelo resultado.
+
+## Veja também [#related]
+
+- [`deleteMessage` na referência da API](/docs/reference/client/messages#deletemessage)
+- [Tipos de mensagens e eventos](/docs/guides/messages)
+- [Grupos](/docs/guides/groups)

@@ -1,0 +1,193 @@
+---
+title: PluginInput
+description: "Ketahui input yang diterima init() plugin Anda, termasuk event, logger, konfigurasi, sessionId, klien, dan layanan host."
+sourceHash: 60a62fbdae7d5798953a76dbd83c06dcde970baa
+---
+
+# PluginInput
+
+Host meneruskan objek `PluginInput` ke fungsi `init()` plugin Anda. Objek ini berisi antarmuka event, logger, konfigurasi plugin, ID sesi, sinyal masa aktif, dan proxy klien.
+
+```ts
+interface PluginInput<TConfig = unknown> {
+  events: PluginEventEmitter;
+  logger: PluginLogger;
+  config: TConfig;
+  sessionId: string;
+  signal: AbortSignal;
+  client: PluginClient;
+  runtime: PluginRuntime;
+  services: PluginServices;
+}
+```
+
+Berikut penjelasan setiap properti.
+
+## `events` — Event emitter dengan filter [#events-filtered-event-emitter]
+
+Properti `events` menyediakan `on()`, `once()`, dan `off()`. Gateway host memeriksa metadata event dan mengabaikan event yang ditandai sebagai internal atau sensitif. Kode plugin tetap berjalan tanpa sandbox.
+
+### Operasi yang didukung [#what-you-can-do]
+
+- Dengarkan event yang diizinkan dengan `on()`, `once()`, dan `off()`.
+
+```ts
+events.on('message.received', (payload) => {
+  logger.info('Message received');
+});
+```
+
+### Batas antarmuka [#what-you-cannot-do]
+
+- **Memancarkan event melalui objek ini** — Objek ini tidak memiliki metode `emit()`.
+- **Mendengarkan event dengan metadata internal atau sensitif** — Gateway mengabaikan request ini dan mencatatnya. Gateway memeriksa metadata event pada host tanpa memeriksa awalan nama. Nama yang tidak dikenal diteruskan ke emitter yang mendasarinya.
+
+Loader mengimpor plugin secara dinamis ke proses host. Plugin tetap memiliki izin Node.js dan sistem operasi yang sama dengan proses tersebut, jadi tinjau kode sumber dan dependensinya sebelum memuatnya. Lihat [model keamanan plugin](/docs/plugins/security-model) untuk opsi isolasi deployment.
+
+## `logger` — Logger khusus plugin [#logger-scoped-logger]
+
+`logger` menyediakan log terstruktur dan otomatis menambahkan nama plugin sebagai awalan.
+
+### Metode [#methods]
+
+```ts
+logger.info('Plugin initialized', { version: '1.0.0' });
+logger.warn('API key is missing, using defaults');
+logger.error('Failed to connect', { error: 'ECONNREFUSED' });
+logger.debug('Processing message', { messageId: 'abc123' });
+```
+
+- `info(message, meta?)` — Pesan informasi
+- `warn(message, meta?)` — Peringatan
+- `error(message, meta?)` — Galat
+- `debug(message, meta?)` — Output debug yang hanya terlihat jika log debug diaktifkan
+
+### Awalan otomatis [#automatic-prefix]
+
+Semua output log otomatis diawali dengan nama plugin Anda.
+
+```
+[greeting-bot] Plugin initialized { version: '1.0.0' }
+```
+
+### Penyimpanan log [#log-persistence]
+
+Log plugin diteruskan melalui sistem logging host. Konfigurasi logging host menentukan apakah log disimpan. Secara default, host menulis log ke stdout/stderr.
+
+## `config` — Konfigurasi yang divalidasi [#config-validated-configuration]
+
+Properti `config` berisi konfigurasi plugin dari `wa.config.js` atau `wa.config.ts`. Jika Anda menyediakan `configSchema`, host memvalidasi dan mengurai nilainya sebelum memanggil `init()`. Tanpa skema, host meneruskan nilai yang dikonfigurasi atau `{}` jika tidak ada nilai.
+
+### Baca konfigurasi [#reading-config]
+
+Akses konfigurasi plugin melalui kunci `pluginConfig` dalam file konfigurasi global.
+
+```js
+// wa.config.js or wa.config.ts
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+```ts
+// src/my-plugin.ts
+init: async ({ config }) => {
+  // config is { apiUrl: string; apiKey: string }
+  // Already validated against your configSchema
+  console.log(config.apiUrl);
+}
+```
+
+### Inferensi tipe [#type-inference]
+
+Jika Anda menyediakan `configSchema`, tipe `config` ditentukan secara otomatis.
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url(),
+  apiKey: z.string().min(1),
+  retries: z.number().int().positive().default(3),
+});
+
+// config is typed as { apiUrl: string; apiKey: string; retries: number }
+init: async ({ config }) => { ... }
+```
+
+## `sessionId` — Sesi saat ini [#sessionid-current-session]
+
+ID sesi saat ini dalam bentuk string.
+
+```ts
+init: async ({ sessionId }) => {
+  logger.info('Plugin loaded for session', { sessionId });
+}
+```
+
+Gunakan ID ini untuk keperluan berikut.
+
+- Mencatat log dan melakukan debugging.
+- Membatasi cakupan data ke sesi tertentu.
+- Membedakan perilaku antar sesi.
+
+## `signal` — Masa aktif plugin [#signal-plugin-lifetime]
+
+Host membatalkan sinyal ini saat mulai membersihkan plugin. Teruskan sinyal ke pekerjaan yang dapat dibatalkan atau periksa `signal.aborted` sebelum memulai operasi lain.
+
+```ts
+init: async ({ signal, logger }) => {
+  if (signal.aborted) {
+    logger.debug('Plugin is already stopping');
+  }
+  return {};
+}
+```
+
+## `runtime` — Metode klien host [#runtime-host-client-methods]
+
+`runtime.invoke()` memanggil langsung metode klien SDK milik host. Gunakan untuk
+menyiapkan media, melakukan dekripsi, dan menangani panggilan dengan stream yang memerlukan layanan host
+di luar jangkauan `client`.
+
+```ts
+const audio = await runtime.invoke<string>('decryptMedia', [message]);
+const call = await runtime.invoke<Call | null>('getActiveCall');
+```
+
+Host memasang klien setelah sesi siap. Mulai pekerjaan runtime dari
+`client.ready` atau event setelahnya. Panggilan mengembalikan objek lokal yang sudah diisi dan
+dapat menerima Web stream. Hindari serialisasi nilai tersebut ke JSON. Penghubung ini
+memiliki tingkat kepercayaan proses yang sama dengan plugin yang terpasang. Hindari memulai pekerjaan runtime dari `init()`.
+
+## `client` — Proxy metode WhatsApp [#client-whatsapp-method-proxy]
+
+`client` meneruskan panggilan ke metode klien sesi yang terhubung. Metode `ask()` meneruskan nama metode dan argumen apa pun tanpa daftar izin. Impor Node.js tetap tersedia dan plugin tetap berjalan dalam proses yang sama.
+
+```ts
+init: async ({ client }) => {
+  await client.sendText('1234567890@c.us', 'Hello!');
+  const number = await client.getHostNumber();
+}
+```
+
+Lihat **[Referensi PluginClient](/docs/plugins/plugin-client)** untuk daftar lengkap metode yang tersedia.
+
+## `services` — Layanan host bersama [#services-shared-host-services]
+
+Plugin yang bekerja sama dapat menggunakan `services.getOrCreate(name, factory)` untuk mendapatkan satu
+instance per host sesi. Factory menerima sinyal masa aktif host dan
+mengembalikan `{ value, dispose }`. Pengambilan serentak memakai promise yang sama.
+Pembuatan yang gagal dihapus agar percobaan berikutnya bisa berjalan. Saat ditutup, host membatalkan
+layanan ini, membersihkan plugin, lalu membersihkan layanan
+bersama. Jangan kaitkan layanan bersama ke sinyal plugin pertama yang mengambilnya.
+Jev dan Voxtral menggunakan mekanisme ini untuk berbagi status percakapan dan jurnal pengiriman.
+
+## Bacaan terkait [#related]
+
+- **[Referensi hook](/docs/plugins/hooks-reference)** — Nilai yang dapat dikembalikan plugin Anda
+- **[Referensi PluginClient](/docs/plugins/plugin-client)** — Metode klien yang tersedia
+- **[Model keamanan plugin](/docs/plugins/security-model)** — Kemampuan dan batasan plugin

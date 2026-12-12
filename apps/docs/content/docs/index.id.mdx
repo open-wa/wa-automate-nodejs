@@ -1,0 +1,71 @@
+---
+title: Ringkasan
+seoTitle: "Dokumentasi API WhatsApp self-hosted untuk Node.js | open-wa"
+description: "Siapkan API WhatsApp self-hosted open-wa. Kirim pesan dari Node.js atau lewat HTTP, terima webhook, hubungkan integrasi, dan jelajahi referensi API."
+sourceHash: f8dc00ea4a83cb449cfea998d890afae265a37c6
+---
+
+# open-wa
+
+open-wa adalah API WhatsApp self-hosted dan library Node.js. Tautkan akun
+WhatsApp biasa, lalu kirim dan terima pesan dari kode Anda sendiri melalui HTTP
+atau langsung dalam proses yang sama. Paket npm-nya adalah
+[`@open-wa/wa-automate`](https://www.npmjs.com/package/@open-wa/wa-automate).
+Kunjungi [situs proyek](https://openwa.dev) atau jelajahi
+[kode sumber di GitHub](https://github.com/open-wa/wa-automate-nodejs).
+
+```bash
+npm init @open-wa@latest my-bot
+```
+
+Pilih **Easy API** untuk mengirim request HTTP dari bahasa apa pun, atau **SDK** untuk
+menulis bot di Node.js. [Panduan mulai cepat](/docs/getting-started/quickstart)
+membantu Anda dari menjalankan perintah hingga mengirim pesan pertama. Anda memerlukan Node.js 22.21.1 atau
+lebih baru dan ponsel dengan WhatsApp.
+
+## Yang bisa Anda buat [#what-you-can-build]
+
+- [Kirim kode sekali pakai](/docs/build/send-otp) kepada pelanggan yang memintanya.
+- [Konfirmasi pemesanan dengan tombol](/docs/build/booking-confirmation), tindak lanjuti
+  balasan, dan kirim pengingat sebelum janji temu.
+- [Jalankan bot dukungan](/docs/build/support-bot) yang menjawab pertanyaan umum
+  dan meneruskan percakapan ke petugas.
+- [Balas pesan dari Python](/docs/build/whatsapp-bot-python) dengan penerima webhook
+  berbasis Flask.
+- [Teruskan pesan ke backend](/docs/guides/receive-webhooks), CRM, atau
+  helpdesk Anda.
+
+## Isi dokumentasi [#how-these-docs-are-organised]
+
+- **[Buat aplikasi](/docs/build)** — Contoh lengkap untuk tugas umum.
+- **Memulai** — Panduan mulai cepat, Easy API, SDK, Docker, dan login dengan kode tautan.
+- **Panduan** — Pengiriman, penerimaan, integrasi, dan konfigurasi.
+- **Sesi dan login** — QR code, kode tautan, event sesi, dan pemulihan.
+- **Konsep** — Cara kerja sesi, paket, dan istilah.
+- **Plugin** — Perluas sesi yang sedang berjalan dengan kode Anda sendiri.
+- **Referensi API** — Semua metode dengan contoh SDK, SocketClient, dan HTTP.
+- **Operasional** — Checklist produksi, keamanan, batas, dan error.
+- **Lisensi** — Fitur yang memerlukan kunci lisensi.
+- **Upgrade** — Cara pindah dari v4 dan
+  [catatan rilis di GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+
+Jika sesi sudah berjalan di tempat lain, gunakan [SocketClient](/docs/guides/socket-client)
+dari Node.js, atau akses sesi tanpa membuka port melalui
+[proxy sesi Cloudflare](/docs/guides/cf-proxy).
+
+## Sebelum memulai [#before-you-start]
+
+<Callout type="danger">
+open-wa adalah API tidak resmi dan tidak berafiliasi dengan WhatsApp atau Meta. Automasi pada
+akun WhatsApp bisa membuat akun dibatasi atau diblokir. Dengan memakai open-wa,
+Anda menerima risiko tersebut.
+</Callout>
+
+open-wa dirilis dengan lisensi
+[Hippocratic + Do Not Harm License](https://github.com/open-wa/wa-automate-nodejs/blob/master/LICENSE.md).
+Periksa hukum setempat tentang perangkat lunak kriptografi sebelum memakai open-wa.
+
+## Bantuan [#help]
+
+Ajukan pertanyaan di [Discord](https://discord.gg/dnpp72a). Untuk fitur berlisensi,
+lihat [harga](/docs/licensing/pricing).

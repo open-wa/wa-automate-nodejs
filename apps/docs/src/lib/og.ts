@@ -77,15 +77,19 @@ export function getDocsSocialMeta({
   description,
   url,
   imageUrl,
+  ogLocale,
 }: Readonly<{
   title: string;
   description?: string;
   /** The page's canonical URL. */
   url: string;
   imageUrl: string;
+  /** Open Graph locale such as `pt_BR`; omitted for English. */
+  ogLocale?: string;
 }>) {
   return [
     { title },
+    ...(ogLocale ? [{ property: 'og:locale', content: ogLocale }] : []),
     ...(description ? [{ name: 'description', content: description }] : []),
     { property: 'og:title', content: title },
     ...(description ? [{ property: 'og:description', content: description }] : []),
@@ -135,7 +139,10 @@ export function getDocsPageSchema({
   breadcrumbs,
   kind,
   dates,
+  inLanguage = 'en',
 }: Readonly<{
+  /** BCP 47 tag of the page language. */
+  inLanguage?: string;
   title: string;
   description?: string;
   url: string;
@@ -150,7 +157,7 @@ export function getDocsPageSchema({
     url,
     ...(description ? { description } : {}),
     image: imageUrl,
-    inLanguage: 'en',
+    inLanguage,
     isPartOf: { '@id': SCHEMA_IDS.website },
     publisher: { '@id': SCHEMA_IDS.organization },
     about: { '@id': SCHEMA_IDS.software },

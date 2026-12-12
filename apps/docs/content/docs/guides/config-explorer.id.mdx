@@ -1,0 +1,18 @@
+---
+title: "Penjelajah konfigurasi"
+description: "Cari pengaturan open-wa dan salin sebagai entri file konfigurasi, flag CLI, atau variabel lingkungan."
+icon: "SlidersHorizontal"
+sourceHash: 178b80a4637717842afdc176c11d9e79f7754f64
+---
+
+# Penjelajah konfigurasi
+
+Semua pengaturan bisa dimasukkan ke file konfigurasi seperti `wa.config.ts`. Sebagian juga punya flag CLI, dan kebanyakan memiliki variabel lingkungan `WA_*`. Cari pengaturan, saring menurut kategori, dan beralih di antara tiga format. Tabel dan cuplikan akan mengikuti format yang dipilih. Jika pengaturan berlabel `config file only`, format yang dipilih tidak memiliki flag atau variabel untuk pengaturan itu. Pengaturan bertingkat menampilkan path lengkapnya.
+
+Untuk melihat semua tipe dan nilai default, lihat [daftar lengkap pengaturan](/docs/guides/configuration-and-cli#every-setting).
+
+<ConfigExplorer />
+
+<Callout type="info">
+Contohnya, `mcp.enabled` adalah pengaturan bertingkat dalam file konfigurasi, sedangkan `WA_MCP` menetapkan seluruh objek `mcp` sebagai JSON. CLI tidak mengenali `--mcp`. Sebagian flag juga punya bentuk singkat, seperti `-p` untuk `--port`.
+</Callout>

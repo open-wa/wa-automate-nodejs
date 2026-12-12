@@ -1,0 +1,187 @@
+---
+title: "Envie um código OTP"
+seoTitle: "Enviar código de verificação OTP pelo WhatsApp | open-wa"
+description: "Envie códigos de verificação OTP pelo WhatsApp a partir do seu backend. Valide com prazo de validade e limite de tentativas, gerencie reenvios e trate falhas sem enviar a mesma mensagem duas vezes."
+sourceHash: 1c611dbe4a71d69162cc662d610ce3a6d366c2dc
+---
+
+# Envie um código OTP
+
+Neste exemplo, seu aplicativo envia um código de seis dígitos ao WhatsApp do usuário para login ou cadastro e verifica o código que ele digita. **Seu aplicativo é responsável pela verificação.** O backend gera o código, armazena o hash com um prazo de validade, conta as tentativas e decide quando permitir o reenvio. O open-wa só entrega o texto com [`sendText`](/docs/reference/client/messages#sendtext). Você pode usar a Easy API em qualquer linguagem. No fim da página há uma versão com o SDK.
+
+## Antes de começar [#before-you-start]
+
+- Uma sessão da Easy API vinculada e pronta. Siga o [guia de início rápido](/docs/getting-started/quickstart). A rota `/health` deve retornar `"connected": true`.
+- Uma licença no número de envio. A maioria dos destinatários de códigos OTP nunca conversou com a sua conta, e iniciar um chat com um número novo é um [recurso licenciado](/docs/licensing/licensed-features). Sem a licença, o envio falha com um erro de licença.
+- O número de telefone do usuário com o código do país, como `447700900123` para um número do Reino Unido.
+
+## Envie o código [#send-the-code]
+
+Use um gerador aleatório seguro para gerar o código. Armazene apenas o hash, com um prazo de validade, e envie o código com `sendText`. Para montar o ID do chat a partir do número de telefone, acrescente `@c.us` aos dígitos. Um novo pedido substitui qualquer código anterior para o número, desde que tenham passado pelo menos 60 segundos.
+
+```js title="otp.mjs"
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+
+const OPEN_WA = 'http://127.0.0.1:8080';
+const CODE_TTL_MS = 5 * 60_000;
+const RESEND_AFTER_MS = 60_000;
+const MAX_ATTEMPTS = 5;
+
+// Use your database or Redis in production; a Map is enough to try it.
+const pending = new Map();
+
+const hash = (code) => createHash('sha256').update(code).digest();
+
+export async function sendOtp(rawPhone) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const previous = pending.get(phone);
+  const wait = previous ? previous.sentAt + RESEND_AFTER_MS - Date.now() : 0;
+  if (wait > 0) {
+    throw Object.assign(new Error('Wait before requesting another code'), {
+      code: 'RESEND_TOO_SOON',
+      retryAfterSeconds: Math.ceil(wait / 1000),
+    });
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  pending.set(phone, { hash: hash(code), expiresAt: Date.now() + CODE_TTL_MS, sentAt: Date.now(), attempts: 0 });
+
+  const response = await fetch(`${OPEN_WA}/api/messages/sendText`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+    body: JSON.stringify({
+      to: `${phone}@c.us`,
+      content: `${code} is your verification code. It expires in 5 minutes. Don't share it with anyone.`,
+    }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error ?? `open-wa returned ${response.status}`);
+  return body.data; // the submitted message ID
+}
+```
+
+Quando o envio é bem-sucedido, a API retorna o ID da mensagem.
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C7D5E4A1B2" }
+```
+
+O ID indica que o WhatsApp aceitou a mensagem. Use [confirmações de entrega](/docs/guides/messages#acknowledgements) se quiser mostrar na interface que a mensagem foi entregue.
+
+## Verifique o código [#check-the-code]
+
+```js title="otp.mjs"
+export function verifyOtp(rawPhone, code) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const entry = pending.get(phone);
+  if (!entry || Date.now() > entry.expiresAt) return false;
+  if (++entry.attempts > MAX_ATTEMPTS) {
+    pending.delete(phone);
+    return false;
+  }
+  const ok = timingSafeEqual(entry.hash, hash(String(code).trim()));
+  if (ok) pending.delete(phone);
+  return ok;
+}
+```
+
+Exclua o registro após a verificação bem-sucedida para que o código só possa ser usado uma vez. O limite de tentativas impede que alguém continue testando combinações.
+
+## Envie e verifique o código no backend [#send-and-verify-a-code-in-your-backend]
+
+Seu aplicativo expõe duas rotas, uma para enviar o código e outra para verificá-lo. Este exemplo em Express usa as duas funções anteriores.
+
+```js title="server.mjs"
+import express from 'express';
+import { sendOtp, verifyOtp } from './otp.mjs';
+
+const app = express();
+app.use(express.json());
+
+app.post('/otp/request', async (req, res) => {
+  try {
+    await sendOtp(String(req.body.phone ?? ''));
+    res.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 60 });
+  } catch (error) {
+    if (error instanceof Error && error.code === 'RESEND_TOO_SOON') {
+      return res.status(429).json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds });
+    }
+    console.error(error);
+    res.status(502).json({ error: 'We could not send the code. Try again shortly.' });
+  }
+});
+
+app.post('/otp/verify', (req, res) => {
+  if (!verifyOtp(String(req.body.phone ?? ''), String(req.body.code ?? ''))) {
+    return res.status(401).json({ verified: false });
+  }
+  // The number is verified: sign the user in or mark the number confirmed here.
+  res.json({ verified: true });
+});
+
+app.listen(4000, () => console.log('OTP service on http://localhost:4000'));
+```
+
+Implemente cada regra no seu backend.
+
+- **Validade.** O código vale por cinco minutos. Depois desse prazo, `verifyOtp` retorna `false` e o usuário precisa pedir outro.
+- **Limite de tentativas.** Após cinco tentativas incorretas, o backend exclui o código. A sexta tentativa falha mesmo com o código correto.
+- **Reenvio.** Envie um novo código somente quando o usuário tocar em um botão como «Enviar novo código». Habilite o botão depois de `resendAfterSeconds`. O novo código substitui o anterior. Se o envio falhar ou ficar indefinido, não reenvie automaticamente, pois a primeira mensagem pode já estar no chat.
+- **Sucesso.** A rota `/otp/verify` retorna `{ "verified": true }` uma única vez. Depois disso, o código não pode ser reutilizado.
+
+Em produção, mantenha `pending` no banco de dados ou no Redis para que os códigos continuem válidos após uma reinicialização e funcionem em várias instâncias do aplicativo. Limite a frequência de chamadas a `/otp/request` por endereço IP e por número de telefone.
+
+## Trate falhas de envio [#handle-failed-sends]
+
+| Resposta | O que aconteceu | O que fazer |
+| --- | --- | --- |
+| `503` com `API not available until the session is truly ready` | A sessão está iniciando ou reconectando. | Tente novamente depois de alguns segundos ou peça ao usuário para tentar de novo em breve. |
+| `500` com `Starting a chat with a new number requires an applied restricted or premium license.` | O número ainda não tem um chat com sua conta e a sessão está sem licença. | Aplique uma [licença](/docs/licensing/pricing). |
+| `500` com `sendText could not confirm the result…` | A mensagem pode ter sido enviada. | Evite o reenvio automático. Deixe o usuário pedir outro código após o intervalo de espera. O novo substitui o anterior. |
+| `401` | O cabeçalho `X-API-Key` não corresponde a `WA_API_KEY`. | Envie a mesma chave usada ao iniciar a Easy API. |
+
+O intervalo de 60 segundos e o limite por IP ajudam a evitar abusos e a manter o padrão normal de envios da sua conta. Consulte [Limites de frequência](/docs/operations/rate-limits).
+
+## Ofereça um botão para copiar [#offer-a-copy-button]
+
+Com uma licença aplicada, você pode enviar o código em uma mensagem interativa com um botão para copiar, evitando que o usuário precise selecionar os dígitos. Use [`sendInteractive`](/docs/reference/client/messages#sendinteractive) no lugar de `sendText`. Consulte [Mensagens interativas](/docs/guides/interactive-messages) para ver os outros tipos de botão.
+
+```js
+await fetch(`${OPEN_WA}/api/messages/sendInteractive`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+  body: JSON.stringify({
+    to: `${phone}@c.us`,
+    content: {
+      type: 'buttons',
+      body: `${code} is your verification code. It expires in 5 minutes.`,
+      actions: [{ type: 'copy', label: 'Copy code', code }],
+    },
+  }),
+});
+```
+
+## Com o SDK [#with-the-sdk]
+
+Para integrar a sessão ao seu backend, inicie-a com `create()` e chame `sendText` diretamente. Em caso de falha, a chamada lança um `SendTextError` com `code` e `outcome`. Quando `outcome` é `unknown`, a mensagem pode já ter sido enviada.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'otp', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+try {
+  await client.sendText(`${phone}@c.us`, `${code} is your verification code.`);
+} catch (error) {
+  if (error.code === 'LICENSE_REQUIRED') throw new Error('Apply a license to message new numbers');
+  if (error.outcome === 'unknown') return; // don't resend; let the user request a new code
+  throw error;
+}
+```
+
+## Próximos passos [#next-steps]
+
+- [Envie uma mensagem pelo WhatsApp](/docs/guides/send-message-api) explica os formatos de ID de chat e a resposta de `sendText`.
+- [`sendText` na referência de mensagens](/docs/reference/client/messages#sendtext) lista os parâmetros, os erros e as rotas HTTP.
+- [Passe para produção](/docs/operations/go-to-production) antes que usuários reais passem a depender dos códigos.
+

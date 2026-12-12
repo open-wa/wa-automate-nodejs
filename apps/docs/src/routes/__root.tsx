@@ -4,6 +4,8 @@ import {
   Outlet,
   Scripts,
   redirect,
+  useRouter,
+  useRouterState,
 } from '@tanstack/react-router';
 import * as React from 'react';
 import appCss from '@/styles/app.css?url';
@@ -14,6 +16,9 @@ import { SITE_NAME } from '@/lib/site';
 import { NotFound } from '@/components/not-found';
 import { getLegacyDocsRedirect } from '@/lib/legacy-docs';
 import { LicenseCheckoutProvider } from '@/components/license-checkout';
+import { LOCALE_TAGS, delocalizePath, i18nUI, localeFromPath, localizePath, type Locale } from '@/lib/i18n';
+
+const DOCS_PATH = /^\/(?:(?:id|pt-br|es)\/)?docs(?:\/|$)/;
 
 export const Route = createRootRoute({
   beforeLoad: ({ location }) => {
@@ -56,8 +61,24 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const locale = localeFromPath(pathname);
+  const isDocs = DOCS_PATH.test(pathname);
+  const i18n = React.useMemo(() => {
+    const provider = i18nUI.provider(locale);
+    return {
+      ...provider,
+      // Only the docs are translated, so the language menu appears only there.
+      locales: isDocs ? provider.locales : [],
+      onLocaleChange: (next: string) => {
+        void router.navigate({ href: localizePath(delocalizePath(pathname), next as Locale) });
+      },
+    };
+  }, [locale, isDocs, pathname, router]);
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={LOCALE_TAGS[locale]} suppressHydrationWarning>
       <head>
         <HeadContent />
         <script
@@ -90,7 +111,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         />
       </head>
       <body className="flex flex-col min-h-screen">
-        <RootProvider search={{ SearchDialog }}><LicenseCheckoutProvider>{children}</LicenseCheckoutProvider></RootProvider>
+        <RootProvider search={{ SearchDialog }} i18n={i18n}><LicenseCheckoutProvider>{children}</LicenseCheckoutProvider></RootProvider>
         <Scripts />
       </body>
     </html>

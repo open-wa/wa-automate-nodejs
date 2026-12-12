@@ -1,0 +1,21 @@
+---
+title: Kontrak event
+description: Lihat payload yang dikirim melalui SSE, webhook, dan MCP Events.
+sourceHash: 22b6d75c9748f823450bdcba7b7dc68b5a869839
+---
+
+[Unduh kontrak AsyncAPI 3.1](/asyncapi.json) atau baca halaman yang dihasilkan di bawah ini. Instance Easy API yang sedang berjalan juga menyediakan `/meta/asyncapi.json` dengan origin dan path dasar eksternalnya sendiri.
+
+Kontrak mencakup `message.received`, `message.any`, `ack.changed`, `session.state.changed`, `group.addedToGroup`, dan `session.logout`. Listener runtime opsional bergantung pada runtime WhatsApp yang tersedia. Cakupan publik awal ini mengecualikan event siklus hidup internal.
+
+Nama listener seperti `onMessage` mengidentifikasi callback SDK. Event yang dikirim melalui transport adalah `message.received`, dengan payload berisi `{ ctx, message }`. Referensi yang dihasilkan menjelaskan payload pada transport dan membedakan kedua jenis nama tersebut.
+
+## Pilih cara pengiriman [#choose-a-delivery-surface]
+
+- **SSE** — Buka `/api/events?topics=message.received,ack.changed` dengan kunci Easy API Anda. Setiap frame memiliki ID, nama event, dan data JSON berisi `{ id, event, payload, ts, sessionId }`. Komentar keepalive dikirim setiap 20 detik. SSE menyarankan jeda tiga detik sebelum menyambung kembali. Sambungan ulang tidak memutar ulang event sebelumnya.
+- **Webhook** — Konfigurasikan tujuan dan filter event integrasi webhook. Integrasi mengirim `{ webhookId, sessionId, event, payload, timestamp }`. Jurnal pengiriman opsional mencoba ulang request yang masih tertunda setelah proses dimulai ulang dan menambahkan header `Idempotency-Key`. Pengiriman dapat berulang atau tiba di luar urutan.
+- **MCP Events** — Gunakan ChatGPT Work atau klien MCP lain untuk memantau pesan masuk, konfirmasi, atau perubahan status sesi. Klien dapat melakukan polling, membiarkan stream tetap terbuka, atau menerima ringkasan singkat pada callback HTTPS yang terverifikasi dengan signature Standard Webhooks. Cursor memungkinkan pemutaran ulang event terbaru. [Konfigurasikan MCP Events](/docs/guides/mcp-events).
+
+SSE memakai penghubung event yang disediakan. Plugin webhook menyaring event internal dan sensitif melalui gateway event. MCP hanya menyediakan tiga event subscription yang didaftarkan secara eksplisit. Setiap transport memiliki daftar event dan kebijakannya sendiri.
+
+Timestamp dalam envelope SSE dan webhook biasa menggunakan waktu Unix dalam milidetik. Timestamp event MCP berbentuk string ISO 8601 yang menunjukkan waktu event runtime terjadi. Callback MCP menggunakan timestamp terpisah untuk pembuatan signature.

@@ -1,0 +1,83 @@
+---
+title: ID chat
+seoTitle: "ID WhatsApp: ID chat, kontak, dan grup | open-wa"
+description: "Pahami ID chat, kontak, dan grup WhatsApp. Ubah nomor telepon menjadi ID chat dan gunakan kembali ID dari pesan agar pesan sampai ke orang atau grup yang tepat."
+sourceHash: ef00cc636ba1b11d23bdf38f0b1c68a72eb5192f
+---
+
+# ID chat
+
+Setiap metode open-wa menggunakan ID chat untuk menentukan percakapan tujuan. Jika Anda mendapatkan ID dari pesan atau hasil pencarian, gunakan kembali nilainya persis seperti yang diterima. Buat ID dari nomor telepon hanya saat mengirim pesan langsung ke seseorang.
+
+## Format ID [#id-formats]
+
+| Bentuk | Arti | Contoh |
+|---|---|---|
+| `<digits>@c.us` | Seseorang, berdasarkan nomor telepon | `447700900000@c.us` |
+| `<digits>(-<digits>)?@g.us` | Grup | `447123456789-1445627445@g.us` |
+| `<digits>@lid` | Seseorang yang nomor teleponnya disembunyikan | `12345678901234@lid` |
+
+LID adalah pengenal yang nilainya tidak bisa diuraikan. Anda tidak bisa mendapatkan LID dari nomor telepon atau sebaliknya. Teruskan nilai LID apa adanya.
+
+## Ubah nomor telepon menjadi ID chat [#turn-a-phone-number-into-a-chat-id]
+
+Sertakan kode negara. Hapus `+`, spasi, tanda hubung, dan tanda kurung, lalu tambahkan `@c.us`:
+
+```ts
+function phoneToChatId(phone: string): string {
+  return `${phone.replace(/\D/g, '')}@c.us`;
+}
+
+phoneToChatId('+44 7700 900000'); // '447700900000@c.us'
+```
+
+Metode juga menerima angka tanpa akhiran dan menebak jenis ID dari panjangnya. Tebakan bisa keliru, jadi tambahkan sendiri akhirannya jika Anda tahu jenis ID itu.
+
+## ID grup [#group-ids]
+
+WhatsApp menetapkan ID grup. Gunakan nilai lengkap dari `message.from`, `message.chatId`, atau metode grup. ID grup tidak bisa dibuat dari nama grup atau daftar anggotanya.
+
+```ts
+client.onMessage((message) => {
+  if (message.isGroupMsg) console.log('Group ID:', message.chatId);
+});
+```
+
+Tautan undangan berbeda dari ID grup. Untuk bergabung lewat tautan, teruskan tautannya ke [`joinGroupViaLink`](/docs/reference/client/groups#joingroupvialink). Metode itu memerlukan lisensi dan mengembalikan ID grup jika berhasil:
+
+```ts
+const result = await client.joinGroupViaLink('https://chat.whatsapp.com/REDACTED_INVITE_TOKEN');
+if (typeof result === 'string') console.log('Joined group:', result);
+else console.error('The invite could not be used:', result);
+```
+
+## ID pada pesan masuk [#ids-on-incoming-messages]
+
+Pesan menyimpan identitas percakapan di `from` dan `chatId`:
+
+```json
+{ "from": "447700900000@c.us", "chatId": "447700900000@c.us", "isGroupMsg": false }
+```
+
+```json
+{ "from": "447123456789-1445627445@g.us", "chatId": "447123456789-1445627445@g.us", "isGroupMsg": true }
+```
+
+Jika `from` berakhiran `@lid`, balas ke nilai yang sama persis. Biarkan nilainya utuh. Jika Anda perlu nomor telepon, mintalah kepada orang tersebut dengan [`requestPhoneNumber`](/docs/guides/phone-number-sharing).
+
+## Kesalahan umum [#common-mistakes]
+
+| Kesalahan | Salah | Benar |
+|---|---|---|
+| Kode negara tidak ada | `7700900000@c.us` | `447700900000@c.us` |
+| Akhiran yang salah untuk seseorang | `447700900000@g.us` | `447700900000@c.us` |
+| Memakai nama tampilan sebagai ID | `John Doe@c.us` | `447700900000@c.us` |
+| Membiarkan tanda `+` | `+447700900000@c.us` | `447700900000@c.us` |
+| Memakai tautan undangan sebagai ID grup | `ABCdef...@g.us` | Bergabung dengan `joinGroupViaLink` |
+| Menebak ID | LID atau ID grup buatan sendiri | Gunakan kembali ID yang Anda terima |
+
+## Panduan terkait [#related]
+
+- [Jenis pesan dan event](/docs/guides/messages)
+- [Grup](/docs/guides/groups)
+- [Referensi metode pesan](/docs/reference/client/messages)

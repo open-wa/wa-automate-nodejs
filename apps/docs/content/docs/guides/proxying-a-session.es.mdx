@@ -1,0 +1,48 @@
+---
+title: Usar un proxy de salida
+description: Envía el tráfico del navegador de una sesión por un proxy HTTP o SOCKS cuando tu red o proveedor lo requiera.
+sourceHash: 2fbb83a1131bfdcee26a00548cc208c9a205dab9
+---
+
+# Usar un proxy de salida
+
+Para enviar el tráfico del navegador de la sesión por un proxy, pasa la opción `--proxy-server` de Chromium en `chromiumArgs`. open-wa aún no aplica un nombre de usuario ni una contraseña para el proxy. Usa un proxy que autentique por IP de origen o que esté en una red protegida.
+
+## Configurar el proxy [#configure-the-proxy]
+
+Crea `wa.config.mjs` con la dirección que te dio tu proveedor:
+
+```js title="wa.config.mjs"
+export default {
+  sessionId: 'sales',
+  chromiumArgs: ['--proxy-server=http://proxy.example:1234'],
+};
+```
+
+Inicia la Easy API con ese archivo:
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs
+```
+
+En el SDK, pasa la misma opción `chromiumArgs` a `create()`. Para un proxy SOCKS, usa el esquema que admite tu proveedor, como `--proxy-server=socks5://proxy.example:1080`. El equipo o el contenedor que ejecuta el navegador debe poder acceder al proxy.
+
+## Comprobar la conexión [#check-the-connection]
+
+Desde el host de open-wa, comprueba que el proxy acepte una solicitud:
+
+```bash
+curl -x 'http://proxy.example:1234' https://api.ipify.org
+```
+
+La solicitud solo comprueba la ruta desde la terminal. Cuando la sesión esté en ejecución, vincúlala y prueba las funciones de las que depende tu aplicación, como la reconexión y el envío de archivos multimedia. Revisa los registros para ver si hay errores de red.
+
+## Credenciales del proxy [#proxy-credentials]
+
+El esquema de configuración incluye `proxyServerCredentials`, pero open-wa aún no pasa su nombre de usuario ni su contraseña al navegador. Evita incluir credenciales en la URL `--proxy-server` o en archivos de configuración del repositorio. Usa un proveedor que permita la IP de tu servidor, un proxy en una red privada o autenticación gestionada fuera de open-wa.
+
+## Temas relacionados [#related]
+
+- [Configuración y CLI](/docs/guides/configuration-and-cli)
+- [Proxy de sesión de Cloudflare](/docs/guides/cf-proxy), para acceder a una sesión de forma remota sin abrir un puerto de entrada
+- [Seguridad y despliegue](/docs/operations/security-and-deployment)

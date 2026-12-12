@@ -31,25 +31,23 @@ const pending = new Map();
 
 const hash = (code) => createHash('sha256').update(code).digest();
 
-export class ResendTooSoonError extends Error {
-  constructor(waitMs) {
-    super('Wait before requesting another code');
-    this.retryAfterSeconds = Math.ceil(waitMs / 1000);
-  }
-}
-
 export async function sendOtp(rawPhone) {
   const phone = rawPhone.replace(/\D/g, '');
   const previous = pending.get(phone);
   const wait = previous ? previous.sentAt + RESEND_AFTER_MS - Date.now() : 0;
-  if (wait > 0) throw new ResendTooSoonError(wait);
+  if (wait > 0) {
+    throw Object.assign(new Error('Wait before requesting another code'), {
+      code: 'RESEND_TOO_SOON',
+      retryAfterSeconds: Math.ceil(wait / 1000),
+    });
+  }
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   pending.set(phone, { hash: hash(code), expiresAt: Date.now() + CODE_TTL_MS, sentAt: Date.now(), attempts: 0 });
 
   const response = await fetch(`${OPEN_WA}/api/messages/sendText`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.WA_API_KEY },
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
     body: JSON.stringify({
       to: `${phone}@c.us`,
       content: `${code} is your verification code. It expires in 5 minutes. Don't share it with anyone.`,
@@ -94,7 +92,7 @@ Your app exposes two routes: one that sends a code and one that checks it. This 
 
 ```js title="server.mjs"
 import express from 'express';
-import { sendOtp, verifyOtp, ResendTooSoonError } from './otp.mjs';
+import { sendOtp, verifyOtp } from './otp.mjs';
 
 const app = express();
 app.use(express.json());
@@ -104,7 +102,7 @@ app.post('/otp/request', async (req, res) => {
     await sendOtp(String(req.body.phone ?? ''));
     res.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 60 });
   } catch (error) {
-    if (error instanceof ResendTooSoonError) {
+    if (error instanceof Error && error.code === 'RESEND_TOO_SOON') {
       return res.status(429).json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds });
     }
     console.error(error);
@@ -150,7 +148,7 @@ With a license applied, you can send the code as an interactive message with a c
 ```js
 await fetch(`${OPEN_WA}/api/messages/sendInteractive`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.WA_API_KEY },
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
   body: JSON.stringify({
     to: `${phone}@c.us`,
     content: {
@@ -164,12 +162,12 @@ await fetch(`${OPEN_WA}/api/messages/sendInteractive`, {
 
 ## With the SDK
 
-If your backend runs in Node.js, start the session in-process with `create()` and call `sendText` directly. Failures throw a `SendTextError` with a `code` and an `outcome`; when `outcome` is `unknown`, the message may already have been sent.
+To embed the session in your backend, start it with `create()` and call `sendText` directly. Failures throw a `SendTextError` with a `code` and an `outcome`; when `outcome` is `unknown`, the message may already have been sent.
 
 ```ts
 import { create } from '@open-wa/wa-automate';
 
-const client = await create({ sessionId: 'otp', licenseKey: process.env.WA_LICENSE_KEY });
+const client = await create({ sessionId: 'otp', licenseKey: Bun.env.WA_LICENSE_KEY });
 
 try {
   await client.sendText(`${phone}@c.us`, `${code} is your verification code.`);

@@ -1,0 +1,15 @@
+{
+  "title": "Alat",
+  "icon": "Wrench",
+  "pages": [
+    "index",
+    "sound-sticker-studio",
+    "message-studio",
+    "webp-inspector",
+    "voice-note-converter",
+    "whatsapp-link-builder",
+    "message-templates",
+    "webhook-inspector",
+    "config-checker"
+  ]
+}

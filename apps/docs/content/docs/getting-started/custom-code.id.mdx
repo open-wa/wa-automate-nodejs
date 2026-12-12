@@ -1,0 +1,103 @@
+---
+title: "Kirim pesan pertama dengan SDK Node.js"
+sidebarTitle: "SDK"
+description: "Instal SDK Node.js open-wa, tautkan akun WhatsApp, lalu balas atau kirim pesan pertama dari kode Anda sendiri."
+sourceHash: b5dfecbe0dfb07d90f5c37f1f593afefdd7cbc13
+---
+
+# Kirim pesan pertama dengan SDK Node.js
+
+SDK menjalankan sesi WhatsApp di dalam proses Node.js Anda, sehingga kode memanggil metode dan menerima pesan langsung tanpa perantara server HTTP. Anda memerlukan **Node.js 22.21.1 atau lebih baru** dan ponsel dengan WhatsApp untuk ditautkan.
+
+## Balas pesan pertama [#reply-to-your-first-message]
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+cd my-bot
+npm start
+```
+
+Pindai QR code melalui **WhatsApp → Perangkat tertaut → Tautkan perangkat**. Saat terminal menampilkan `WhatsApp is ready. Send !ping from another account.`, kirim `!ping` ke nomor tertaut dari ponsel lain. Bot membalas `pong` di chat yang sama. Ini mengonfirmasi bahwa bot bisa menerima dan membalas pesan. Lihat pilihan bahasa pemrograman, browser, dan plugin di [opsi generator](/docs/getting-started/quickstart/generator-options).
+
+## Kirim pesan dari skrip [#send-a-message-from-a-script]
+
+Di proyek Bun, instal SDK dan kirim satu pesan dengan [`sendText`](/docs/reference/client/messages#sendtext):
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="send.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'my-bot' });
+
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Sent', messageId);
+
+await client.stop();
+```
+
+```bash
+bun send.mjs
+```
+
+Ganti `447123456789` dengan nomor internasional lengkap penerima tanpa `+` atau spasi. Saat pertama berjalan, skrip menampilkan QR code untuk dipindai. Jika pengiriman berhasil, terminal menampilkan ID pesan, misalnya `Sent true_447123456789@c.us_3EB0C7...`. Pesan muncul di chat tersebut pada ponsel. Saat dijalankan lagi, skrip memakai data login tersimpan dan melewati pemindaian QR code.
+
+Pilih penerima yang sudah pernah mengobrol dengan akun tertaut. Untuk memulai chat dengan nomor baru, Anda memerlukan [lisensi](/docs/licensing/pricing). Tanpa lisensi, `sendText` melempar error dengan kode `LICENSE_REQUIRED`. [Panduan pengiriman](/docs/guides/send-message-api) membahas ID chat dan cara mengirim pesan yang sama melalui HTTP.
+
+## File utama [#the-entry-point]
+
+Seluruh kode bot ada di `index.js` yang dibuat generator:
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const client = await create(config);
+console.log('WhatsApp is ready. Send !ping from another account.');
+
+client.onMessage(async message => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    void client.stop(signal).catch(console.error);
+  });
+}
+```
+
+`create()` membuka browser, menampilkan QR code jika akun belum tertaut, lalu selesai setelah sesi siap mengirim pesan. Balas ke `message.from` apa adanya karena nilainya dapat berupa ID nomor telepon (`@c.us`) atau ID privat (`@lid`). [Panduan ID chat](/docs/guides/chatid-primer) menjelaskan formatnya. [`onMessage`](/docs/reference/client/events#message) dipanggil untuk pesan yang dikirim orang lain. `client.stop()` menutup browser dan mempertahankan data login yang tersimpan.
+
+[Referensi `create()`](/docs/reference/create) memuat opsi fungsi. [Referensi client](/docs/reference/client) mengelompokkan metode berdasarkan kegunaan.
+
+## Konfigurasi [#configuration]
+
+File `wa.config.js` atau `wa.config.ts` menyimpan ID sesi, pilihan browser, dan pengaturan plugin. File utama meneruskannya ke `create()`. `create()` hanya memakai opsi yang Anda teruskan. Fungsi ini tidak membaca variabel lingkungan `WA_*` atau mencari file konfigurasi secara otomatis. Baca secret dari `process.env` di konfigurasi Anda seperti pada file yang dibuat generator:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'my-bot',
+  licenseKey: process.env.OPENWA_LICENSE_KEY || undefined,
+};
+```
+
+Konfigurasi dari generator memuat `.env` jika file itu tersedia. Plugin yang terdaftar di `plugins` juga berjalan di proyek SDK. Chatwoot memerlukan Easy API.
+
+## Data login tersimpan [#saved-login]
+
+Setelah pemindaian pertama, data login disimpan di file terenkripsi sesuai nama sesi, misalnya `my-bot.data.json`, di direktori tempat Anda menjalankan program. Tetapkan `sessionDataPath` untuk menyimpannya di lokasi lain. Jika Anda memulai lagi dengan `sessionId` dan path yang sama, tidak perlu memindai QR code. Perlakukan file itu seperti kata sandi dan gunakan satu ID sesi per akun WhatsApp.
+
+## Error [#errors]
+
+Jika gagal, `sendText` melempar `SendTextError`. Nilai `outcome` adalah `not_sent` jika pesan tidak terkirim, atau `unknown` jika pesan mungkin sudah terkirim. Periksa chat sebelum mencoba lagi jika hasilnya belum pasti. open-wa tidak mengulang pengiriman secara otomatis. Pengiriman ke nomor yang belum punya chat akan melempar error `LICENSE_REQUIRED` kecuali Anda sudah menerapkan [lisensi](/docs/licensing/pricing).
+
+## Langkah berikutnya [#next-steps]
+
+- [Terima pesan](/docs/guides/receive-messages) membahas `onMessage`, `onAnyMessage`, dan penyaringan.
+- [Jalankan bot layanan pelanggan](/docs/build/support-bot) mengembangkan contoh ini menjadi bot lengkap dengan menu dan pengalihan chat ke petugas.
+- [createClient dan driver](/docs/concepts/create-client-and-drivers) menjelaskan cara memilih driver browser atau mengatur sendiri proses startup.
+- [Siapkan lingkungan produksi](/docs/operations/go-to-production) berisi daftar periksa sebelum pelanggan mulai mengandalkan bot.

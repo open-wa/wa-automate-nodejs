@@ -1,0 +1,224 @@
+---
+title: Tipe pesan dan event
+seoTitle: "Tipe pesan WhatsApp, balasan, dan event pengiriman | open-wa"
+description: "Kenali kolom pada pesan WhatsApp, semua jenis pesan yang bisa Anda kirim (balasan, mention, lampiran, album, polling, lokasi), dan event untuk melacak status pengiriman di Node.js."
+sourceHash: 2091421e0368da3700dbbec06b75c0350f745d31
+---
+
+# Tipe pesan dan event
+
+Panduan ini membahas tipe pesan yang dikirim dan diterima open-wa beserta event terkait. Isinya mencakup objek pesan, balasan, format teks, mention, lampiran, album, polling, lokasi, dan pelacakan pengiriman. Untuk mengirim teks pertama Anda, baca [panduan kirim pesan WhatsApp](/docs/guides/send-message-api). Contoh di sini memakai `client` dari `create()`. Untuk memahami ID chat seperti `447700000000@c.us`, ID grup, dan LID, baca [pengantar ID chat](/docs/guides/chatid-primer).
+
+## Terima pesan [#receive-messages]
+
+```ts
+client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+
+client.onAnyMessage((message) => {
+  console.log(message.fromMe ? 'sent' : 'received', message.body);
+});
+```
+
+[`onMessage`](/docs/reference/client/events#message) terpanggil hanya untuk pesan masuk. [`onAnyMessage`](/docs/reference/client/events#anymessage) juga terpanggil untuk pesan yang dikirim akun ini. Gunakan listener tersebut untuk menangani pesan dari kedua arah di satu tempat. Setiap listener mengembalikan handle. Panggil `handle.off()` untuk melepasnya. Untuk menerima pesan lewat HTTP atau dalam bahasa lain, baca [panduan terima pesan](/docs/guides/receive-messages). [Payload webhook untuk `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) menunjukkan bentuk pesan yang diterima backend Anda.
+
+## Objek pesan [#message-object]
+
+Pesan berbentuk objek biasa. WhatsApp bisa menambahkan kolom baru, jadi anggap strukturnya dapat berkembang. Baca hanya kolom yang Anda perlukan.
+
+| Kolom | Deskripsi |
+| --- | --- |
+| `id` | ID pesan. Teruskan ke `reply`, `forwardMessages`, atau metode pencarian. |
+| `body` | Isi pesan teks. Pada pesan media, kolom ini bisa kosong. |
+| `type` | Tipe pesan, seperti `chat`, `image`, `video`, `album`, `document`, `ptt`, `location`, `buttons_response`, atau `list_response`. |
+| `event` | Detail acara pada pesan `event_creation`. Lihat [acara kalender dan RSVP](/docs/guides/whatsapp-events). |
+| `from` | Chat asal pesan. Untuk chat langsung, nilainya adalah kontak. Untuk grup, nilainya adalah grup. |
+| `to` | Chat atau akun yang menerima pesan. |
+| `chatId` | ID chat percakapan. |
+| `sender` | Detail kontak pengirim. |
+| `senderId` | ID kontak pengirim jika tersedia. Kolom ini berguna di grup. |
+| `author` | Anggota grup yang mengirim pesan. |
+| `fromMe` | Bernilai `true` jika akun ini mengirim pesan. |
+| `timestamp` / `t` | Timestamp Unix dari WhatsApp. |
+| `isGroupMsg` | Bernilai `true` untuk pesan grup. |
+| `isMedia` / `isMMS` | Penanda media. Periksa sebelum mengunduh. |
+| `caption` | Keterangan gambar, video, atau dokumen. |
+| `expectedImageCount` / `expectedVideoCount` | Jumlah item yang tercantum di album. Angka ini belum memastikan semua item sudah diterima. |
+| `parentMsgKey` / `associationType` | Pesan induk dan tipe relasi item album (`MEDIA_ALBUM`). |
+| `isGif` | Menandakan apakah video diputar sebagai GIF. |
+| `mentionedJidList` | ID kontak yang di-mention dalam pesan. |
+| `ack` | Status pengiriman pesan keluar. Lihat [konfirmasi pengiriman](#acknowledgements). |
+| `quotedMsg` / `quotedMsgObj` | Pesan yang dikutip, jika tersedia. |
+
+## Kirim teks dan balasan [#send-text-and-replies]
+
+```ts
+await client.sendText(chatId, 'Hello');
+await client.reply(chatId, 'Thanks, got it.', messageId);
+```
+
+[`sendText(chatId, text)`](/docs/reference/client/messages#sendtext) mengembalikan ID pesan atau melempar `SendTextError`. `reply` mengutip pesan sesuai ID yang Anda berikan. ID yang dikembalikan mengonfirmasi bahwa pesan sudah dikirim. Untuk mengetahui apakah pesan sudah sampai atau dibaca, periksa statusnya. Anda memerlukan [lisensi](/docs/licensing/pricing) untuk memulai chat dengan nomor baru.
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+try {
+  await client.sendText(chatId, 'Hello');
+} catch (error) {
+  if (!(error instanceof SendTextError)) throw error;
+  console.error(error.code, error.message);
+  if (error.outcome === 'unknown') console.error('Check the chat before sending again.');
+}
+```
+
+`INVALID_ARGUMENT`, `LICENSE_REQUIRED`, dan `SEND_REJECTED` memiliki `outcome: 'not_sent'`. Artinya, tidak ada pesan yang sampai ke chat. `SEND_FAILED` dan `INVALID_SEND_RESULT` memiliki `outcome: 'unknown'`. Artinya, pesan mungkin sudah ada di chat. Detail kegagalan tersimpan di `cause`. open-wa tidak otomatis mengulang pemanggilan `sendText`.
+
+## Format teks [#formatting]
+
+WhatsApp memformat teks menggunakan penanda langsung di dalam isi pesan.
+
+```ts
+await client.sendText(chatId, 'Order *confirmed* for _today_.');
+await client.sendText(chatId, '~cancelled~ ```monospace```');
+```
+
+## Mention [#mentions]
+
+[`sendTextWithMentions`](/docs/reference/client/messages#sendtextwithmentions) me-mention semua orang yang Anda tandai di teks. Tulis `@` diikuti nomor orang tersebut. WhatsApp akan menampilkan namanya.
+
+```ts
+await client.sendTextWithMentions(groupId, 'Hello @447700000000, can you check this?');
+```
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendTextWithMentions \
+  -H "Content-Type: application/json" -H "X-API-Key: $WA_API_KEY" \
+  -d '{"to":"120363000000000000@g.us","content":"Hello @447700000000, can you check this?"}'
+```
+
+Teruskan daftar ID kontak lewat `mentions` untuk me-mention orang yang tidak ditandai di teks. Atur `hideTags` ke `true` untuk menghilangkan tanda dari teks sambil tetap mengirim notifikasi. [`sendReplyWithMentions`](/docs/reference/client/messages#sendreplywithmentions) menerima argumen yang sama, ditambah `replyMessageId` setelah isi pesan untuk menentukan pesan yang dikutip. Kedua metode mengembalikan ID pesan yang dikirim.
+
+## Lampiran [#attachments]
+
+Pesan teks hanya memerlukan ID chat dan string. Untuk lampiran, berikan file, nama file, dan objek opsi untuk keterangan.
+
+```ts
+await client.sendImage(chatId, './receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+```
+
+Metode media menerima path lokal, URL, URL data, string base64, atau `Buffer`. `sendFile` dan `sendImage` mendeteksi apakah media perlu ditampilkan sebagai gambar, video, klip audio, atau dokumen. Gunakan `sendAudio`, `sendPtt`, dan `sendVideoAsGif` untuk kasus lainnya. [Kirim dan terima media](/docs/guides/media) menjelaskan keterangan, media sekali lihat, pesan video, dan cara menampilkan media sebagai dokumen.
+
+## Album [#albums]
+
+Album masuk berupa pesan induk dengan `type: 'album'`, jumlah gambar dan video yang tercantum, serta isi kosong. Gambar dan video tiba sebagai pesan terpisah dengan `associationType: 'MEDIA_ALBUM'` dan `parentMsgKey` yang cocok dengan ID pesan induk. Keterangan tersimpan di tiap item.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type === 'album') {
+    const loaded = await client.getAlbumMessages(message.id);
+    if (loaded !== false) console.log('Loaded items so far:', loaded.length);
+  }
+  if (message.associationType === 'MEDIA_ALBUM' && message.parentMsgKey) {
+    const dataUrl = await client.decryptMedia(message);
+    console.log('Album item', message.parentMsgKey, dataUrl.length);
+  }
+});
+```
+
+[`getAlbumMessages(albumId)`](/docs/reference/client/messages#getalbummessages) mengembalikan item yang sudah dimuat atau `false` jika ID tersebut tidak merujuk pada album yang sudah dimuat. Pesan induk bisa tiba lebih dulu. Tangani setiap item saat tiba tanpa menunggu jumlah lengkap.
+
+Untuk mengirim album dengan [`sendAlbum`](/docs/reference/client/messages#sendalbum), berikan minimal dua gambar atau video dalam bentuk URL data.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const encode = async (path: string, mime: string) =>
+  `data:${mime};base64,${(await readFile(path)).toString('base64')}`;
+
+const result = await client.sendAlbum(chatId, [
+  { file: await encode('./photo.jpg', 'image/jpeg'), filename: 'photo.jpg' },
+  { file: await encode('./clip.mp4', 'video/mp4'), filename: 'clip.mp4' },
+  { file: await encode('./loop.mp4', 'video/mp4'), filename: 'loop.mp4', isGif: true },
+], 'One caption for the album');
+
+console.log(result.albumId, result.messageIds);
+```
+
+Keterangan disimpan di item pertama. Argumen keempat bersifat opsional dan mengutip pesan yang sudah dimuat. Untuk GIF, gunakan MP4 dengan `isGif: true` karena metode ini tidak mengonversi file GIF. Metode ini menolak dokumen dan audio. Chat tujuan harus sudah dimuat. Hasilnya memuat ID album dan ID item sesuai urutan input. Jika pengiriman gagal di tengah jalan, error menyertakan ID yang sudah diajukan. Periksa chat sebelum mencoba lagi karena sebagian isi album mungkin sudah terkirim.
+
+## Polling dan pesan interaktif [#polls-and-interactive-messages]
+
+Untuk tombol, daftar, formulir, carousel, dan pemesanan, gunakan [`sendInteractive`](/docs/guides/interactive-messages). Metode ini memerlukan [lisensi](/docs/licensing/pricing). `sendButtons`, `sendAdvancedButtons`, dan `sendListMessage` adalah metode lama yang dipertahankan untuk integrasi yang sudah ada.
+
+Polling bisa dikirim tanpa lisensi.
+
+```ts
+await client.sendPoll(chatId, 'Which day works best?', ['Monday', 'Tuesday', 'Wednesday'], {
+  selectableCount: 1,
+});
+```
+
+Suara masuk melalui [`onPollVote`](/docs/reference/client/events#pollvote). [`getPollResults`](/docs/reference/client/messages#getpollresults) mengembalikan total suara. [Polling dan pesan yang disematkan](/docs/guides/polls-and-pins) membahas waktu penutupan, pemungutan suara, dan penyematan.
+
+## Teruskan pesan [#forward-messages]
+
+```ts
+await client.forwardMessages('447700900123@c.us', [messageId], true);
+```
+
+Lihat [`forwardMessages`](/docs/reference/client/messages#forwardmessages) untuk daftar parameternya.
+
+Argumen ketiga melewati pesan yang dikirim akun ini.
+
+## Konfirmasi pengiriman [#acknowledgements]
+
+Pasang listener sebelum mengirim agar Anda bisa mengikuti perubahan status pesan dari terkirim hingga dibaca.
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack);
+});
+```
+
+Callback menerima pesan dengan nilai `ack` saat ini. Beberapa kolom mungkin belum tersedia saat WhatsApp masih memuat pesan.
+
+| `message.ack` | Arti |
+| --- | --- |
+| `-1` | Error |
+| `0` | Menunggu |
+| `1` | Diterima server |
+| `2` | Sampai ke perangkat penerima |
+| `3` | Dibaca |
+| `4` | Diputar |
+
+Panggil `subscription.off()` untuk melepas listener. Lewat HTTP, pembaruan yang sama tiba sebagai event `ack.changed`. Lihat payload [webhook](/docs/reference/event-contracts/generated/webhook_ack_changed) dan [stream event](/docs/reference/event-contracts/generated/sse_ack_changed).
+
+## Pesan lokasi [#location-messages]
+
+```ts
+await client.sendLocation(chatId, 51.5072, -0.1276, 'London');
+```
+
+[`sendLocation`](/docs/reference/client/messages#sendlocation) menerima koordinat lintang, bujur, dan label opsional.
+
+Pesan lokasi yang masuk memuat `lat`, `lng`, dan `loc`.
+
+## Jika pengiriman gagal [#when-a-send-fails]
+
+| Masalah | Yang perlu diperiksa |
+| --- | --- |
+| ID chat tidak valid | Pastikan nilainya sesuai format kontak, grup, atau LID. Lihat [pengantar ID chat](/docs/guides/chatid-primer). |
+| Sesi belum siap | Pastikan autentikasi selesai dan sesi sudah siap sebelum mengirim. |
+| Media ditolak | Periksa tipe MIME, URL data, nama file, dan ukuran file. |
+| Pesan belum sampai | Periksa pembaruan `onAck`. Setelah meninjau kegagalan, lakukan percobaan ulang dari satu tempat saja. |
+| Akun dibatasi | Perlambat atau jeda antrean, lalu simpan detail error. |
+
+Kendalikan laju pengiriman. Hindari pengiriman massal, konten yang berulang, dan percobaan ulang dengan jeda pendek. Baca [batas laju](/docs/operations/rate-limits) sebelum menjalankan automasi di lingkungan produksi.
+
+## Panduan terkait [#related]
+
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api)
+- [Jalankan bot dukungan](/docs/build/support-bot)
+- [Kirim dan terima media](/docs/guides/media)
+- [Referensi pesan](/docs/reference/client/messages)

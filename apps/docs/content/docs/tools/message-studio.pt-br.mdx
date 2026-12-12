@@ -1,0 +1,27 @@
+---
+title: "Message Studio"
+sidebarTitle: "Message Studio"
+seoTitle: "Criador de mensagens interativas do WhatsApp | open-wa"
+description: "Crie botões de resposta, listas, formulários e cartões do WhatsApp no navegador. Veja a prévia da mensagem e copie o código para o open-wa em JavaScript, cURL ou JSON."
+sourceHash: 6fc983d63dc00552676a053b5ea2be242bcb116c
+---
+
+# Message Studio para WhatsApp
+
+## Como criar botões de resposta para WhatsApp [#how-to-build-whatsapp-reply-buttons]
+
+1. Selecione **Reply buttons**. Digite o corpo da mensagem e os rótulos que aparecem nos botões.
+2. Atribua a cada botão uma chave de resposta estável, como `track_order`. O bot usa essa chave para tratar a resposta mesmo se você editar o rótulo depois.
+3. Selecione **Try message** e toque em um botão para ver a resposta simulada. Selecione **Copy code** para usar a mensagem no seu projeto.
+
+Use **Menu** para agrupar opções em seções, **Questions** para criar um formulário e **Image cards** para mostrar produtos ou opções com fotos. O [guia de mensagens interativas](/docs/guides/interactive-messages) explica o formato do documento e as regras para combinar ações.
+
+## Como enviar a mensagem pelo seu aplicativo [#how-to-send-the-message-from-your-app]
+
+Escolha **JavaScript** para copiar um trecho que chama `client.sendInteractive()`, **HTTP** para uma requisição cURL à Easy API ou **JSON** para o documento da mensagem. A opção **Download example** inclui um script Bun e o JSON da mensagem.
+
+O envio exige uma sessão do open-wa vinculada e uma [licença](/docs/licensing/pricing) aplicada. Para tratar as respostas, escolha **Handle replies** e registre o listener antes de enviar. Consulte o [evento de resposta interativa](/docs/reference/client/events#interactiveresponse) para ver chaves de resposta, escolhas de lista e respostas de formulário.
+
+## A prévia envia uma mensagem real no WhatsApp? [#does-the-whatsapp-preview-send-a-real-message]
+
+O editor e a prévia rodam no navegador sem sessão do WhatsApp ou chave de API. **Try message** simula cliques localmente. O rascunho fica nesse navegador. Copiar ou baixar o código não altera nada no WhatsApp. A prévia mostra a estrutura da mensagem e suas ações. A aparência pode variar conforme a versão do WhatsApp.

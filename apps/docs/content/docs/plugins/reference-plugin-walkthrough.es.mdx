@@ -1,0 +1,176 @@
+---
+title: Anatomía de un plugin
+description: Aprende patrones de plugins a partir de la implementación de los plugins de webhook y Chatwoot.
+sourceHash: cc3dfa5c45c174fba40a1b10fccc9306fb6b7b51
+---
+
+# Anatomía de un plugin
+
+Esta página explica los patrones de eventos y de ciclo de vida de las integraciones de webhook y Chatwoot en esta copia del código. Si una integración agrega un comportamiento específico del proveedor, consulta los archivos fuente para conocer los detalles.
+
+## El plugin de webhook [#the-webhook-plugin]
+
+El plugin de webhook envía eventos públicos de WhatsApp a un endpoint HTTP externo. Muestra cómo reenviar eventos desde un hook genérico, configurar el plugin, limitar las entregas, reintentar y liberar recursos.
+
+### Ubicación del archivo [#file-location]
+
+```
+integrations/webhook/src/plugin.ts
+```
+
+### Estructura del plugin [#structure-breakdown]
+
+```ts
+export default createPlugin({
+  meta: { name: 'webhook' },
+  configSchema: webhookConfigSchema,
+  init: async ({ logger, config, sessionId }) => ({
+    event: async ({ event, payload }) => {
+      // The integration's deliverer applies filtering, queueing and retries.
+      await deliver(event, payload, config, sessionId);
+    },
+    dispose: async () => {
+      // Drain and close the delivery runtime.
+    },
+  }),
+});
+```
+
+### Patrones principales [#key-patterns]
+
+- **`meta.name`**. Sirve como prefijo de los registros y permite identificar la clave de configuración.
+- **`configSchema`**. Esquema de Zod que valida `pluginConfig.webhook` de `wa.config.js`.
+- **`init`**. Inicializa el sistema de entrega y devuelve el objeto `Hooks` del plugin.
+- **`event`**. Recibe los eventos públicos. La integración filtra y pone en cola los eventos que selecciona su configuración.
+- **`dispose`**. Libera los recursos del sistema de entrega y vacía su cola durante el cierre.
+
+### Patrón de reenvío de eventos [#event-forwarding-pattern]
+
+```ts
+event: async ({ event, payload }) => {
+  await fetch(config.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      event,
+      data: payload,
+      timestamp: Date.now(),
+    }),
+  });
+});
+```
+
+Esta estructura sirve para un receptor sencillo. La integración incluida agrega filtros de eventos, un límite de capacidad de la cola, una política de reintentos, tiempos de espera para las solicitudes y entrega persistente opcional alrededor de la llamada HTTP.
+
+## El plugin de Chatwoot [#the-chatwoot-plugin]
+
+El plugin de Chatwoot conecta WhatsApp con las conversaciones de Chatwoot. Muestra cómo manejar mensajes en ambas direcciones, gestionar contactos y convertir el contenido multimedia.
+
+### Ubicación del archivo [#file-location-1]
+
+```
+integrations/chatwoot/src/plugin.ts
+```
+
+### Estructura del plugin [#structure-breakdown-1]
+
+```ts
+export default createPlugin({
+  meta: { name: 'chatwoot' },
+  configSchema: chatwootConfigSchema,
+  init: async ({ events, logger, config, client }) => { ... },
+});
+```
+
+### Patrones principales [#key-patterns-1]
+
+- **Sincronización bidireccional.** Los mensajes de WhatsApp llegan a Chatwoot y las respuestas de los agentes de Chatwoot vuelven a WhatsApp.
+- **Correspondencia de contactos.** El plugin asocia los números de teléfono con los contactos de Chatwoot.
+- **Procesamiento multimedia.** El plugin sube los mensajes multimedia a Chatwoot como archivos adjuntos.
+
+### Patrón de sincronización de contactos [#contact-sync-pattern]
+
+```ts
+async function getOrCreateContact(phoneNumber: string) {
+  // Check if contact exists in Chatwoot
+  // If not, create a new contact
+  // Return the contact ID
+}
+```
+
+### Patrón de enrutamiento de mensajes [#message-routing-pattern]
+
+```ts
+events.on('message.received', async ({ message }) => {
+  const contactId = await getOrCreateContact(message.from);
+  await createChatwootMessage(contactId, message.body);
+});
+```
+
+## Patrones que puedes reutilizar [#patterns-to-reuse]
+
+### 1. Validación de la configuración [#1-config-validation]
+
+Proporciona siempre un `configSchema`:
+
+```ts
+const configSchema = z.object({
+  url: z.string().url(),
+  apiKey: z.string().optional(),
+  enabled: z.boolean().default(true),
+});
+```
+
+### 2. Suscripción a eventos [#2-event-subscription]
+
+Suscríbete a los eventos específicos que necesites con hooks dedicados:
+
+```ts
+events.on('message.received', handler);
+events.on('client.ready', handler);
+events.on('core.stopping', handler);
+```
+
+### 3. Manejo de errores [#3-error-handling]
+
+Captura los errores de las llamadas externas con un bloque try-catch y regístralos:
+
+```ts
+try {
+  await fetchExternalAPI(data);
+} catch (error) {
+  logger.error('External API failed', { error: error.message });
+}
+```
+
+### 4. Degradación controlada [#4-graceful-degradation]
+
+Mantén el host en ejecución si falla un servicio externo. Define explícitamente la política de reintentos o de persistencia:
+
+```ts
+events.on('message.received', async ({ message }) => {
+  try {
+    await processMessage(message);
+  } catch (error) {
+    logger.error('Processing failed', { error: error.message });
+    // Add an explicit retry or durable queue if the event must not be lost.
+  }
+});
+```
+
+### 5. Cambios en el ciclo de vida [#5-lifecycle-awareness]
+
+Maneja los cambios de estado de la sesión:
+
+```ts
+events.on('core.stopping', async () => {
+  // Flush queues, save state, close connections
+  logger.info('Plugin shutting down');
+});
+```
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)** — pasos para crear tu primer plugin
+- **[Referencia de hooks](/docs/plugins/hooks-reference)** — hooks disponibles
+- **[Modelo de seguridad de los plugins](/docs/plugins/security-model)** — límites de seguridad

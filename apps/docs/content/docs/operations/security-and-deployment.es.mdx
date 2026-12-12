@@ -1,0 +1,142 @@
+---
+title: Seguridad y despliegue
+description: Protege Easy API con una clave y HTTPS, mantén privadas las sesiones y los webhooks, y elige una arquitectura de despliegue.
+sourceHash: b91e2b6a4fd069a6850fff29cd9e8d6659072088
+---
+
+# Seguridad y despliegue
+
+Cualquiera que pueda acceder a Easy API puede usar la cuenta de WhatsApp asociada. Por eso, los despliegues en producción requieren una clave de API, una red privada o una capa HTTPS, y un archivo de sesión protegido. Easy API escucha en `localhost:8080` de forma predeterminada. Solo queda accesible desde la red si lo configuras con `--host` o `WA_HOST`.
+
+## Claves de API [#api-keys]
+
+### Configura una clave [#set-a-key]
+
+Sin una clave, cualquiera que pueda acceder al puerto puede usar todas las rutas de la API. Genera una clave aleatoria:
+
+```bash
+openssl rand -hex 32
+# or
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Proporciona la clave mediante el entorno y mantenla fuera de los archivos versionados:
+
+```bash
+export WA_API_KEY="your-generated-key"
+npx @open-wa/wa-automate
+```
+
+Easy API lee `WA_API_KEY` automáticamente. También puedes usar `--api-key`. Los clientes envían la clave en el encabezado `X-API-Key`. En producción, guárdala en un gestor de secretos como AWS Secrets Manager, HashiCorp Vault o Doppler.
+
+### Rota una clave [#rotate-a-key]
+
+Easy API lee la clave al arrancar. Para rotarla, reinicia con el valor nuevo. Conserva el archivo de sesión, ya que la nueva clave no requiere volver a vincular WhatsApp.
+
+### Si se filtra una clave [#if-a-key-leaks]
+
+1. Detén la sesión en ejecución.
+2. Genera una clave nueva y reinicia con ella.
+3. Revisa las operaciones que se hicieron con la clave anterior.
+4. Si sospechas que alguien usó la cuenta, cierra la sesión del dispositivo vinculado desde tu teléfono y vuelve a vincularlo.
+
+## Red [#network]
+
+### Mantén el puerto fuera de internet [#dont-expose-the-port-directly]
+
+Nunca expongas Easy API a internet sin una clave. `/health` sigue siendo público aunque configures una clave y puede incluir el QR code y datos de diagnóstico. Mantenlo fuera de las rutas públicas. Como mínimo, configura una clave de API, usa un proxy inverso con HTTPS y restringe el acceso a direcciones IP conocidas cuando sea posible.
+
+### Proxy inverso [#reverse-proxy]
+
+**nginx:**
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name whatsapp-api.example.com;
+
+    location /health { return 404; }
+
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+**Caddy:**
+
+```
+whatsapp-api.example.com {
+    respond /health 404
+    reverse_proxy localhost:8080
+}
+```
+
+Easy API limita a cada cliente a 100 solicitudes por minuto e identifica al cliente mediante `X-Forwarded-For` o `X-Real-IP`. Asegúrate de que el proxy establezca uno de estos encabezados.
+
+### Cloudflare Tunnel [#cloudflare-tunnel]
+
+Cloudflare Tunnel permite acceder a una API local sin abrir un puerto de entrada:
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+
+El túnel crea una ruta pública, así que conserva la clave de API y bloquea `/health`. Para acceder de forma remota sin una ruta pública, usa el [proxy de sesión de Cloudflare](/docs/guides/cf-proxy).
+
+### Firewall [#firewall]
+
+Si tienes que exponer el puerto, permite solo las direcciones que necesiten acceso:
+
+```bash
+ufw allow from 1.2.3.4 to any port 8080
+```
+
+## Webhooks [#webhooks]
+
+Cuando open-wa envíe webhooks a tu servicio, usa una URL HTTPS. Agrega un encabezado con un secreto compartido mediante la opción `headers` del plugin de webhooks y rechaza las solicitudes que no lo incluyan. El plugin no firma los payloads. Dimensiona el receptor para los valores predeterminados del plugin: 10 entregas concurrentes, 3 reintentos con una espera exponencial a partir de 1 segundo y un tiempo de espera de 30 segundos. Consulta [Recibir webhooks](/docs/guides/receive-webhooks).
+
+## MCP [#mcp]
+
+MCP necesita una clave de API para arrancar. Cada solicitud a MCP debe enviar la clave en el encabezado `X-API-Key`. También se aceptan los encabezados `api_key` y `key`. El servidor rechaza las claves en la cadena de consulta.
+
+MCP expone como herramienta cada método de Easy API y no define permisos por herramienta. Cualquier agente con la clave puede leer todos los chats, enviar mensajes a cualquier contacto y consultar los detalles de la sesión. Mantén la clave en secreto y compártela solo con agentes de confianza. Mantén el endpoint detrás de tu proxy inverso. Monitorea el uso en los registros de acceso del proxy y en la página de MCP del panel.
+
+## Tokens del proxy de sesión de Cloudflare [#cloudflare-session-proxy-tokens]
+
+El [proxy de sesión de Cloudflare](/docs/guides/cf-proxy) autentica a sus consumidores mediante tokens. Rótalos periódicamente. Actualiza el token en el Worker y luego la cadena de conexión del consumidor. Prueba la conexión nueva antes de retirar el token anterior.
+
+## Arquitecturas de despliegue [#deployment-layouts]
+
+### Un solo servidor [#single-server]
+
+```
+[Your app] ←→ [open-wa Easy API] ←→ WhatsApp
+```
+
+Ejecuta `npx @open-wa/wa-automate` con `WA_API_KEY` configurada, bajo PM2, systemd u otro gestor de procesos.
+
+### Docker [#docker]
+
+Sigue la [guía de Docker](/docs/getting-started/docker) para guardar el archivo de sesión de forma persistente y configurar la clave. La guía mantiene el puerto enlazado a la interfaz de loopback porque `/health` es público.
+
+### Proxy de Cloudflare y sesión local [#cloudflare-proxy-and-a-local-session]
+
+```
+[Your app] ←→ [Cloudflare session proxy] ←→ [open-wa Easy API, local] ←→ WhatsApp
+```
+
+Tu servidor queda sin puertos de entrada abiertos. Consulta el [proxy de sesión de Cloudflare](/docs/guides/cf-proxy).
+
+### Kubernetes [#kubernetes]
+
+Ejecuta un pod por sesión, ya que las sesiones no comparten estado. Asigna un volumen persistente a cada pod para el archivo de sesión. Para escalar, agrega sesiones independientes. Dos procesos nunca deben compartir un perfil.
+
+## Temas relacionados [#related]
+
+- [Pasa a producción](/docs/operations/go-to-production)
+- [Docker](/docs/getting-started/docker)
+- [Mantén los secretos fuera de la configuración](/docs/guides/config-secrets)
+- [Buenas prácticas](/docs/operations/best-practices)

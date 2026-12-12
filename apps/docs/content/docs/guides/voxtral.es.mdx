@@ -1,0 +1,377 @@
+---
+title: Asistente de voz con Voxtral
+seoTitle: "IA en WhatsApp para notas de voz y llamadas: Voxtral | open-wa"
+description: "Usa IA en WhatsApp para responder notas de voz y llamadas de audio con un asistente de Voxtral, tu cuenta de Mistral y los controles del panel de Neo."
+sourceHash: c101167715877731b6007aa1e8782ff4de7819bc
+---
+
+# Asistente de voz con Voxtral
+
+Usa el plugin `@open-wa/integration-voxtral` para responder a notas de voz y llamadas de audio de
+WhatsApp con un asistente conversacional. Agrega el plugin a la configuración
+de la Easy API. Proporciona una clave de API de Mistral y describe cómo debe
+responder el asistente.
+
+El plugin se encarga de la transcripción, el contexto de la conversación, la generación de respuestas
+y la síntesis de voz. Las respuestas de voz llegan como notas de voz de WhatsApp. Las llamadas usan una conexión
+de audio en directo. La persona puede hablar con naturalidad e interrumpir al asistente.
+
+## 1. Crear tu asistente de voz [#1-create-your-voice-assistant]
+
+Usa **Node.js 22.21.1 o una versión posterior** y npm:
+
+```bash
+npm init @open-wa@latest voice-assistant -- --mode easy-api --plugins voxtral
+cd voice-assistant
+```
+
+El asistente de configuración te pregunta si quieres JavaScript o TypeScript, qué navegador usas
+y si Voxtral debe atender **notas de voz**, **llamadas** o **ambas**. También puedes usar el
+[generador de proyectos](/new/?mode=easy-api&plugins=voxtral) para elegir las opciones desde la interfaz,
+revisar los archivos y copiar un comando completo.
+
+El archivo `wa.config.js` o `wa.config.ts` que se genera incluye el plugin y el
+modo que elegiste. La Easy API lo detecta automáticamente. Puedes omitir parámetros de configuración
+y comandos de instalación adicionales para el plugin.
+
+## 2. Agregar tus claves [#2-add-your-keys]
+
+Copia `.env.example` a `.env` y configura tu
+[clave de API de Mistral](https://console.mistral.ai/api-keys/):
+
+```dotenv
+MISTRAL_API_KEY=YOUR_MISTRAL_API_KEY
+# Enable intent-based chat actions with Jev
+JEV_API_KEY=YOUR_JEV_API_KEY
+```
+
+Obtén una clave de Jev en [TypeSafe](https://typesafe.ai/) para que el asistente pueda elegir
+acciones de chat. Sin esa clave, las conversaciones de voz siguen funcionando y las acciones de chat
+quedan desactivadas. El plugin lee ambas claves del entorno.
+
+Para usar llamadas, agrega también tu clave de licencia de open-wa en `OPENWA_LICENSE_KEY`.
+La configuración generada la pasa a `licenseKey` y carga `.env`. Mistral factura por separado la transcripción, la generación
+de respuestas y la síntesis de voz a través de tu cuenta. Consulta
+[los precios vigentes de Mistral](https://mistral.ai/pricing).
+
+## 3. Iniciar el asistente [#3-start-the-assistant]
+
+```bash
+npm start
+```
+
+Al iniciar, se instalan bajo demanda solo los plugins seleccionados. Luego se reutilizan desde la
+caché del proyecto. El navegador se reutiliza o descarga según la opción que elegiste.
+
+Vincula WhatsApp con el QR code que muestra la Easy API. Abre el
+[panel](http://localhost:8080/dashboard/) en tu equipo y selecciona **Plugins → Voxtral**.
+El plugin se ejecuta dentro de la Easy API y usa su sesión de WhatsApp conectada.
+Sigue funcionando cuando cierras el panel.
+
+Envía una nota de voz a la cuenta vinculada desde otra cuenta de WhatsApp. El asistente
+responde con una nota de voz. Haz otra pregunta, como «¿Puedes explicar
+el segundo punto?». El asistente usa la conversación anterior para responder.
+
+## Agregar Voxtral a un proyecto existente [#add-voxtral-to-an-existing-project]
+
+Configura `MISTRAL_API_KEY` en el entorno que inicia la Easy API. Agrega el plugin
+a tu archivo `wa.config.js` o `wa.config.ts`:
+
+```js
+plugins: ['@open-wa/integration-voxtral'],
+```
+
+El plugin inicia con el asistente de notas de voz predeterminado. Agrega `pluginConfig.voxtral` para
+personalizarlo o edita los ajustes en Neo. Las instrucciones aceptan una cadena o un arreglo.
+El plugin une los elementos del arreglo.
+
+## Elegir notas de voz, llamadas o ambas [#choose-voice-notes-calls-or-both]
+
+Configura `mode` en `pluginConfig.voxtral` o cambia **Conversation mode** en la
+página de Voxtral en el panel:
+
+| Modo | Comportamiento |
+| --- | --- |
+| `voice-notes` | Responde a las notas de voz entrantes con notas de voz. Es el modo predeterminado. |
+| `calls` | Responde a las llamadas de audio entrantes de WhatsApp con un asistente de voz en directo. Las notas de voz siguen en la bandeja de entrada habitual. |
+| `both` | Atiende notas de voz y llamadas de audio con la misma configuración del asistente. |
+
+El asistente atiende conversaciones directas. Omite grupos, difusiones,
+actualizaciones de Estados y sus propios mensajes. En el modo `voice-notes` o `both`, también puedes
+activar `voiceNotes.acceptText` para responder a mensajes de texto directos.
+
+### Conversaciones por notas de voz [#voice-note-conversations]
+
+Cada grabación completa pasa a ser un turno de la conversación. El plugin la descifra,
+reconoce el habla, genera una respuesta y envía audio Ogg Opus preparado
+como nota de voz de WhatsApp. Puedes usarlo sin instalar FFmpeg ni
+escribir un manejador de archivos multimedia.
+
+El asistente recuerda los turnos recientes con la misma persona en la misma sesión de
+WhatsApp. De forma predeterminada, el contexto vence después de 30 minutos de inactividad y se borra
+al reiniciar la Easy API. En la vista de Chat de esa persona, selecciona **Clear AI context** para
+borrar de inmediato su contexto actual.
+
+Para incluir una copia escrita de la respuesta del asistente y permitir que la persona
+escriba mensajes de seguimiento, agrega estos ajustes dentro de `voxtral`:
+
+```js
+voiceNotes: {
+  includeText: true,
+  acceptText: true,
+},
+```
+
+`includeText` envía la respuesta del asistente como texto junto a su nota de voz.
+La transcripción de la nota entrante queda fuera de la respuesta.
+
+### Llamadas de audio en directo [#live-audio-calls]
+
+Cambia a `calls` o `both` y proporciona tu clave de licencia de open-wa a la Easy API.
+La Easy API lee `WA_LICENSE_KEY` del entorno. También puedes configurar
+`licenseKey` en el nivel principal de la configuración:
+
+```bash
+export WA_LICENSE_KEY='YOUR_LICENSE_KEY'
+```
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-voxtral'],
+  pluginConfig: {
+    voxtral: {
+      mode: 'both',
+    },
+  },
+};
+```
+
+Ejecuta `npm start` como antes. Las llamadas usan la función de
+[llamadas de audio](/docs/guides/calls) de open-wa, que requiere una licencia.
+Si las llamadas no están disponibles, el panel indica el motivo. La Easy API y
+las funciones de notas de voz que activaste siguen funcionando.
+
+Con `answer: 'auto'`, el asistente contesta las llamadas entrantes y reproduce el
+saludo cuando se establece la conexión. Con `answer: 'manual'`, las llamadas entrantes suenan
+en el panel y puedes elegir **Answer with Voxtral**, **Answer myself** o
+**Reject**. Para hacer una llamada, elige un contacto en **Calls**, selecciona
+**Voxtral assistant** como fuente de audio y elige **Call**. En **Chat**, abre
+la conversación con la persona y elige **Call with Voxtral**.
+
+La persona puede interrumpir una respuesta hablada. El asistente deja de
+hablar, escucha y responde al nuevo turno. **Take over** cambia la llamada
+a tu micrófono y tus altavoces. **Return to assistant** devuelve la conversación
+al asistente. También puedes usar estos controles en el control flotante
+de llamadas del panel. open-wa admite una llamada activa por sesión de WhatsApp.
+
+Cuando tomas el control, el asistente puede seguir transcribiendo a la persona que llama.
+El asistente omite el audio de tu micrófono. Antes de devolver la llamada a Voxtral,
+puedes agregar un resumen si necesita datos de tu parte de la conversación.
+
+En el modo `both`, las notas de voz y las llamadas de una persona comparten el contexto
+reciente de la conversación. Si la persona envía notas de voz durante su llamada, estas quedan en espera
+hasta que termine la llamada. Así, el asistente evita responder en dos lugares a la vez.
+
+## Elegir acciones de chat con Jev [#choose-chat-actions-with-jev]
+
+Durante una llamada o un intercambio de notas de voz, la persona puede pedir: «Envíame la
+confirmación de la reserva en este chat de WhatsApp». Jev clasifica la solicitud con el contexto
+reciente de la conversación y elige el formato adecuado. Voxtral completa ese
+formato con los datos conocidos y se lo envía a la misma persona. Luego usa el
+resultado real del envío para confirmar lo ocurrido por voz.
+
+| Intención | Acción disponible |
+| --- | --- |
+| Una respuesta escrita, un resumen o un enlace | Mensaje de texto |
+| Una confirmación de pedido o un recibo | Plantilla de confirmación con formato |
+| Algunas opciones rápidas o acciones para abrir un enlace, llamar o copiar | Mensaje con botones |
+| Varias opciones conocidas, como servicios | Lista de opciones |
+| Recopilar varias respuestas | Formulario |
+| Detalles de una cita o reserva | Tarjeta de reserva nativa |
+| «No, dije a las 2 p. m.» después de recibir una tarjeta de reserva | Una tarjeta corregida que reemplaza a la anterior |
+| Conversación normal | Ninguna acción de chat |
+| Una solicitud de chat ambigua | Pedir una aclaración |
+
+Puedes corregir la última tarjeta de reserva durante la llamada o con otra nota
+de voz. Voxtral modifica solo los campos corregidos y conserva los demás datos.
+Envía la tarjeta nueva antes de quitar la anterior e informa si no pudo
+quitarla. La corrección solo afecta al mensaje del chat. La reserva externa
+se gestiona en el sistema de reservas. La tarjeta original debe seguir
+en el contexto reciente de la conversación del asistente.
+
+Configura `JEV_API_KEY` en el host de la Easy API. El modelo de clasificación predeterminado es
+`jev-latest`. Para cambiarlo, abre **Edit assistant → Chat actions**. Los botones,
+las listas, los formularios y las tarjetas de reserva requieren una [licencia](/docs/licensing/pricing) aplicada.
+Jev solo recibe los formatos que la sesión puede enviar. Aquí, la plantilla de confirmación consiste
+en texto con formato de WhatsApp. Las plantillas comerciales aprobadas por Meta se gestionan por separado.
+
+Jev revisa cada turno del usuario, el contenido propuesto del mensaje, el resultado de la acción y la respuesta hablada.
+Usa la conversación y los resultados observados para elegir el siguiente paso: seguir
+hablando, completar una acción pendiente, corregir argumentos rechazados, pedir un
+dato faltante o comprobar un envío incierto. Una solicitud puede generar varios
+mensajes, como una tarjeta de reserva seguida de botones, sin repetir la
+acción completada. El mismo ciclo procesa notas de voz, llamadas y respuestas
+interactivas. El contenido de los mensajes se crea con los esquemas compartidos de OpenUI.
+
+Las acciones de chat vienen activadas. Desactiva **Send messages when asked** en
+**Plugins → Voxtral → Edit assistant → Chat actions** o configura
+`actions: { sendMessage: false }` dentro de `pluginConfig.voxtral`. **Choose format** te muestra
+qué decidiría Jev con el modelo guardado sin enviar un mensaje de WhatsApp.
+
+El historial normal de Chat usa el [catálogo compartido de OpenUI](/docs/guides/openui) para
+mostrar vistas previas de mensajes. Con **Plugins → Voxtral → Preview messages** puedes probar tarjetas,
+botones, listas, formularios y sus respuestas sin enviar mensajes por WhatsApp.
+El historial muestra el formato elegido, una vista previa de los datos y
+los estados de envío y entrega observados. Las respuestas a botones, listas y formularios
+de los mensajes del asistente se convierten en turnos de conversación. Durante una llamada, el
+asistente responde por el audio de la llamada. En el modo de notas de voz, envía una nota de voz.
+En el modo de solo llamadas, las opciones que se eligen fuera de una llamada quedan en el contexto
+de la siguiente llamada. Estos controles de respuesta funcionan sin `voiceNotes.acceptText`.
+
+El asistente pide solo los datos obligatorios que faltan. Una tarjeta de reserva requiere
+una fecha, una hora local, una zona horaria y una ubicación, URL de reserva o número de teléfono.
+El nombre y el correo electrónico son opcionales. El plugin
+calcula las marcas de tiempo y la fecha y hora visibles con las reglas de zona horaria para
+la fecha de la cita, incluido el horario de verano. Si el cambio de hora hace que una hora local
+sea ambigua o inexistente, el asistente pide una aclaración. Los formularios y los botones
+funcionan sin datos de reserva.
+Enviar una tarjeta, plantilla o botón no crea, verifica ni cancela una reserva
+en un sistema de reservas. El asistente no reintenta automáticamente un envío incierto. Si lo pausas
+o tomas el control de la llamada, se detienen las acciones nuevas. Si Jev deja de estar disponible, el
+asistente sigue hablando y explica que no puede realizar acciones de chat.
+El modelo de respuesta seleccionado debe admitir [llamadas a funciones de Mistral](https://docs.mistral.ai/studio/conversations/function-calling).
+
+## Administrar el asistente en el panel [#manage-the-assistant-in-the-dashboard]
+
+Abre la conversación de una persona en **Chat** para ver las transcripciones debajo de sus notas de voz,
+las respuestas del asistente, los estados de entrega y los turnos de llamada en el historial de mensajes.
+La barra de herramientas de la conversación muestra el estado actual y los controles del asistente.
+Abre **Plugins → Voxtral** para ver los ajustes de sesión, el modo, la vista previa de voz y el uso.
+Desde la lista de conversaciones del plugin puedes abrir la misma vista de Chat.
+
+| Control | Qué hace |
+| --- | --- |
+| **Conversation mode** | Elige notas de voz, llamadas o ambas. |
+| **Pause AI** | Detiene las respuestas automáticas nuevas de la sesión. Puedes tomar el control de las llamadas activas o finalizarlas. |
+| **Edit assistant** | Cambia las instrucciones, la voz, el idioma y los ajustes de respuesta. |
+| **Send messages when asked** | Permite que Jev elija el formato de chat y que el asistente envíe los detalles acordados durante llamadas e intercambios de notas de voz. |
+| **Choose format** | Muestra la decisión de Jev sin enviar un mensaje por WhatsApp. |
+| **Preview voice** | Reproduce una muestra local sin enviar un mensaje por WhatsApp. Usa tu cuenta de Mistral. |
+| **Open chat** | Abre el historial normal de Chat de la persona desde la lista de conversaciones del plugin. |
+| **Pause AI here** | Deja este chat a cargo de una persona mientras el asistente atiende los demás. |
+| **Clear AI context** | Borra el contexto actual del asistente para esta persona sin eliminar mensajes de WhatsApp. |
+| **Usage** | Muestra la duración del audio procesado, los caracteres convertidos en voz y el uso de tokens que informa el modelo. |
+
+La vista de actividad de notas de voz muestra **Queued**, **Transcribing**, **Thinking**,
+**Generating voice**, **Sending** y la confirmación observada del mensaje.
+Las llamadas muestran el estado de conexión por separado de **Listening**, **Thinking**
+y **Speaking**. Así puedes saber si se conectó la llamada y si el
+asistente está generando audio.
+
+Los contadores de uso muestran el período del informe y los valores del proveedor cuando están disponibles.
+Es posible que falten la duración de las transcripciones en directo y las solicitudes interrumpidas.
+Consulta la factura de Mistral por separado.
+
+El panel guarda los ajustes para esta sesión. Después de reiniciar, los valores guardados tienen prioridad
+sobre los campos correspondientes del archivo de configuración. Si restableces los ajustes, se borran esos valores.
+Usa **Copy config** para pasar a tu archivo la configuración en uso. El ejemplo exportado hace
+referencia a las variables de entorno para evitar incluir las claves de API.
+Los cambios en la voz y las instrucciones se aplican al siguiente turno de la conversación. Los cambios
+de modo se aplican a las tareas nuevas y dejan las llamadas activas en curso.
+
+## Referencia de configuración [#configuration-reference]
+
+Para personalizar el asistente en tu archivo de configuración, agrega `pluginConfig`. Por ejemplo:
+
+```js
+pluginConfig: {
+  voxtral: {
+    agent: {
+      instructions: [
+        'You are a patient language tutor.',
+        'Keep replies short and ask one question at a time.',
+      ],
+    },
+  },
+},
+```
+
+Estos campos se configuran en `pluginConfig.voxtral`:
+
+| Campo | Valor predeterminado | Para qué sirve |
+| --- | --- | --- |
+| `apiKey` | Variable de entorno `MISTRAL_API_KEY` | Clave de API de Mistral explícita y opcional. El plugin suele leerla del entorno. |
+| `jevApiKey` | Variable de entorno `JEV_API_KEY` | Clave de Jev explícita y opcional para clasificar las acciones de chat. |
+| `mode` | `'voice-notes'` | `'voice-notes'`, `'calls'` o `'both'`. |
+| `agent.instructions` | Un asistente breve y atento | Una cadena o un arreglo de cadenas. El plugin une los elementos del arreglo en orden con saltos de línea. |
+| `agent.model` | `'mistral-small-latest'` | Modelo de lenguaje de Mistral que genera las respuestas. |
+| `voice.id` | `'voice_478'` | Voz de síntesis. Usa **Preview voice** para escucharla. |
+| `language` | `'auto'` | Detecta el idioma de la persona o usa un código de idioma admitido. |
+| `voiceNotes.includeText` | `false` | Envía la respuesta del asistente como texto y como audio. |
+| `voiceNotes.acceptText` | `false` | Procesa los mensajes de texto directos entrantes como turnos del asistente. |
+| `calls.answer` | `'auto'` | Contesta automáticamente las llamadas entrantes o espera una acción del panel con `'manual'`. |
+| `calls.greeting` | Una presentación que identifica al asistente de IA | Primer mensaje hablado después de que se conecta una llamada. |
+| `actions.sendMessage` | `true` | Permite que Jev elija acciones de chat para la persona de la conversación actual. |
+| `actions.classifierModel` | `'jev-latest'` | Modelo de Jev para planificar turnos, elegir acciones y revisar respuestas. |
+| `conversation.idleTimeoutSeconds` | `1800` | Tiempo que se conserva el contexto reciente de la conversación después del último turno. |
+| `models.transcription` | `'voxtral-mini-transcribe-3-0'` | Modelo de transcripción para notas de voz completas. |
+| `models.realtimeTranscription` | `'voxtral-mini-transcribe-realtime-3-0'` | Modelo de transcripción para llamadas en directo. |
+| `models.speech` | `'voxtral-mini-tts-3-0'` | Modelo de síntesis de voz para generar respuestas. |
+| `contextBias` | `[]` | Nombres y términos especializados que ayudan al modelo de transcripción a reconocerlos. |
+
+En una configuración parcial, los campos omitidos conservan sus valores predeterminados, incluidos los de
+`agent`, `voiceNotes`, `calls` y `actions`. Para cambiar una sola opción,
+basta con indicar esa opción. Con `language: 'auto'`, el plugin configura la
+detección de idioma en cada solicitud al proveedor.
+
+Para mejorar el reconocimiento de grabaciones difíciles, configura `models.transcription` como
+`'voxtral-small-transcribe-3-0'`. Elige una voz adecuada para el idioma de la respuesta
+en la [biblioteca de voces de Mistral](https://docs.mistral.ai/studio/audio/text-to-speech/voices).
+El acceso a los modelos y los idiomas admitidos dependen de tu cuenta de Mistral y de los
+modelos que elijas. Consulta las referencias de
+[conversión de voz a texto](https://docs.mistral.ai/studio/audio/speech-to-text/overview)
+y [conversión de texto a voz](https://docs.mistral.ai/studio/audio/text-to-speech/overview)
+para conocer las opciones.
+
+## Datos de conversación y recuperación [#conversation-data-and-recovery]
+
+El plugin conserva en memoria las transcripciones y las respuestas recientes hasta que vence
+el plazo de inactividad de la conversación. De forma predeterminada, no guarda los audios originales ni las grabaciones de las llamadas.
+Los ajustes, las pausas, los contadores de uso y los identificadores de procesamiento de mensajes
+se guardan localmente para la sesión de WhatsApp. Mistral recibe el audio y el texto de conversación
+necesarios para responder. Si activaste las acciones de chat, Jev recibe la
+solicitud más reciente, un fragmento limitado de la conversación, el contenido de
+mensajes propuestos, los resultados de las acciones y las respuestas propuestas para elegir la próxima acción
+y revisar su respuesta. La clasificación de Jev usa tu cuenta de TypeSafe por separado de Mistral.
+
+Si una nota de voz no contiene habla reconocible, el asistente pide a la persona
+que vuelva a enviarla o escriba su mensaje. Si Mistral rechaza una clave o informa de un
+límite, el panel muestra el servicio afectado y una acción de recuperación. Una respuesta fallida
+queda sin confirmación de entrega y el plugin evita repetir automáticamente
+un envío de WhatsApp cuyo resultado es incierto.
+
+Si la generación de respuestas indica que el modelo elegido tiene una cuota de cero solicitudes,
+abre **Plugins → Voxtral → Edit assistant** y cambia **Answer model** por un
+modelo que tu cuenta de Mistral pueda usar. En el archivo de configuración, define `agent.model` dentro de
+`pluginConfig.voxtral`. Por ejemplo, usa `ministral-3b-latest` si tu cuenta tiene
+cuota para ese modelo. Un modelo con cuota cero requiere cambiar de modelo o conseguir cuota.
+
+Si una llamada en directo pierde la conexión de audio de IA, el control de llamadas ofrece **Take
+over**, **Reconnect assistant** y **End call**. La reconexión abre una nueva conexión de
+audio de IA dentro de la misma llamada, sin volver a marcar.
+
+## Guías relacionadas [#related-guides]
+
+- [Inicio rápido de la Easy API](/docs/getting-started/easy-api)
+- [Llamadas](/docs/guides/calls)
+- [Procesar archivos multimedia](/docs/guides/media)
+- [Configuración de plugins](/docs/plugins/getting-started#configure-the-plugin)
+
+## Conversaciones por texto con Jev [#text-conversations-with-jev]
+
+Voxtral usa el motor compartido de decisiones y acciones de Jev. Agrega
+`@open-wa/integration-jev` a `plugins` para responder también a mensajes de texto comunes
+o selecciona Jev junto con Voxtral en el asistente de configuración. Comparten el contexto reciente,
+las tarjetas de reserva y los resultados de los envíos. Durante una llamada en directo, las respuestas a botones y formularios
+se procesan por el audio de la llamada. Consulta la [guía de Jev](/docs/guides/jev) para ver la configuración,
+las reglas de corrección, las fechas y el registro de decisiones.

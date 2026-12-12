@@ -53,7 +53,22 @@ export function apiExampleFiles(method: "sendInteractive" | "sendSticker", files
   return {
     ...files,
     ".env.example": "OPENWA_API_URL=http://localhost:8002\nOPENWA_API_KEY=YOUR_API_KEY\nWA_CHAT_ID=NUMBER@c.us\n",
-    "send.mjs": "import { readFile } from 'node:fs/promises';\n\nfor (const name of ['OPENWA_API_URL', 'OPENWA_API_KEY', 'WA_CHAT_ID']) {\n  if (!process.env[name]) throw new Error('Set ' + name + ' in .env');\n}\n\n" + payloadCode + "\nconst response = await fetch(process.env.OPENWA_API_URL.replace(/\\/$/, '') + '/api/messages/" + method + "', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.OPENWA_API_KEY },\n  body: JSON.stringify(payload)\n});\nif (!response.ok) throw new Error(await response.text());\nconsole.log(await response.json());\n",
-    "README.txt": "1. Extract all files into one folder.\n2. Rename .env.example to .env and fill in the API address, API key and chat ID.\n3. Run: node --env-file=.env send.mjs\n\nRun the script only when you want to send one message. Copying or downloading this example sends nothing.\nRequires a running OpenWA Easy API and Node.js with --env-file support.\n",
+    "send.mjs": `const { OPENWA_API_URL, OPENWA_API_KEY, WA_CHAT_ID } = Bun.env;
+if (!OPENWA_API_URL || !OPENWA_API_KEY || !WA_CHAT_ID) {
+  throw new Error('Set OPENWA_API_URL, OPENWA_API_KEY and WA_CHAT_ID in .env.');
+}
+
+${payloadCode}
+const url = OPENWA_API_URL.replace(/\\/$/, '') + '/api/messages/${method}';
+const response = await fetch(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': OPENWA_API_KEY },
+  body: JSON.stringify(payload),
+});
+
+if (!response.ok) throw new Error(await response.text());
+console.log(await response.json());
+`,
+    "README.txt": "1. Extract all files into one folder.\n2. Rename .env.example to .env and fill in the API address, API key and chat ID.\n3. Run bun send.mjs.\n\nRun the script only when you want to send one message. Copying or downloading this example sends nothing.\nRequires Bun and a running OpenWA Easy API.\n",
   }
 }

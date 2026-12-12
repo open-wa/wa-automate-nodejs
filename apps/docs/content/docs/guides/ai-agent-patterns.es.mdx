@@ -1,0 +1,400 @@
+---
+title: "Patrones para agentes de IA"
+seoTitle: "Agente de IA en WhatsApp con Node.js: contexto y voz | open-wa"
+description: "Crea un agente de IA en WhatsApp: conecta un LLM que responde chats con contexto, procesa imágenes y notas de voz y mantiene un ritmo de envío razonable."
+sourceHash: 815f8b6185cb78360ae8b595e19de228c7067893
+---
+
+# Patrones para agentes de IA
+
+Estos patrones conectan un LLM a WhatsApp mediante el SDK. Los fragmentos ejecutables incluyen su configuración o funciones de ejemplo locales. Los fragmentos de patrón muestran la estructura y suponen que tu aplicación ya proporciona un `client` y las funciones auxiliares. Si quieres dar a un asistente de IA acceso directo a las herramientas, usa el [servidor MCP](/docs/guides/mcp).
+
+## Funciones auxiliares de IA [#your-ai-helpers]
+
+Los ejemplos funcionan sin un SDK de LLM, visión o transcripción de audio. Define funciones auxiliares con estas firmas y reemplaza sus cuerpos de ejemplo por llamadas a tu proveedor.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[] | unknown): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+async function callVisionLLM(imageDataUrlOrBase64: string, mimeType?: string): Promise<string> {
+  void imageDataUrlOrBase64;
+  return `Image received${mimeType ? ` as ${mimeType}` : ''}.`;
+}
+
+async function callSTT(audioDataUrlOrBase64: string): Promise<string> {
+  void audioDataUrlOrBase64;
+  return 'Transcribed voice note text.';
+}
+```
+
+Comportamiento esperado con las funciones de ejemplo. Cuando llega un mensaje, el bot envía una respuesta fija de prueba sin llamar a ningún servicio de IA externo. Antes de reemplazar las funciones, agrega registros para ver la entrada, la respuesta y los errores del proveedor en cada llamada.
+
+## Ciclo de la conversación [#the-conversation-loop]
+
+El agente de IA más simple recibe mensajes, los pasa a una función auxiliar que llama al LLM y envía la respuesta que recibe.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[]): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const response = await callLLM(message.body);
+  await client.sendText(message.from, response);
+});
+```
+
+Cuando un usuario envía un mensaje de texto, el bot responde con el resultado de la función auxiliar. El bot ignora sus propios mensajes y los que sean de otro tipo.
+
+### Decisiones de implementación [#decisions-to-make]
+
+- **Cuándo responder.** Filtra por tipo de mensaje, remitente, pertenencia a un grupo o palabras clave.
+- **Qué omitir.** Omite los mensajes del sistema, el contenido multimedia, las actualizaciones de Estados y tus propios mensajes.
+- **Cómo responder.** Usa `sendText` para texto, `sendImage` para imágenes generadas y `reply` para respuestas que citan el mensaje original.
+
+## Contexto de la conversación [#conversation-context]
+
+Los LLM necesitan el contexto de la conversación para mantener la coherencia entre turnos.
+
+### Ventana deslizante [#sliding-window]
+
+Este patrón supone que tu aplicación proporciona `client` y `callLLM`.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+const contextWindow = new Map<string, ChatTurn[]>();
+
+client.onMessage(async (message) => {
+  const chatId = message.from;
+  const history = contextWindow.get(chatId) ?? [];
+
+  history.push({ role: 'user', content: message.body });
+
+  if (history.length > 20) {
+    history.splice(0, history.length - 20);
+  }
+
+  const response = await callLLM(history);
+  history.push({ role: 'assistant', content: response });
+  contextWindow.set(chatId, history);
+
+  await client.sendText(chatId, response);
+});
+```
+
+Cada chat conserva su propio contexto reciente. Después de más de diez intercambios entre el usuario y el asistente, el ejemplo descarta los turnos más antiguos antes de volver a llamar al LLM.
+
+### Usa getMessagesForLLM [#use-getmessagesforllm]
+
+En este patrón, `getMessagesForLLM` devuelve los mensajes recientes de un chat en un formato compacto para el modelo. Es un método de la Easy API. Llámalo por HTTP o desde un [SocketClient](/docs/guides/socket-client) conectado a la Easy API. El cliente del SDK carece de este método. Su segundo argumento, `last`, indica cuántos mensajes devolver.
+
+```ts
+client.onMessage(async (message) => {
+  const recentMessages = await client.getMessagesForLLM(message.chatId, 20);
+
+  const response = await callLLM(recentMessages);
+  await client.sendText(message.from, response);
+});
+```
+
+El bot pide a open-wa el contexto reciente, lo pasa a tu función auxiliar y responde en el mismo chat.
+
+## Ritmo de envío y seguridad de la cuenta [#send-rates-and-account-safety]
+
+<Callout type="warning">
+Un limitador local regula el ritmo de tu propia cola. La entrega y las restricciones de la cuenta dependen de WhatsApp.
+</Callout>
+
+### Limita el ritmo de las respuestas [#limit-outgoing-replies]
+
+Instala el limitador en tu aplicación.
+
+```bash
+npm install bottleneck
+```
+
+Puedes ejecutar el siguiente fragmento si definiste `client` y `callLLM` como en los ejemplos anteriores.
+
+```ts
+import Bottleneck from 'bottleneck';
+
+const limiter = new Bottleneck({
+  minTime: 15000,
+  maxConcurrent: 1,
+});
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  try {
+    const response = await callLLM(message.body);
+    await limiter.schedule(() => {
+      console.log('ai-agent: sending rate-limited reply', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+  } catch (error) {
+    console.error('ai-agent: queued reply failed', { chatId: message.from, error });
+  }
+});
+```
+
+El ejemplo llama al modelo antes de pasar la respuesta al limitador global de envíos. En este proceso, el inicio de cada envío queda separado del siguiente por al menos 15 segundos. El bloque de captura gestiona tanto el rechazo del proveedor como los errores de la cola. WhatsApp aún puede restringir la cuenta. Si necesitas conservar el orden de los mensajes por chat, contrólalo de forma explícita.
+
+### Mantén la cuenta en buen estado [#keep-the-account-in-good-standing]
+
+Escribe solo a quienes esperan recibir tus mensajes. Respeta las solicitudes de baja, evita enviar el mismo texto a muchos chats y pausa el flujo cuando empiecen a fallar los envíos. Registra en tu aplicación el consentimiento, las bajas, la cantidad de tareas en cola y los reintentos. Consulta los [límites de frecuencia](/docs/operations/rate-limits).
+
+## Imágenes y notas de voz [#images-and-voice-notes]
+
+### Describe una imagen recibida [#describe-an-incoming-image]
+
+En este patrón, tu aplicación proporciona `callVisionLLM`. Conserva la función de ejemplo hasta integrar tu proveedor de visión.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'image') return;
+
+  const mediaData = await client.decryptMedia(message);
+  const base64 = mediaData.split(',')[1] ?? mediaData;
+  const description = await callVisionLLM(base64, message.mimetype);
+
+  await client.reply(message.from, `Image: ${description}`, message.id);
+});
+```
+
+El bot recibe y descifra un mensaje con una imagen. La función de visión devuelve un texto y el bot responde con la descripción.
+
+### Responde a una nota de voz [#answer-a-voice-note]
+
+En este patrón, tu aplicación proporciona `callSTT` y `callLLM`. Conserva las funciones de ejemplo hasta integrar tus proveedores de transcripción y de LLM.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'audio' && !message.mimetype?.includes('ogg')) return;
+
+  const mediaData = await client.decryptMedia(message);
+  const transcription = await callSTT(mediaData);
+  const response = await callLLM(transcription);
+
+  await client.sendText(message.from, response);
+});
+```
+
+El bot recibe y descifra una nota de voz. La función de transcripción devuelve texto. La función del LLM genera una respuesta y el bot la envía.
+
+### Envía una imagen generada [#send-a-generated-image]
+
+En este patrón, `sendImage(to, media, filename?, options?)` recibe en `options` el pie de foto y el ID del mensaje citado.
+
+```ts
+const imageDataUrl = 'data:image/png;base64,...';
+const imageFilename = 'ai-generated.png';
+const imageCaption = 'Generated image';
+
+await client.sendImage(message.from, imageDataUrl, imageFilename, { caption: imageCaption });
+```
+
+El bot envía la imagen al chat de origen con el nombre de archivo `ai-generated.png` y el pie de foto `Generated image`. Para responder con una nota de voz, usa `sendPtt`. Este método convierte el MP3 o WAV que devuelve tu servicio de síntesis de voz.
+
+## Grupos y mensajes directos [#groups-and-direct-messages]
+
+### Distingue los mensajes de grupo de los directos [#tell-them-apart]
+
+Usa este patrón en tu manejador de mensajes cuando el bot deba comportarse de forma distinta en grupos y chats directos.
+
+```ts
+client.onMessage(async (message) => {
+  const isGroup = message.from.includes('@g.us');
+  const isDirect = message.from.includes('@c.us');
+
+  if (isGroup) {
+    if (!message.body.includes('@botname')) return;
+  }
+
+  if (isDirect) {
+    console.log('ai-agent: direct message received', { chatId: message.from });
+  }
+});
+```
+
+El bot solo sigue procesando los mensajes de grupo que lo mencionan. Los mensajes directos siguen su propia rama y puedes registrarlos o procesarlos por separado.
+
+### En grupos [#in-groups]
+
+- Responde solo si detectas una mención a `@botname`.
+- Respeta las reglas de los administradores del grupo.
+- Ten en cuenta el tamaño del grupo y el volumen de mensajes.
+- Usa una ventana de contexto por grupo cuando sea necesario.
+
+## Ofrece opciones predefinidas [#offer-fixed-choices]
+
+Los botones y las listas permiten que el agente ofrezca opciones para elegir sin escribir una respuesta. Envíalos con `sendInteractive`, que requiere una licencia aplicada ([precios](/docs/licensing/pricing)). Lee la opción seleccionada con `onInteractiveResponse`.
+
+```ts
+await client.sendInteractive(message.from, {
+  type: 'buttons',
+  body: 'What would you like to do?',
+  actions: [
+    { type: 'reply', id: 'order-status', label: 'Order status' },
+    { type: 'reply', id: 'human', label: 'Talk to a person' },
+  ],
+});
+
+client.onInteractiveResponse((response) => {
+  if (response.type === 'reply') {
+    console.log('ai-agent: choice', { chatId: response.chatId, id: response.id });
+  }
+});
+```
+
+Pasa el `id` de la opción seleccionada a la lógica de tu aplicación. Consulta cómo usar listas, formularios y otros tipos en [Mensajes interactivos](/docs/guides/interactive-messages).
+
+## Procesa varios mensajes a la vez [#handle-many-messages-at-once]
+
+Cuando lleguen varios mensajes a la vez, procésalos sin saturar la API de tu LLM ni WhatsApp.
+
+Instala la cola en tu aplicación.
+
+```bash
+npm install p-queue
+```
+
+Puedes ejecutar el siguiente fragmento si definiste `client` y `callLLM` como en los ejemplos anteriores.
+
+```ts
+import PQueue from 'p-queue';
+
+const queue = new PQueue({ concurrency: 3 });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  void queue.add(async () => {
+    console.log('ai-agent: processing queued message', { chatId: message.from });
+    const response = await callLLM(message.body);
+    await client.sendText(message.from, response);
+  }).catch((error) => {
+    console.error('ai-agent: queued message failed', { chatId: message.from, error });
+  });
+});
+```
+
+Los mensajes entran en la cola de inmediato, pero solo tres tareas de consulta al LLM y envío se ejecutan a la vez. El manejador de rechazos evita que un fallo en la cola pase inadvertido. Si necesitas ordenar los mensajes por chat o regular los envíos por separado, agrega esos controles al ejemplo.
+
+### Configuración de la cola [#queue-settings]
+
+- **concurrency.** Cantidad máxima de tareas de la cola que se ejecutan en paralelo en este ejemplo. Usa una cola separada para el LLM si necesitas liberar los procesos de trabajo mientras esperan su turno de envío.
+- **timeout.** Tiempo máximo por mensaje, por ejemplo, 30 segundos.
+- **retry.** Reintenta las llamadas que fallen con espera exponencial en la función que envuelve tu cola.
+
+## Ejemplo básico completo y ejecutable [#complete-runnable-skeleton]
+
+Instala el SDK y el paquete de la cola.
+
+```bash
+npm install @open-wa/wa-automate p-queue
+```
+
+Guarda el siguiente código JavaScript como `ai-agent.mjs`. La función local de ejemplo `callLLM` devuelve una respuesta de prueba sin llamar a un proveedor de IA.
+
+```js
+import { create } from '@open-wa/wa-automate';
+import PQueue from 'p-queue';
+
+async function callLLM(input) {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+// At most two model calls run at once across different chats.
+const llmQueue = new PQueue({ concurrency: 2 });
+
+// Start at most one outbound send every 15 seconds in this process.
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15000, strict: true });
+
+const contextWindow = new Map();
+const chatTails = new Map();
+
+function enqueueForChat(chatId, task) {
+  const previous = chatTails.get(chatId) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  chatTails.set(chatId, next);
+
+  const cleanup = () => {
+    if (chatTails.get(chatId) === next) chatTails.delete(chatId);
+  };
+  void next.then(cleanup, cleanup);
+
+  return next;
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const isGroup = message.from.includes('@g.us');
+  if (isGroup && !message.body.includes('@bot')) return;
+
+  const job = enqueueForChat(message.from, async () => {
+    const history = [
+      ...(contextWindow.get(message.from) ?? []),
+      { role: 'user', content: message.body },
+    ];
+
+    if (history.length > 20) {
+      history.splice(0, history.length - 20);
+    }
+
+    const response = await llmQueue.add(() => callLLM([...history]));
+
+    // sendText throws if the send fails; check the chat before retrying.
+    await sendQueue.add(() => {
+      console.log('ai-agent: sending response', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+
+    history.push({ role: 'assistant', content: response });
+    contextWindow.set(message.from, history);
+  });
+
+  void job.catch((error) => {
+    console.error('ai-agent: message job failed', { chatId: message.from, error });
+  });
+});
+```
+
+Ejecuta `node ai-agent.mjs` y escanea el QR code la primera vez.
+
+El bot recibe mensajes de texto e ignora los mensajes de grupo que no mencionan a `@bot`. Dos procesos de trabajo de `llmQueue` pueden consultar el modelo al mismo tiempo para chats distintos. En este proceso, `sendQueue` ejecuta una tarea de envío a la vez e inicia como máximo una cada 15 segundos. `chatTails` espera a que terminen la consulta al modelo y el envío anteriores del mismo chat. Así conserva el orden en que sus callbacks llegan al proceso y actualiza su contexto de forma secuencial. Si falla una consulta al modelo o un envío, la aplicación registra el error en `job.catch` y ejecuta la siguiente tarea en cola para ese chat.
+
+## Guías relacionadas [#related]
+
+- [Servidor MCP](/docs/guides/mcp) para dar a un asistente de IA acceso a herramientas de WhatsApp
+- [Límites de frecuencia](/docs/operations/rate-limits)
+- [Envía y recibe contenido multimedia](/docs/guides/media) para trabajar con imágenes, audios y documentos
+- [Ejecuta un bot de soporte](/docs/build/support-bot)

@@ -1,0 +1,423 @@
+---
+title: Pola agen AI
+seoTitle: "Chatbot AI WhatsApp di Node.js: konteks, gambar, suara | open-wa"
+description: "Hubungkan LLM ke WhatsApp untuk membuat chatbot AI yang membalas chat sesuai konteks, menangani gambar dan pesan suara, serta menjaga laju pengiriman."
+sourceHash: 815f8b6185cb78360ae8b595e19de228c7067893
+---
+
+# Pola agen AI
+
+Pola ini menggunakan SDK untuk menghubungkan LLM ke WhatsApp. Cuplikan yang bisa dijalankan menyertakan penyiapan atau fungsi stub lokal. Cuplikan yang ditandai sebagai pola menunjukkan strukturnya dan mengasumsikan bahwa aplikasi Anda sudah menyediakan `client` dan fungsi bantu. Untuk memberi asisten AI akses langsung ke tool, gunakan [server MCP](/docs/guides/mcp).
+
+## Fungsi bantu AI [#your-ai-helpers]
+
+Contoh di sini tidak bergantung pada SDK untuk LLM, visi komputer, atau transkripsi suara. Sediakan fungsi bantu dengan bentuk berikut dan ganti isi fungsi stub dengan pemanggilan ke penyedia layanan Anda.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[] | unknown): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+async function callVisionLLM(imageDataUrlOrBase64: string, mimeType?: string): Promise<string> {
+  void imageDataUrlOrBase64;
+  return `Image received${mimeType ? ` as ${mimeType}` : ''}.`;
+}
+
+async function callSTT(audioDataUrlOrBase64: string): Promise<string> {
+  void audioDataUrlOrBase64;
+  return 'Transcribed voice note text.';
+}
+```
+
+Dengan fungsi stub ini, saat pesan masuk, bot mengirim balasan sementara yang hasilnya selalu sama untuk masukan yang sama. Tidak ada panggilan ke layanan AI eksternal. Sebelum mengganti stub, tambahkan logging pada setiap fungsi bantu agar Anda bisa memeriksa masukan, response, dan error dari penyedia.
+
+## Alur percakapan [#the-conversation-loop]
+
+Agen AI paling sederhana menerima pesan, meneruskannya ke fungsi bantu LLM, lalu mengirim hasilnya sebagai balasan.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[]): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const response = await callLLM(message.body);
+  await client.sendText(message.from, response);
+});
+```
+
+Saat pengguna mengirim pesan teks, bot membalas dengan hasil dari fungsi bantu. Bot mengabaikan pesannya sendiri dan pesan selain teks.
+
+### Pengaturan yang perlu Anda tentukan [#decisions-to-make]
+
+- **Kapan membalas**: Saring berdasarkan jenis pesan, pengirim, keanggotaan grup, atau kata kunci
+- **Apa yang dilewati**: Pesan sistem, media, pembaruan Status, dan pesan Anda sendiri
+- **Cara membalas**: Gunakan `sendText` untuk teks, `sendImage` untuk gambar yang dihasilkan, dan `reply` untuk balasan yang mengutip pesan
+
+## Konteks percakapan [#conversation-context]
+
+LLM memerlukan konteks agar percakapan tetap nyambung setelah beberapa kali bertukar pesan.
+
+### Jendela konteks bergulir [#sliding-window]
+
+Pola ini mengasumsikan bahwa aplikasi Anda sudah menyiapkan `client` dan `callLLM`.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+const contextWindow = new Map<string, ChatTurn[]>();
+
+client.onMessage(async (message) => {
+  const chatId = message.from;
+  const history = contextWindow.get(chatId) ?? [];
+
+  history.push({ role: 'user', content: message.body });
+
+  if (history.length > 20) {
+    history.splice(0, history.length - 20);
+  }
+
+  const response = await callLLM(history);
+  history.push({ role: 'assistant', content: response });
+  contextWindow.set(chatId, history);
+
+  await client.sendText(chatId, response);
+});
+```
+
+Setiap chat menyimpan konteksnya sendiri dan memperbaruinya saat ada pesan baru. Setelah pengguna dan asisten bertukar pesan lebih dari 10 kali, riwayat terlama dibuang sebelum pemanggilan LLM berikutnya.
+
+### Gunakan getMessagesForLLM [#use-getmessagesforllm]
+
+Dalam pola ini, `getMessagesForLLM` mengembalikan pesan terbaru dalam chat dengan format ringkas untuk model. Ini adalah metode Easy API. Panggil lewat HTTP atau dari [SocketClient](/docs/guides/socket-client) yang terhubung ke Easy API. Klien SDK tidak menyediakan metode ini. Argumen keduanya, `last`, menentukan jumlah pesan.
+
+```ts
+client.onMessage(async (message) => {
+  const recentMessages = await client.getMessagesForLLM(message.chatId, 20);
+
+  const response = await callLLM(recentMessages);
+  await client.sendText(message.from, response);
+});
+```
+
+Bot meminta riwayat chat terbaru dari open-wa, meneruskannya ke fungsi bantu, lalu membalas di chat yang sama.
+
+## Laju pengiriman dan keamanan akun [#send-rates-and-account-safety]
+
+<Callout type="warning">
+Pembatas lokal mengatur laju antrean Anda. Pengaturan ini tidak dapat menjamin
+pesan akan sampai atau mencegah pembatasan akun.
+</Callout>
+
+### Batasi laju pengiriman balasan [#limit-outgoing-replies]
+
+Instal pembatas ini di aplikasi Anda:
+
+```bash
+npm install bottleneck
+```
+
+Cuplikan ini bisa dijalankan jika `client` dan `callLLM` sudah didefinisikan seperti di atas:
+
+```ts
+import Bottleneck from 'bottleneck';
+
+const limiter = new Bottleneck({
+  minTime: 15000,
+  maxConcurrent: 1,
+});
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  try {
+    const response = await callLLM(message.body);
+    await limiter.schedule(() => {
+      console.log('ai-agent: sending rate-limited reply', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+  } catch (error) {
+    console.error('ai-agent: queued reply failed', { chatId: message.from, error });
+  }
+});
+```
+
+Aplikasi memanggil model sebelum pekerjaan masuk ke pembatas pengiriman global.
+Dalam proses ini, pengiriman balasan dimulai dengan selang minimal 15 detik.
+Blok catch menangani penolakan dari penyedia dan kegagalan antrean. Jadwal ini
+tidak menjamin keamanan akun WhatsApp atau menjaga urutan pesan per chat.
+
+### Jaga reputasi akun [#keep-the-account-in-good-standing]
+
+Kirim pesan hanya kepada orang yang mengharapkannya. Hormati permintaan untuk
+berhenti menerima pesan. Hindari mengirim teks yang sama ke banyak chat dan
+jeda alur kerja saat pengiriman mulai gagal. Kelola persetujuan, status berhenti
+berlangganan, panjang antrean, dan percobaan ulang di aplikasi Anda. Lihat
+[Batas laju](/docs/operations/rate-limits).
+
+## Gambar dan pesan suara [#images-and-voice-notes]
+
+### Deskripsikan gambar yang masuk [#describe-an-incoming-image]
+
+Pada pola ini, aplikasi menyediakan fungsi bantu `callVisionLLM`. Gunakan stub sampai penyedia layanan pengenalan gambar pilihan Anda terhubung.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'image') return;
+
+  const mediaData = await client.decryptMedia(message);
+  const base64 = mediaData.split(',')[1] ?? mediaData;
+  const description = await callVisionLLM(base64, message.mimetype);
+
+  await client.reply(message.from, `Image: ${description}`, message.id);
+});
+```
+
+Bot menerima dan mendekripsi pesan bergambar. Fungsi bantu pengenalan gambar mengembalikan teks. Bot mengirim deskripsi itu sebagai balasan.
+
+### Balas pesan suara [#answer-a-voice-note]
+
+Pada pola ini, aplikasi menyediakan fungsi bantu `callSTT` dan `callLLM`. Gunakan stub sampai layanan transkripsi suara dan LLM pilihan Anda terhubung.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'audio' && !message.mimetype?.includes('ogg')) return;
+
+  const mediaData = await client.decryptMedia(message);
+  const transcription = await callSTT(mediaData);
+  const response = await callLLM(transcription);
+
+  await client.sendText(message.from, response);
+});
+```
+
+Bot menerima dan mendekripsi pesan suara. Fungsi bantu transkripsi mengembalikan teks. Fungsi bantu LLM menyusun balasan, lalu bot mengirimnya.
+
+### Kirim gambar yang dihasilkan [#send-a-generated-image]
+
+Pada pola ini, `sendImage(to, media, filename?, options?)` menerima keterangan gambar dan ID pesan yang dikutip lewat `options`.
+
+```ts
+const imageDataUrl = 'data:image/png;base64,...';
+const imageFilename = 'ai-generated.png';
+const imageCaption = 'Generated image';
+
+await client.sendImage(message.from, imageDataUrl, imageFilename, { caption: imageCaption });
+```
+
+Bot mengirim gambar ke chat asal dengan nama file lampiran `ai-generated.png` dan keterangan `Generated image`. Untuk membalas dengan pesan suara, gunakan `sendPtt`. Metode itu menerima MP3 atau WAV dari layanan konversi teks ke suara dan mengonversinya untuk Anda.
+
+## Grup dan pesan langsung [#groups-and-direct-messages]
+
+### Bedakan kedua jenis pesan [#tell-them-apart]
+
+Gunakan pola ini di handler pesan Anda jika bot perlu menangani pesan grup dan pesan langsung dengan cara yang berbeda.
+
+```ts
+client.onMessage(async (message) => {
+  const isGroup = message.from.includes('@g.us');
+  const isDirect = message.from.includes('@c.us');
+
+  if (isGroup) {
+    if (!message.body.includes('@botname')) return;
+  }
+
+  if (isDirect) {
+    console.log('ai-agent: direct message received', { chatId: message.from });
+  }
+});
+```
+
+Pesan grup diproses lebih lanjut hanya jika menyebut bot. Pesan langsung diproses lewat cabang tersendiri sehingga Anda bisa mencatat atau menanganinya secara terpisah.
+
+### Di dalam grup [#in-groups]
+
+- Balas hanya jika deteksi `@botname` menemukan penyebutan bot
+- Ikuti aturan admin grup
+- Perhitungkan ukuran grup dan volume pesan
+- Gunakan jendela konteks khusus untuk setiap grup jika perlu
+
+## Tawarkan pilihan yang sudah ditentukan [#offer-fixed-choices]
+
+Tombol dan daftar memungkinkan agen menyajikan pilihan sehingga pengguna tidak
+perlu mengetik jawaban. Kirim pilihan dengan `sendInteractive`, yang memerlukan
+lisensi yang sudah diterapkan (lihat [harga](/docs/licensing/pricing)), lalu
+baca jawaban dengan `onInteractiveResponse`:
+
+```ts
+await client.sendInteractive(message.from, {
+  type: 'buttons',
+  body: 'What would you like to do?',
+  actions: [
+    { type: 'reply', id: 'order-status', label: 'Order status' },
+    { type: 'reply', id: 'human', label: 'Talk to a person' },
+  ],
+});
+
+client.onInteractiveResponse((response) => {
+  if (response.type === 'reply') {
+    console.log('ai-agent: choice', { chatId: response.chatId, id: response.id });
+  }
+});
+```
+
+Teruskan `id` yang dipilih ke logika aplikasi Anda. Daftar, formulir, dan jenis
+lainnya dijelaskan di [Pesan interaktif](/docs/guides/interactive-messages).
+
+## Tangani banyak pesan sekaligus [#handle-many-messages-at-once]
+
+Jika beberapa pesan tiba bersamaan, atur pemrosesannya agar API LLM dan WhatsApp tidak kewalahan.
+
+Instal antrean ini di aplikasi Anda:
+
+```bash
+npm install p-queue
+```
+
+Cuplikan ini bisa dijalankan jika `client` dan `callLLM` sudah didefinisikan seperti di atas:
+
+```ts
+import PQueue from 'p-queue';
+
+const queue = new PQueue({ concurrency: 3 });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  void queue.add(async () => {
+    console.log('ai-agent: processing queued message', { chatId: message.from });
+    const response = await callLLM(message.body);
+    await client.sendText(message.from, response);
+  }).catch((error) => {
+    console.error('ai-agent: queued message failed', { chatId: message.from, error });
+  });
+});
+```
+
+Pesan masuk langsung ditambahkan ke antrean. Maksimal tiga pekerjaan yang
+mencakup panggilan LLM sekaligus pengiriman dapat berjalan bersamaan. Handler
+penolakan memastikan kegagalan dalam antrean terdeteksi. Contoh ringkas ini
+tidak menjaga urutan per chat atau menyediakan jadwal pengiriman terpisah.
+
+### Pengaturan antrean [#queue-settings]
+
+- **concurrency**: Jumlah maksimum pekerjaan antrean yang berjalan bersamaan dalam contoh ini. Gunakan antrean khusus LLM jika jeda pengiriman harus membebaskan worker
+- **timeout**: Batas waktu per pesan, misalnya 30 detik
+- **retry**: Ulangi panggilan yang gagal dengan jeda yang meningkat secara eksponensial di wrapper antrean Anda
+
+## Kerangka lengkap yang bisa dijalankan [#complete-runnable-skeleton]
+
+Instal SDK dan paket antrean:
+
+```bash
+npm install @open-wa/wa-automate p-queue
+```
+
+Simpan JavaScript berikut sebagai `ai-agent.mjs`. Stub lokal `callLLM` mengembalikan balasan sementara sehingga contoh ini tidak memanggil penyedia AI.
+
+```js
+import { create } from '@open-wa/wa-automate';
+import PQueue from 'p-queue';
+
+async function callLLM(input) {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+// At most two model calls run at once across different chats.
+const llmQueue = new PQueue({ concurrency: 2 });
+
+// Start at most one outbound send every 15 seconds in this process.
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15000, strict: true });
+
+const contextWindow = new Map();
+const chatTails = new Map();
+
+function enqueueForChat(chatId, task) {
+  const previous = chatTails.get(chatId) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  chatTails.set(chatId, next);
+
+  const cleanup = () => {
+    if (chatTails.get(chatId) === next) chatTails.delete(chatId);
+  };
+  void next.then(cleanup, cleanup);
+
+  return next;
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const isGroup = message.from.includes('@g.us');
+  if (isGroup && !message.body.includes('@bot')) return;
+
+  const job = enqueueForChat(message.from, async () => {
+    const history = [
+      ...(contextWindow.get(message.from) ?? []),
+      { role: 'user', content: message.body },
+    ];
+
+    if (history.length > 20) {
+      history.splice(0, history.length - 20);
+    }
+
+    const response = await llmQueue.add(() => callLLM([...history]));
+
+    // sendText throws if the send fails; check the chat before retrying.
+    await sendQueue.add(() => {
+      console.log('ai-agent: sending response', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+
+    history.push({ role: 'assistant', content: response });
+    contextWindow.set(message.from, history);
+  });
+
+  void job.catch((error) => {
+    console.error('ai-agent: message job failed', { chatId: message.from, error });
+  });
+});
+```
+
+Jalankan dengan `node ai-agent.mjs` dan pindai QR code pada saat pertama kali dijalankan.
+
+Bot menerima pesan teks dan mengabaikan pesan grup yang tidak menyebut
+`@bot`. Dua worker `llmQueue` dapat memanggil model secara bersamaan untuk
+chat yang berbeda. `sendQueue` menjalankan satu pekerjaan pengiriman dalam
+satu waktu dan memulai paling banyak satu pekerjaan setiap 15 detik dalam
+proses ini. `chatTails` menunggu pekerjaan model dan pengiriman sebelumnya
+untuk chat yang sama. Dengan begitu, urutan callback chat saat masuk ke
+proses ini terjaga dan pembaruan konteks berjalan berurutan. Jika model atau
+pengiriman gagal, aplikasi mencatatnya di `job.catch`. Pekerjaan berikutnya
+untuk chat itu tetap berjalan.
+
+## Panduan terkait [#related]
+
+- [Server MCP](/docs/guides/mcp) untuk memberi asisten AI tool WhatsApp
+- [Batas laju](/docs/operations/rate-limits)
+- [Kirim dan terima media](/docs/guides/media) untuk gambar, audio, dan dokumen
+- [Jalankan bot dukungan pelanggan](/docs/build/support-bot)

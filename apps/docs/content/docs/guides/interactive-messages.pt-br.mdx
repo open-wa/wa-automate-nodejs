@@ -1,0 +1,196 @@
+---
+title: Mensagens interativas
+description: Envie botões, listas, formulários, carrosséis e cartões de agendamento e trate as escolhas dos destinatários.
+sourceHash: 71142c03ef6ffbf0dde61ab987ca86df4dc5491a
+---
+
+# Mensagens interativas
+
+Use o [Message Studio](/docs/tools/message-studio) para criar botões, listas, formulários e cartões no navegador. Veja a prévia e copie o código do open-wa. Você pode abrir o editor sem uma sessão do WhatsApp ou uma chave de API.
+
+Comece com um dos [modelos de mensagens interativas](/docs/tools/message-templates) para agendamentos, atualizações de pedidos, suporte ou captação de leads.
+
+Mensagens interativas exigem uma [licença](/docs/licensing/pricing) aplicada. Descreva cada mensagem em um documento JSON e envie pelo SDK, pela Easy API ou por um editor de mensagens. O método `sendInteractive` retorna o ID da mensagem, o que confirma o envio. Ver a mensagem ou tocar nela são ações do destinatário que o retorno não confirma. Os exemplos usam um `client` retornado por `create()`.
+
+```ts
+import { defineInteractiveMessage } from '@open-wa/wa-automate';
+
+const message = defineInteractiveMessage({
+  type: 'buttons',
+  body: 'How can we help?',
+  actions: [
+    { type: 'reply', id: 'sales', label: 'Talk to sales' },
+    { type: 'reply', id: 'support', label: 'Get support' },
+  ],
+});
+client.onInteractiveResponse(response => {
+  if (response.type === 'reply') console.log(response.id, response.originalMessageId);
+});
+const messageId = await client.sendInteractive('PHONE_NUMBER@c.us', message);
+```
+
+Pela Easy API, envie `POST /api/messages/sendInteractive` com `{ "to": "PHONE_NUMBER@c.us", "content": message }` e o cabeçalho `X-API-Key`. O SDK e a API validam o documento da mesma forma. O [exemplo de confirmação de agendamento](/docs/build/booking-confirmation) mostra o fluxo de ponta a ponta.
+
+![Ilustração de botões de resposta rápida com IDs de resposta estáveis](/images/interactive/quick-replies.png)
+
+*Exemplos ilustrativos. A aparência depende da versão do WhatsApp do destinatário.*
+
+## Documento da mensagem [#the-message-document]
+
+O campo `version: 1` é opcional e indica a versão do formato. Isso permite adicionar tipos de conteúdo sem alterar os documentos existentes. A validação rejeita campos desconhecidos. Assim, um erro no nome de uma propriedade gera uma falha. O pacote `@open-wa/schema` exporta `InteractiveContentSchema` e os schemas de conteúdo e de ações. O pacote `@open-wa/wa-automate` também exporta `defineInteractiveMessage` e `InteractiveContentSchema`. Um editor de mensagens deve armazenar esse documento como está, sem criar um formato próprio.
+
+Todas as variantes de conteúdo têm `type`, `body` e um `footer` opcional. Defina no seu aplicativo IDs estáveis para respostas, itens de lista, perguntas e opções. Você pode alterar os rótulos sem mudar como o aplicativo identifica a resposta. Quando você omite `buttonLabel`, o rótulo padrão é “Choose an option” nas listas e “View booking” nos agendamentos. A função `defineInteractiveMessage` preenche esses valores padrão e preserva o tipo específico de conteúdo. Assim, uma lista continua sendo uma lista no preenchimento automático do TypeScript.
+
+| Tipo | Conteúdo |
+| --- | --- |
+| `buttons` | `actions` e `header` opcional |
+| `list` | `sections`, com `buttonLabel` e `title` opcionais |
+| `form` | `questions` e `title` opcional |
+| `carousel` | `cards`, cada um com um `header` de imagem, `body` e `actions` |
+| `booking` | `booking`, com `buttonLabel`, `title` e `actions` adicionais de chamada para ação opcionais |
+| `native` | `actions` nativas e `parameters`/`header` opcionais para extensões avançadas |
+
+### Ações e cabeçalhos [#actions-and-headers]
+
+![Ilustração de ações separadas para abrir link, ligar e copiar](/images/interactive/cta-actions.png)
+
+*Ofereça um link para um site, uma ação de chamada telefônica ou um código para copiar. Mantenha essas ações separadas dos botões de resposta.*
+
+```ts
+{ type: 'reply', id: 'yes', label: 'Yes' }
+{ type: 'url', label: 'Open website', url: 'https://openwa.dev' }
+{ type: 'call', label: 'Call us', phoneNumber: '+441234567890' }
+{ type: 'copy', label: 'Copy code', code: 'WELCOME' }
+```
+
+Agrupe ações de resposta entre si, ou agrupe ações de abrir link, ligar e copiar. A validação rejeita a combinação de ações de resposta com chamadas para ação. Uma ação de URL pode abrir um link de mapa. O envio de um cartão de localização é uma operação separada. Abrir uma URL, fazer uma chamada ou copiar texto não garante um evento de resposta.
+
+Botões e mensagens nativas aceitam cabeçalhos de texto, imagem, vídeo ou documento.
+
+```ts
+{ type: 'text', text: 'Welcome' }
+{ type: 'image', source: 'https://example.com/photo.jpg', title: 'A photo' }
+{ type: 'document', source: '/absolute/path/brochure.pdf', filename: 'brochure.pdf' }
+```
+
+As fontes de mídia podem ser URLs HTTP(S), caminhos de arquivo no host do open-wa ou URLs de dados em base64. O open-wa faz o upload antes do envio. Se um editor web salvar o documento, use URLs ou URLs de dados em vez de caminhos no computador de alguém. Teste os cabeçalhos de vídeo e documento com seus destinatários antes de depender deles. Mensagens de agendamento não têm cabeçalho.
+
+### Listas [#lists]
+
+![Ilustração de uma mensagem de lista com opções agrupadas em seções](/images/interactive/sectioned-list.png)
+
+*Organize um menu longo em seções e trate o ID do item selecionado.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'list', body: 'Choose a service', buttonLabel: 'View services',
+  sections: [{ title: 'Help', rows: [
+    { id: 'install', title: 'Installation', description: 'Get started' },
+    { id: 'account', title: 'Account help' },
+  ] }],
+});
+```
+
+Os IDs dos itens precisam ser únicos em toda a lista. Quando alguém seleciona um item, a resposta chega como `type: 'list'`, com `id` e, opcionalmente, `label`.
+
+### Formulários [#forms]
+
+![Ilustração de um formulário com pergunta de escolha única](/images/interactive/form-single-select.png)
+
+*Peça uma única escolha com singleSelect.*
+
+![Ilustração de um formulário com várias opções marcadas](/images/interactive/form-multi-select.png)
+
+*Receba várias escolhas com multiSelect.*
+
+```ts
+const subscription = client.onFormResponse(response => {
+  console.log(response.messageId, response.originalMessageId, response.answers);
+  // { size: 'small', extras: ['delivery', 'gift'] }
+});
+await client.sendInteractive(to, {
+  type: 'form', title: 'Your preferences', body: 'Tell us what you need',
+  questions: [
+    { type: 'singleSelect', id: 'size', label: 'Choose a size', options: [
+      { id: 'small', label: 'Small' }, { id: 'large', label: 'Large' },
+    ] },
+    { type: 'multiSelect', id: 'extras', label: 'Choose extras', options: [
+      { id: 'delivery', label: 'Delivery' }, { id: 'gift', label: 'Gift wrapping' },
+    ] },
+  ],
+});
+// Stop this subscription later:
+subscription.off();
+```
+
+Os IDs das perguntas são únicos no formulário. Os IDs das opções são únicos em cada pergunta. O campo `allowCustomAnswer` é opcional. Se você o habilitar, seu aplicativo deve tratar valores além dos IDs das opções predefinidas. Rótulos como “escolha duas opções” não impõem limites de seleção nem tornam campos obrigatórios além das regras oferecidas pelas próprias opções.
+
+![Ilustração de um formulário preenchido com várias perguntas e um objeto de resposta estruturado](/images/interactive/form-response.png)
+
+*Os IDs das perguntas ligam as opções que o destinatário vê às respostas que seu código recebe.*
+
+O método `onFormResponse` filtra o mesmo stream usado por `onInteractiveResponse`. Se você registrar os dois, cada envio de formulário chega aos dois manipuladores. As respostas incluem `messageId`, `chatId`, `senderId`, `originalMessageId`/`timestamp` opcionais e `raw`. O `originalMessageId` pode ser o ID de uma stanza, em vez da chave serializada completa. Formatos inesperados de resposta nativa continuam disponíveis como `type: 'native'` com `name`, `parameters` e, opcionalmente, `parseError`.
+
+Integrações HTTP podem assinar o fluxo para receber as mesmas respostas antes de enviar uma mensagem.
+
+```sh
+curl -N -H "X-API-Key: $WA_API_KEY" \
+  'http://localhost:8080/api/events?topics=interactive.response'
+```
+
+Cada evento `interactive.response` contém a resposta em `payload.response`. Use `type` para selecionar formulários, respostas rápidas ou escolhas de lista. Use `messageId` para eliminar duplicatas na integração. O stream não guarda eventos para clientes desconectados. A mesma resposta pode chegar mais de uma vez, por exemplo, após uma reconexão. Elimine duplicatas por `messageId` e use `timestamp` para descartar envios antigos.
+
+### Carrosséis [#carousels]
+
+![Ilustração de dois cartões com imagem e ações de resposta diferentes](/images/interactive/image-carousel.png)
+
+*Cada cartão tem uma imagem e suas próprias ações.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'carousel', body: 'Choose a package', cards: [
+    { body: 'Starter', header: { type: 'image', source: starterImage },
+      actions: [{ type: 'reply', id: 'starter', label: 'Choose Starter' }] },
+    { body: 'Pro', header: { type: 'image', source: proImage },
+      actions: [{ type: 'reply', id: 'pro', label: 'Choose Pro' }] },
+  ],
+});
+```
+
+O open-wa faz o upload das imagens dos cartões ao enviar a mensagem. Dê IDs diferentes às ações de resposta em todos os cartões. Assim, a resposta indica qual cartão a pessoa escolheu.
+
+### Agendamentos [#bookings]
+
+![Ilustração de um cartão de agendamento com os detalhes do compromisso](/images/interactive/booking-details.png)
+
+*O aplicativo do destinatário define o ícone de calendário e a disposição dos detalhes.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'booking', title: 'Consultation', body: 'Your booking details',
+  buttonLabel: 'View booking',
+  booking: {
+    startAt: '2026-10-15T10:00:00+01:00', endAt: '2026-10-15T10:30:00+01:00',
+    location: 'London', managementUrl: 'https://example.com/bookings/123',
+    description: 'Please arrive five minutes early.',
+  },
+  actions: [{ type: 'url', label: 'Our website', url: 'https://example.com' }],
+});
+```
+
+O open-wa valida as datas do agendamento e as converte para UTC com precisão de segundos inteiros. Assim, o aplicativo do destinatário exibe a data e a hora corretas. Por exemplo, `2026-07-26T14:00:00.000+01:00` vira `2026-07-26T13:00:00Z`. A conversão é automática em `defineInteractiveMessage`, no SDK, na Easy API e no OpenUI. Você não precisa formatar as datas. A validação rejeita datas de calendário inválidas e um `endAt` que não seja posterior a `startAt` quando comparados com precisão de segundos inteiros.
+
+As datas interpretadas têm o tipo nominal `BookingTimestamp` do TypeScript. Por isso, você não pode atribuir strings sem validação a `DecodedInteractiveContent`. Use `normalizeBookingTimestamp(value)` se precisar criar um valor de data e hora tipado. É obrigatório incluir pelo menos um dos campos `location`, `url` ou `phoneNumber`.
+
+Os campos opcionais de agendamento incluem `url`, `phoneNumber`, `email` e `labels` (`language`, `meetingType`, `detailsTitle`, `addToCalendar`, `viewOnMap`, `manageBooking`). O aplicativo do destinatário controla a interface de detalhes e o ícone. Não há suporte a logotipos personalizados nem a imagens de cabeçalho.
+
+## Payloads avançados e formatos futuros [#advanced-and-future-payloads]
+
+O tipo `type: 'native'` aceita ações no formato `{ name, parameters? }` e um campo opcional `parameters` para a mensagem. A implementação serializa os objetos. Quem chama a API não precisa codificar o JSON duas vezes. Use esse tipo para ações ainda ausentes nas variantes tipadas. Teste cada ação, pois passar na validação não garante que o aplicativo do destinatário a exiba.
+
+O método `client.sendRawMessage(to, payload)` envia em JSON um objeto protobuf **Message** do WhatsApp que você mesmo monta. A rota da Easy API é `POST /api/messages/sendRaw` com `{ to, payload }`. Passe a mensagem diretamente, por exemplo, `{ interactiveMessage: ... }`. Codifique campos de bytes em base64. O método não faz upload da mídia referenciada no payload. Ele também não aceita estruturas de mensagem de visualização única nem de mensagem temporária. A validação rejeita campos desconhecidos e payloads que o WhatsApp não consegue interpretar. Para mensagens comuns, prefira as variantes de conteúdo tipadas.
+
+O open-wa não repete um envio que falhou, pois a mensagem pode já ter chegado ao destinatário mesmo com resultado incerto. A função `defineInteractiveMessage` apenas valida o documento. Ela não verifica os recursos disponíveis para o destinatário, não carrega a mídia nem envia a mensagem.
+
+Erros de validação identificam o campo JSON inválido. Falhas ao carregar mídia identificam o cabeçalho ou o cartão do carrossel, por exemplo, `content.cards[1].header.source`. Erros de envio trazem a mensagem da falha. Os erros do SDK guardam o erro original em `cause`.
+

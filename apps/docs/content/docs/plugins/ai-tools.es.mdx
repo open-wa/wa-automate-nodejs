@@ -1,0 +1,178 @@
+---
+title: Herramientas de IA
+description: Declara herramientas de IA en un plugin e identifica qué hosts pueden llamarlas hoy.
+sourceHash: 2750749ea5876381a32e968fa56da2523893e04a
+---
+
+# Herramientas de IA
+
+Los plugins pueden declarar herramientas en el hook `tool` que devuelve `init()`. El [servidor MCP](/docs/guides/mcp) de open-wa no detecta ni llama a las herramientas declaradas por plugins. Usa estos ejemplos si estás creando tu propia integración con un host que conecta el hook a un agente.
+
+<Callout type="warning">
+Para que un agente pueda usar una herramienta, debes conectarla a un host de herramientas antes de anunciarla.
+</Callout>
+
+## Declara una herramienta [#declare-a-tool]
+
+Cada herramienta tiene un nombre, una descripción, un esquema de argumentos y una función de ejecución. La integración con el host decide si los agentes pueden descubrir y llamar a la herramienta, y de qué manera.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    toolName: {
+      description: 'What this tool does',
+      args: {
+        argName: z.string().describe('Description of the argument'),
+      },
+      execute: async (args, context) => {
+        // Tool implementation
+        return 'result';
+      },
+    },
+  },
+})
+```
+
+### Campos [#fields]
+
+- **description**. Explica qué hace la herramienta. Los agentes de IA usan este campo para decidir cuándo llamarla.
+- **args**. Esquema de Zod que define los argumentos que acepta la herramienta.
+- **execute**. Función que se ejecuta cuando se llama a la herramienta.
+
+## ToolContext [#toolcontext]
+
+La función `execute` recibe un `ToolContext` que siempre contiene estos campos:
+
+```ts
+execute: async (args, context) => {
+  context.logger.info('Tool called', { sessionId: context.sessionId });
+
+  if (context.abort.aborted) {
+    return 'Tool cancelled before work started.';
+  }
+
+  return `Tool ran for session ${context.sessionId}`;
+}
+```
+
+- `sessionId`: ID de la sesión actual
+- `logger`: sistema de registro con ámbito limitado al plugin
+- `abort`: `AbortSignal` para cancelar la ejecución
+
+El contexto de la herramienta no incluye `client`. Si la herramienta necesita llamar a métodos de WhatsApp, captura `client` del argumento de entrada de `init()` y úsalo en los manejadores de `tool` que devuelve el plugin.
+
+## Ejemplo de búsqueda de un contacto [#example-look-up-a-contact]
+
+```ts
+export default createPlugin({
+  meta: { name: 'contact-tools' },
+  init: async ({ client }) => ({
+    tool: {
+      lookupContact: {
+        description: 'Look up a contact by phone number',
+        args: {
+          phone: z.string().describe('Phone number to look up'),
+        },
+        execute: async ({ phone }, context) => {
+          if (typeof phone !== 'string') {
+            return JSON.stringify({ success: false, error: 'phone must be a string' });
+          }
+
+          const chatId = `${phone}@c.us`;
+          const contact = await client.getContact(chatId);
+          context.logger.info('Contact looked up', { phone });
+          return JSON.stringify({ success: true, contact });
+        },
+      },
+    },
+  }),
+});
+```
+
+## Ejemplo de envío de un mensaje [#example-send-a-message]
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendMessage: {
+      description: 'Send a WhatsApp message to a contact',
+      args: {
+        phone: z.string().describe('Phone number to send to'),
+        message: z.string().describe('Message text'),
+      },
+      execute: async ({ phone, message }, context) => {
+        if (typeof phone !== 'string' || typeof message !== 'string') {
+          return JSON.stringify({ success: false, error: 'phone and message must be strings' });
+        }
+
+        const chatId = `${phone}@c.us`;
+        const messageId = await client.sendText(chatId, message);
+        context.logger.info('Message sent', { phone, messageId });
+        return JSON.stringify({ success: true, messageId });
+      },
+    },
+  },
+})
+```
+
+## Define un contrato claro para la herramienta [#write-a-useful-tool-contract]
+
+### Nombres descriptivos [#descriptive-names]
+
+Usa un nombre que indique qué hace la herramienta, como `lookupContact` o `sendMessage`.
+
+### Descripciones claras [#clear-descriptions]
+
+Explica cuándo usar la herramienta y qué devuelve:
+
+```ts
+description: 'Look up a contact by phone number. Returns the contact name and profile info.'
+```
+
+### Descripciones de los argumentos [#argument-descriptions]
+
+Describe cada argumento e indica el formato esperado:
+
+```ts
+args: {
+  phone: z.string().describe('Phone number with country code, e.g. 1234567890'),
+}
+```
+
+### Manejo de errores [#error-handling]
+
+Devuelve errores que ayuden a quien llama a la herramienta y registra el fallo:
+
+```ts
+execute: async (args, context) => {
+  try {
+    if (typeof args.chatId !== 'string' || typeof args.message !== 'string') {
+      return JSON.stringify({ success: false, error: 'chatId and message must be strings' });
+    }
+
+    const messageId = await client.sendText(args.chatId, args.message);
+    return JSON.stringify({ success: true, messageId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.logger.error('Failed to send message', { error: message });
+    return JSON.stringify({ success: false, error: message });
+  }
+}
+```
+
+### Devuelve datos estructurados [#return-structured-data]
+
+Los manejadores de herramientas devuelven cadenas. Para devolver datos estructurados a un agente, serializa un objeto JSON:
+
+```ts
+return JSON.stringify({
+  success: true,
+  data: { name: 'John', phone: '1234567890' },
+});
+```
+
+## Temas relacionados [#related]
+
+- **[Crea tu primer plugin](/docs/plugins/getting-started)** — pasos para crear tu primer plugin
+- **[Integración con MCP](/docs/guides/mcp)** — integración con agentes de IA
+- **[Referencia de hooks](/docs/plugins/hooks-reference)** — hooks disponibles

@@ -1,0 +1,76 @@
+---
+title: HyperEmitter y Effect
+description: Ejecución de callbacks, gestión mediante ámbitos de Effect y observación opcional con PubSub.
+sourceHash: ea1f7597dbdbe005fa3ec2e29aaf6237af5f66b6
+---
+
+# HyperEmitter y Effect
+
+La implementación híbrida con Effect y las API opcionales de PubSub descritas en esta página están disponibles desde open-wa 5.6.0.
+
+`@open-wa/hyperemitter` exporta dos emisores. El `ev` compartido de open-wa usa la fachada `EventEmitter`. `client.events` usa el `HyperEmitter` tipado.
+
+| Interfaz | `EventEmitter` / `ev` | `HyperEmitter<TMap>` / `client.events` |
+| --- | --- | --- |
+| Argumentos del callback | `(...args)`. Los eventos globales nativos pasan `(payload, sessionId, namespace)`. | Un payload tipado |
+| Comodines predeterminados | `*` coincide con un segmento. `**` coincide con cero o más segmentos en cualquier posición. | `+` coincide con un segmento. `#` al final coincide con cero o más segmentos. |
+| Registro en cola | `{ event, args }` | `{ event, payload }`, con los tipos del evento y del payload vinculados |
+| Espera de la ejecución de los listeners | `emitAsync()` o `emitEffect()` | `emitEffect()` |
+
+Consulta [Consume eventos con Effect](/docs/guides/effect-event-streams) para ver un ejemplo ejecutable. Para conocer los payloads de WhatsApp y los alias de sesión, consulta la [referencia de eventos](/docs/reference/events) y [Eventos de sesión](/docs/sessions/session-events).
+
+## Despacho de eventos y gestión de listeners [#dispatch-and-listener-ownership]
+
+| Método | Comportamiento |
+| --- | --- |
+| `on(event, listener, options?)` | Registra un callback de inmediato. Los callbacks comunes se ejecutan de forma síncrona durante `emit()`. |
+| `once(event, listener, options?)` | Elimina el registro antes de la primera llamada, incluso si hay emisiones recursivas. |
+| `off(event, listener)` | Elimina un registro mediante la referencia original del callback. |
+| `onScoped(event, listener, options?)` | Devuelve un Effect que requiere `Scope`. Al ejecutarlo, se registra el listener. Al cerrar el ámbito, se elimina el listener y se interrumpe su trabajo en curso. |
+| `onAnyScoped(listener, options?)` | Gestiona un listener genérico del mismo modo. Su callback recibe `(event, ...args)` en `ev` o `(event, payload)` en `HyperEmitter`. |
+| `emit(event, ...args)` / `emit(event, payload)` | Si existe el distribuidor, publica una observación y luego llama a los callbacks correspondientes. Devuelve si encontró listeners de callback, aunque el distribuidor haya aceptado el evento en la cola. |
+| `emitEffect(event, ...args)` / `emitEffect(event, payload)` | Devuelve un Effect diferido que despacha el evento y espera a que terminen los listeners directos. La emisión ocurre cuando se ejecuta el Effect. |
+| `close()` | Devuelve un Effect que cierra el emisor, elimina listeners, interrumpe el trabajo a su cargo y cierra su PubSub. El cierre no garantiza que se procesen los eventos en cola. |
+| `isClosed` | Indica si el emisor a cargo ya se cerró. Un emisor cerrado rechaza los registros nuevos. |
+
+Los listeners pueden devolver una Promise o un Effect. `emit()` inicia el trabajo en fibras que administra el emisor o el registro con ámbito. Devuelve el control antes de que termine el trabajo asíncrono. `emitEffect()` espera y expone los fallos de listeners que no se hayan capturado mediante su canal de error. Si una Promise ya inició un efecto externo, cancelar un Effect no lo revierte. La operación debe admitir la cancelación por sí misma.
+
+La fachada pública conserva los métodos de callback ya establecidos: `addListener`, `prependListener`, `prependOnceListener`, `many`, `prependMany`, `onAny`, `prependAny`, `offAny`, `removeListener`, `removeAllListeners`, `listeners`, `listenersAny`, `listenerCount`, `hasListeners`, `eventNames`, `setMaxListeners`, `getMaxListeners`, `waitFor`, `listenTo` y `stopListeningTo`. Los nombres de eventos pueden ser cadenas, símbolos o arreglos de segmentos del espacio de nombres. Las funciones comunes reciben el emisor como `this` y el nombre actual en `this.event`.
+
+`await ev.emitAsync(event, ...args)` devuelve los resultados directos de los callbacks en el orden de los listeners. `emitAsync()` y `emitEffect()` no esperan a los consumidores de PubSub. Estos consumidores deben definir su propia política de confirmaciones, tiempos de espera y reintentos.
+
+`onGlobalEvent(event, listener)` de `@open-wa/wa-automate` es una función auxiliar compartida para `ev.onScoped()`. Al detener un cliente, se cierra su emisor local y se desconecta su enlace de reenvío global. El `ev` del proceso y las suscripciones de las demás sesiones siguen abiertos. Cierra `ev` solo si tu aplicación controla el ciclo de vida de todo el flujo de eventos del proceso.
+
+## Métodos de PubSub [#pubsub-methods]
+
+Ambos emisores exponen estos métodos:
+
+| Método | Valor devuelto y comportamiento |
+| --- | --- |
+| `pubsub(options?)` | Un `PubSub.PubSub<Frame>` nativo. Crea el distribuidor de forma síncrona al acceder por primera vez. Las llamadas posteriores devuelven el mismo distribuidor. |
+| `subscribe(options?)` | `Effect<PubSub.Subscription<Frame>, never, Scope>`. Crea el distribuidor y la suscripción cuando se ejecuta. La suscripción se libera al cerrar su ámbito. |
+| `stream(options?)` | `Stream<Frame>`. Se suscribe cuando empieza el consumo y libera su suscripción cuando termina. |
+| `hasPubSub` | Vale true mientras el distribuidor existe y está activo. Leer la propiedad no crea un distribuidor. |
+| `pubsubStatus` | `{ enabled, shutdown, strategy, accepted, rejected }`. Leer la propiedad no crea un distribuidor. |
+
+El emisor congela los envoltorios en cola y los arreglos de argumentos y espacios de nombres. Los objetos de payload conservan su identidad original, sin clonarse ni congelarse en profundidad. La publicación se hace antes de llamar a los callbacks, así que las emisiones recursivas conservan su orden original en la cola. El registro de cola conserva la emisión aunque fallen sus callbacks.
+
+`PubSub.publish(ev.pubsub(), frame)` publica directamente para los lectores de la cola. Esto no llama a los callbacks ni actualiza los contadores del emisor. Usa `emit()`, `emitAsync()` o `emitEffect()` para entregar el evento por ambas interfaces.
+
+El propietario cierra el distribuidor con `close()` e interrumpe a los lectores que están esperando. Si llamas directamente al método nativo `PubSub.shutdown(hub)`, también termina la observación en cola. El despacho habitual de callbacks continúa mientras el emisor siga abierto. Si compartes un distribuidor entre módulos, deja el cierre a cargo de su propietario.
+
+## Opciones de PubSub [#pubsub-options]
+
+Elige las opciones antes de la primera llamada a `pubsub()`, de ejecutar `subscribe()` o de consumir `stream()`. Si presentas opciones incompatibles después de configurar el distribuidor, se lanza un error. El distribuidor nunca se reemplaza de forma silenciosa.
+
+| Opción | Valor predeterminado | Significado |
+| --- | --- | --- |
+| `strategy` | `'unbounded'` | `'unbounded'`, `'dropping'` o `'sliding'`. Con cualquiera de estas estrategias, los productores síncronos pueden continuar sin esperar a los lectores de la cola. |
+| `capacity` | Ninguno | Entero positivo obligatorio para las estrategias de descarte o desplazamiento. Es inválido para la estrategia sin límite. |
+| `replay` | `0` | Entero no negativo. Es la cantidad de registros recientes que se conservan para suscriptores futuros, independientemente de la política de capacidad para los suscriptores activos. |
+
+Las colas sin límite retienen los registros pendientes para los suscriptores activos sin tope de memoria. La estrategia de descarte rechaza una observación nueva si la cola está llena. La estrategia de desplazamiento elimina las observaciones pendientes más antiguas para aceptar las nuevas. La reproducción retiene registros aunque no haya suscriptores activos, así que elige su tamaño con cuidado.
+
+`pubsubStatus.accepted` y `.rejected` cuentan las publicaciones hechas mediante los métodos del emisor. Aceptar una publicación solo confirma que entró en la cola. Los descartes por desplazamiento no incrementan `rejected`. Los contadores tampoco incluyen las publicaciones hechas directamente mediante la API nativa. Después del cierre, `enabled` sigue indicando que se creó un distribuidor. Usa `shutdown` o `hasPubSub` para saber si sigue activo.
+
+El control de flujo con capacidad finita y sin pérdidas requiere un productor basado en Effect que pueda suspenderse. Usa un PubSub o Queue administrado por la integración para ese flujo de trabajo. `emit()` síncrono no admite esa opción.

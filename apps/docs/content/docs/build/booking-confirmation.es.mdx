@@ -1,0 +1,156 @@
+---
+title: Confirmaciones de reservas y recordatorios
+seoTitle: "Confirmación y recordatorio de citas por WhatsApp | open-wa"
+description: "Envía confirmaciones de citas por WhatsApp con los botones Confirmar y Reprogramar, actualiza tu sistema de reservas cuando el cliente toque uno y manda un recordatorio automático antes de la cita."
+sourceHash: 64b0a1ad0627dbc84b57de8bb151cae166a8c943
+---
+
+# Confirmaciones de reservas y recordatorios
+
+Esta receta envía al cliente una tarjeta nativa con los datos de su cita, seguida de los botones **Confirm** (Confirmar) y **Reschedule** (Reprogramar). Actualiza tu sistema de reservas cuando el cliente toca uno de los botones y envía un recordatorio el día anterior. La tarjeta y los botones usan [`sendInteractive`](/docs/reference/client/messages#sendinteractive), que requiere una [licencia](/docs/licensing/pricing) para el número remitente. Si todo funciona, el cliente ve los datos de la cita y puede agregarla a su calendario. Al tocar **Confirm**, recibe el mensaje `Thanks, you are confirmed. See you then.`.
+
+## Antes de empezar [#before-you-start]
+
+- Un proyecto de Bun con `@open-wa/wa-automate` instalado (`bun add @open-wa/wa-automate`).
+- Una clave de licencia para el número remitente, en `WA_LICENSE_KEY`.
+- Un registro de reserva con un ID, las horas de inicio y fin, un lugar y el número de teléfono del cliente.
+
+## Envía la tarjeta y los botones [#send-the-card-and-the-buttons]
+
+La tarjeta de reserva muestra la fecha, la hora y el lugar en la vista de detalles de WhatsApp, con una opción para agregar la cita al calendario. La tarjeta no admite botones de respuesta, así que envíalos en un segundo mensaje. Incluye el ID de la reserva en el `id` de cada botón. Lo recibirás cuando el cliente toque el botón, así que puedes prescindir de los IDs de los mensajes.
+
+```ts title="bookings.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bookings', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+type Booking = {
+  id: string; phone: string; service: string;
+  startAt: string; endAt: string; location: string; manageUrl: string;
+};
+
+export async function sendConfirmation(booking: Booking) {
+  const to = `${booking.phone}@c.us`;
+
+  await client.sendInteractive(to, {
+    type: 'booking',
+    title: booking.service,
+    body: 'Here are your appointment details.',
+    booking: {
+      startAt: booking.startAt, // for example '2026-12-03T10:00:00+00:00'
+      endAt: booking.endAt,
+      location: booking.location,
+      managementUrl: booking.manageUrl,
+    },
+  });
+
+  await client.sendInteractive(to, {
+    type: 'buttons',
+    body: 'Can you make it?',
+    actions: [
+      { type: 'reply', id: `confirm:${booking.id}`, label: 'Confirm' },
+      { type: 'reply', id: `reschedule:${booking.id}`, label: 'Reschedule' },
+    ],
+  });
+}
+```
+
+`sendInteractive` valida el documento antes de enviarlo. Una reserva necesita un `location`, un `url` o un `phoneNumber`. El valor de `endAt` debe ser posterior a `startAt`. El método normaliza las horas que incluyen un desfase horario. Cada llamada devuelve el ID del mensaje enviado. Ese ID confirma el envío, pero no indica si el cliente vio el mensaje.
+
+## Procesa la respuesta al botón [#handle-the-tap]
+
+Registra un manejador de [`onInteractiveResponse`](/docs/reference/client/events#interactiveresponse) una sola vez, al iniciar tu aplicación:
+
+```ts title="bookings.mts"
+const handled = new Set<string>();
+
+client.onInteractiveResponse(async (response) => {
+  if (response.type !== 'reply') return;
+  if (handled.has(response.messageId)) return; // the same tap can arrive twice
+  handled.add(response.messageId);
+
+  const [action, bookingId] = response.id.split(':');
+  if (action === 'confirm') {
+    await markConfirmed(bookingId); // your booking system
+    await client.sendText(response.chatId, 'Thanks, you are confirmed. See you then.');
+  } else if (action === 'reschedule') {
+    await client.sendText(response.chatId, `No problem. Pick a new time here: ${await rescheduleLink(bookingId)}`);
+  }
+});
+```
+
+`response.chatId` identifica el chat del cliente y `response.id` contiene el ID que elegiste para el botón. Si el proceso puede reiniciarse, guarda `response.messageId` en tu base de datos en vez de usar un `Set`. Así evitas confirmar la reserva dos veces si la respuesta se entrega más de una vez.
+
+## Envía un recordatorio de la cita [#send-an-appointment-reminder]
+
+Para enviar un recordatorio basta con llamar a [`sendText`](/docs/reference/client/messages#sendtext) a la hora indicada. Tu aplicación guarda cuándo debe salir cada recordatorio, comprueba que la reserva sigue vigente justo antes de enviarlo y registra el resultado. Programa el recordatorio al enviar la confirmación. Cancélalo si se cancela o se reprograma la reserva.
+
+```ts title="bookings.mts"
+import { SendTextError } from '@open-wa/wa-automate';
+
+const REMINDER_LEAD_MS = 24 * 60 * 60_000; // one day before the appointment
+
+type Reminder = { bookingId: string; remindAt: number; status: 'scheduled' | 'sent' | 'cancelled' | 'failed' | 'unknown' };
+
+// Use your database in production, so reminders survive a restart.
+const reminders = new Map<string, Reminder>();
+
+export function scheduleReminder(booking: Booking) {
+  // Calling it again for a moved booking replaces the old reminder.
+  reminders.set(booking.id, { bookingId: booking.id, remindAt: Date.parse(booking.startAt) - REMINDER_LEAD_MS, status: 'scheduled' });
+}
+
+export function cancelReminder(bookingId: string) {
+  const reminder = reminders.get(bookingId);
+  if (reminder?.status === 'scheduled') reminder.status = 'cancelled';
+}
+
+async function sendDueReminders() {
+  for (const reminder of reminders.values()) {
+    if (reminder.status !== 'scheduled' || reminder.remindAt > Date.now()) continue;
+
+    const booking = await findBooking(reminder.bookingId); // your booking system; null once cancelled
+    if (!booking) {
+      reminder.status = 'cancelled';
+      continue;
+    }
+
+    reminder.status = 'sent'; // mark it first, so an overlapping run can't send it twice
+    const when = new Date(booking.startAt).toLocaleString('en-GB', {
+      dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/London',
+    });
+    try {
+      await client.sendText(`${booking.phone}@c.us`, `Reminder: ${booking.service} on ${when} at ${booking.location}. Reply here if you need to change it.`);
+    } catch (error) {
+      if (!(error instanceof SendTextError)) throw error;
+      // not_sent: nothing reached the chat. unknown: it may have, so check the chat before resending.
+      reminder.status = error.outcome === 'not_sent' ? 'failed' : 'unknown';
+      console.error(`Reminder for ${booking.id} ${reminder.status}: ${error.code}`);
+    }
+  }
+}
+
+setInterval(() => void sendDueReminders().catch(console.error), 60_000);
+```
+
+Llama a `scheduleReminder(booking)` después de `sendConfirmation(booking)`. Llama a `cancelReminder(bookingId)` en tu flujo de cancelación y en la rama **Reschedule** del manejador anterior. Programa otro recordatorio cuando el cliente elija una nueva hora. El cliente ve el texto del recordatorio en el mismo chat que la tarjeta de reserva. El ID del mensaje confirma el envío, pero no indica si el cliente lo leyó. Si el cliente responde con texto, la respuesta llega por [`onMessage`](/docs/reference/client/events#message), como cualquier otro mensaje.
+
+## Desde la Easy API [#from-the-easy-api]
+
+Puedes hacer lo mismo por HTTP desde cualquier lenguaje. Envía cada mensaje a `POST /api/messages/sendInteractive` con `{ "to": "447700900123@c.us", "content": { ... } }` y usa los mismos documentos de los ejemplos anteriores:
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendInteractive \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":{"type":"buttons","body":"Can you make it?","actions":[{"type":"reply","id":"confirm:bk_123","label":"Confirm"},{"type":"reply","id":"reschedule:bk_123","label":"Reschedule"}]}}'
+```
+
+Cada pulsación llega como un evento `interactive.response`, con la respuesta en `payload.response`. Lee los eventos desde el flujo de eventos (`GET /api/events?topics=interactive.response`). También puedes reenviarlos a tu backend con un [webhook](/docs/guides/receive-webhooks) si agregas `interactive.response` a sus `events`.
+
+## Siguientes pasos [#next-steps]
+
+- [Mensajes interactivos](/docs/guides/interactive-messages) explica las listas, los formularios, los carruseles y todos los campos de una reserva.
+- La entrada de [`sendInteractive` en la referencia de mensajes](/docs/reference/client/messages#sendinteractive) enumera sus parámetros y rutas HTTP.
+- [Envía un mensaje de WhatsApp](/docs/guides/send-message-api) explica qué confirma el ID de mensaje que devuelve `sendText`.
+- Usa [Eventos de calendario y respuestas de asistencia](/docs/guides/whatsapp-events) si quieres crear un evento de WhatsApp en el que cada persona pueda indicar si asistirá.
+- [Pasa a producción](/docs/operations/go-to-production) antes de que tus clientes dependan de este flujo.

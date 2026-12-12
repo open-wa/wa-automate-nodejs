@@ -1,0 +1,142 @@
+---
+title: Acompanhe conversas pelo ChatGPT
+seoTitle: "ChatGPT acompanha e responde conversas do WhatsApp | open-wa"
+description: "Com MCP Events, o ChatGPT assina as atualizações do WhatsApp, acompanha as conversas e responde conforme suas instruções."
+sourceHash: 8fbe2597134af4a2f943289c38ee20fa2c0e3f63
+---
+
+Com o MCP Events, o ChatGPT Work pode acompanhar uma conversa do WhatsApp e agir quando chega uma atualização. Por exemplo, você pode pedir “Acompanhe esta conversa com o cliente. Quando ele pedir um orçamento, prepare um rascunho com base na nossa tabela de preços.”
+
+## Habilite o endpoint [#enable-the-endpoint]
+
+Execute a Easy API com uma chave de API e o [MCP habilitado](/docs/guides/mcp).
+
+```json
+{
+  "apiKey": "your-private-api-key",
+  "mcp": { "enabled": true }
+}
+```
+
+O ChatGPT usa OAuth para fazer login no endpoint. Adicione o endereço HTTPS público de `/mcp` como servidor MCP personalizado no ChatGPT e selecione OAuth. O open-wa exibe uma página de aprovação.
+
+1. Selecione **Get a one-time code** para obter um código de uso único. A página mostra um ID de solicitação, como `5CWP`.
+2. Encontre o código dessa solicitação. O open-wa registra o código no log e também o envia ao webhook, se houver um configurado.
+3. Digite o código e selecione **Approve** para aprovar.
+
+O código é válido para um único uso, apenas naquela solicitação, e expira após dez minutos. Um proxy ou túnel na frente do open-wa pode ler a página. Se ele vir um código ali, esse código não poderá ser reutilizado. Você também pode aprovar com a chave da Easy API. Só faça isso em uma conexão de confiança. Outros clientes MCP podem enviar a chave no cabeçalho `X-API-Key`.
+
+Para receber o código no WhatsApp, defina `sendToSelf`. O open-wa envia o código ao chat da conta com ela mesma (**Message yourself**).
+
+```js title="wa.config.mjs"
+mcp: {
+  enabled: true,
+  oauth: {
+    approvalCode: {
+      log: true,
+      webhook: true,
+      webhookUrl: 'https://automation.example.com/open-wa',
+      webhookSecret: process.env.WA_APPROVAL_WEBHOOK_SECRET,
+      sendToSelf: true,
+    },
+  },
+},
+```
+
+O webhook recebe um evento `mcp.oauth.approval_requested`. Quando `webhookSecret` está definido, o open-wa assina o evento com Standard Webhooks. Se `webhookUrl` não estiver definido, o open-wa usa o `webhook` de nível superior. O open-wa nunca publica o código como evento MCP. Assim, um cliente conectado não pode aprovar outros clientes.
+
+O endpoint disponibiliza MCP 2.0 na revisão `2026-07-28` do protocolo. As assinaturas de eventos estão disponíveis nos chats do ChatGPT Work na web, nos chats do Work no desktop com **Cloud** selecionado e nos dots. Para executar o endpoint em um computador com endereço HTTPS estável, consulte [Execute o open-wa em um computador para usar com o ChatGPT](/docs/guides/chatgpt-always-on).
+
+O open-wa anuncia estes eventos junto com suas ferramentas.
+
+| Evento | Quando chega | Filtro da assinatura |
+| --- | --- | --- |
+| [`message.received`](/docs/reference/event-contracts/generated/mcp_message_received) | Quando chega uma nova mensagem de outra conta | `chatId` exato, opcional |
+| [`ack.changed`](/docs/reference/event-contracts/generated/mcp_ack_changed) | Quando muda a confirmação de uma mensagem | `chatId` exato, opcional. Registros sem esse campo não correspondem ao filtro |
+| [`session.state.changed`](/docs/reference/event-contracts/generated/mcp_session_state_changed) | Quando a sessão vinculada muda de estado | Sem argumentos |
+
+Use o ID da conversa de um evento do open-wa. Um ID de chat pode ser um ID baseado no número de telefone, como `447700900123@c.us`, ou um ID vinculado que termina em `@lid`. Diga ao ChatGPT o que acompanhar e o que fazer. O ChatGPT gerencia `events/subscribe`, a renovação e `events/unsubscribe`.
+
+## Deixe o assistente cuidar de uma conversa [#let-the-assistant-handle-a-conversation]
+
+Estas ferramentas ajudam o assistente a ler uma conversa e responder.
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `media.getForMessage` | Abre a foto, a mensagem de voz, o vídeo ou o documento de uma mensagem pelo `messageId`. Fotos e mensagens de voz retornam como conteúdo de imagem e áudio. |
+| `messages.sendAttachment` | Envia ao chat um arquivo que o ChatGPT tem, como uma imagem que ele criou. O ChatGPT fornece o arquivo por `openai/fileParams`. |
+| `messages.sendText` | Envia uma resposta de texto. |
+| `automation.getStatus`, `automation.pause`, `automation.resume` | Consulta, inicia ou encerra uma pausa para um chat específico. |
+
+Quando você responde em um chat pelo aplicativo do WhatsApp no celular ou no computador, o open-wa pausa `message.received` para aquele chat por 30 minutos. O assistente deixa de receber novas mensagens desse chat enquanto você cuida dele. Mensagens enviadas pelo open-wa não iniciam uma pausa. Defina a duração com `mcp.events.operatorPauseMs` ou use `0` para desativar a pausa.
+
+O ChatGPT decide se um evento inicia uma tarefa e se uma resposta precisa da sua aprovação. Os limites dependem do seu plano do ChatGPT e das configurações do espaço de trabalho.
+
+## Outros clientes MCP [#other-mcp-clients]
+
+O endpoint implementa a extensão MCP Events (`io.modelcontextprotocol/events`) e a anuncia em `server/discover`. Todos os eventos aceitam os três modos de entrega. Assim, um cliente que não recebe callbacks ainda pode acompanhar o WhatsApp.
+
+| Modo | Método | Indicado para |
+| --- | --- | --- |
+| Consulta periódica | `events/poll` | Scripts, tarefas cron e agentes locais. A primeira chamada com `cursor: null` retorna um cursor. Envie-o nas chamadas seguintes. O open-wa sugere uma consulta a cada cinco segundos. |
+| Push | `events/stream` | Clientes que ficam em execução. Uma requisição por assinatura permanece aberta como stream de eventos enviados pelo servidor (SSE). O servidor envia um sinal de atividade a cada 30 segundos. Você pode solicitar um intervalo diferente, de 5 a 60 segundos. |
+| Webhook | `events/subscribe` | Clientes hospedados com um callback HTTPS público, como o ChatGPT. |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "events/poll",
+  "params": {
+    "name": "message.received",
+    "arguments": { "chatId": "447700900123@c.us" },
+    "cursor": null
+  }
+}
+```
+
+Envie o cabeçalho `Mcp-Name` com o nome do evento em `events/poll`, `events/stream`, `events/subscribe` e `events/unsubscribe`. Se o cabeçalho não corresponder a `params.name`, o open-wa rejeita a requisição com `HeaderMismatch`.
+
+## Payloads e entrega [#payloads-and-delivery]
+
+As atualizações de mensagem contêm `sessionId`, `messageId`, os campos opcionais `chatId`, `from` e `body`, além de `truncated`. O texto da mensagem tem limite de 4.000 caracteres. O ChatGPT pode usar `messages.get` com `messageId` para ler todo o conteúdo disponível da mensagem. As confirmações contêm o ID da mensagem, o valor da confirmação e o ID da conversa quando disponível. As atualizações de estado incluem o estado atual e, se disponível, o anterior.
+
+Cada evento tem um `eventId` estável. Em `message.received`, é o ID da mensagem do WhatsApp. Em `ack.changed`, é o ID da mensagem junto com o valor da confirmação. Use esse identificador para descartar duplicatas dentro da mesma assinatura.
+
+O open-wa verifica o callback antes de enviar dados do WhatsApp. Ele assina cada requisição com o segredo fornecido pelo cliente, valida os destinos HTTPS públicos em cada conexão e rejeita redirecionamentos. Uma resposta HTTP de sucesso confirma o recebimento.
+
+Se uma entrega falhar, o open-wa faz cinco novas tentativas em cerca de 15 minutos com o mesmo `webhook-id`. Após uma resposta `410` ou `413`, ele deixa de tentar. Entregas por webhook podem chegar em duplicidade ou fora de ordem. Os eventos consultados periodicamente ou recebidos por stream chegam em ordem.
+
+Quando o cliente fornece um novo segredo de assinatura na renovação, o open-wa assina com o segredo antigo e o novo por dez minutos. Se a chave de API mudar ou um tipo de evento sair de serviço, assinantes por webhook recebem um envelope `terminated` assinado. Assinantes por stream recebem uma mensagem `notifications/events/terminated`.
+
+## Cursores e reenvio de eventos [#cursors-and-replay]
+
+Cada entrega inclui um `cursor`. Guarde o cursor mais recente. Envie-o ao fazer uma consulta, reconectar um stream ou renovar uma assinatura por webhook. O open-wa reenvia os eventos que você perdeu. Ele guarda eventos recentes pelo período definido em `retentionMs`, que é de 15 minutos por padrão.
+
+Se o cursor for anterior a esse período ou `maxAgeMs` limitar o reenvio, a resposta traz `truncated: true` e um novo cursor. Em seguida, use as ferramentas para consultar o estado atual.
+
+O open-wa guarda eventos recentes, assinaturas e entregas pendentes em um arquivo SQLite privado em `.open-wa/`. Assim, os cursores continuam válidos após uma reinicialização. Ao executar em um contêiner, mantenha esse diretório em armazenamento persistente. O open-wa não consegue recuperar eventos que acontecem enquanto está fora do ar.
+
+## Configurações de assinatura [#subscription-settings]
+
+```json
+{
+  "mcp": {
+    "enabled": true,
+    "events": {
+      "enabled": true,
+      "storePath": ".open-wa/mcp-events.sqlite",
+      "lifetimeMs": 86400000,
+      "retentionMs": 900000,
+      "operatorPauseMs": 1800000
+    }
+  }
+}
+```
+
+O campo `retentionMs` define por quanto tempo os eventos recentes ficam disponíveis para reenvio, até o limite de um dia. Por padrão, a assinatura por webhook tem validade de um dia. O open-wa retorna `refreshBefore` para que o ChatGPT possa renová-la. Se o cliente pedir um prazo menor, o open-wa respeita esse valor. Mesmo que o cliente peça uma assinatura sem expiração, ela recebe um prazo definido. Defina `mcp.events.enabled` como `false` para disponibilizar as ferramentas sem oferecer assinaturas.
+
+[Leia os contratos de eventos gerados](/docs/reference/event-contracts) ou [baixe o AsyncAPI](/asyncapi.json).
+
+O SDK OpenAI MCP Extensions fornece telas na barra lateral, manipuladores de arquivos, menções e formulários. A integração funciona sem esse SDK de interface, pois implementa os métodos padrão do MCP Events. [Extensão MCP Events](https://modelcontextprotocol.io/extensions/events/overview). [Requisitos do OpenAI MCP Events](https://developers.openai.com/plugins/build/mcp-events), [OpenAI MCP Extensions](https://github.com/openai/mcp-extensions).
+

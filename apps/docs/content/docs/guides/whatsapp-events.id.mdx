@@ -1,0 +1,136 @@
+---
+title: Acara kalender dan RSVP
+description: Undang peserta chat ke acara atau panggilan terjadwal, perbarui atau batalkan undangannya, lalu lihat siapa yang akan hadir.
+sourceHash: 9e70b492adf2449027bf2d933c4e410f1f471ea9
+---
+
+# Acara kalender dan RSVP
+
+Acara di WhatsApp tampil sebagai kartu kalender dengan pilihan RSVP. open-wa menyediakan tujuh metode dan dua listener untuk mengirim, mengedit, membatalkan, dan membaca balasan atas undangan. Acara bisa digunakan tanpa lisensi. Contoh di bawah memakai `client` dari `create()`.
+
+## Buat dan perbarui acara [#create-and-update-an-event]
+
+```ts
+const chatId = '447700900123@c.us';
+const startTime = Math.floor(Date.now() / 1000) + 3600;
+
+const eventId = await client.sendEvent(chatId, {
+  name: 'Community meetup',
+  startTime,
+  endTime: startTime + 3600,
+  description: 'Join us for a chat',
+  location: 'London',
+  extraGuestsAllowed: true,
+});
+
+await client.editEvent(eventId, {
+  description: 'Updated meetup details',
+  endTime: null,
+});
+
+const event = await client.getEvent(eventId);
+console.log(event?.name, event?.isCanceled);
+
+// If the meetup is canceled:
+await client.cancelEvent(eventId);
+```
+
+Hanya pembuat acara yang bisa mengedit atau membatalkannya. Kolom yang tidak disertakan saat pembaruan mempertahankan nilainya. `endTime: null` menghapus waktu selesai. Isi deskripsi atau lokasi dengan string kosong untuk menghapus isinya. Acara yang dibatalkan tetap ada dalam riwayat. Tautan panggilan yang sudah ada mempertahankan tipe panggilannya saat diedit.
+
+## Jadwalkan panggilan [#schedule-a-call]
+
+```ts
+const callEventId = await client.sendEvent(chatId, {
+  name: 'Planning call',
+  startTime,
+  endTime: startTime + 1800,
+  callType: 'video', // or 'voice'
+  isScheduledCall: true,
+});
+console.log((await client.getEvent(callEventId))?.joinLink);
+```
+
+`callType` membuat tautan panggilan WhatsApp untuk acara. `isScheduledCall` memerlukan tipe panggilan. Berikan `requireApproval` agar orang yang ingin bergabung menunggu persetujuan. Jika tautan gagal dibuat, `sendEvent` gagal sebelum mengirim apa pun. Tautan panggilan tidak memulai panggilan. Versi WhatsApp yang lebih lama mungkin tidak menampilkan tombol bergabung.
+
+`sendEvent` mengembalikan ID pesan. `editEvent`, `cancelEvent`, dan `respondToEvent` mengembalikan `true` setelah perubahan dikirim. Gunakan `onAck` untuk memastikan apakah pesan sudah sampai atau dibaca. open-wa tidak otomatis mengulang pemanggilan ini. Jika koneksi terputus saat pengiriman, periksa chat dan kondisi acara terkini sebelum mencoba lagi.
+
+## Baca undangan dan daftar kehadiran [#read-invitations-and-attendance]
+
+```ts
+const firstPage = await client.getEvents(chatId, { limit: 20 });
+const nextPage = firstPage.nextCursor
+  ? await client.getEvents(chatId, { limit: 20, before: firstPage.nextCursor })
+  : null;
+
+const invitation = firstPage.events.find(event => !event.fromMe && !event.isCanceled);
+if (invitation) {
+  // Make this choice in your application or ask the user first.
+  await client.respondToEvent(invitation.id, 'going');
+  const attendance = await client.getEventResponses(invitation.id);
+  console.log(attendance);
+}
+```
+
+Anda bisa menjawab dengan `going`, `notGoing`, atau `maybe`. Saat membaca jawaban, hasilnya juga bisa berupa `unknown` jika nilainya tidak dikenali open-wa. `getEventResponses` mengembalikan RSVP terbaru tiap peserta berdasarkan riwayat yang sudah disinkronkan sesi ini. Pembuat acara hanya dihitung hadir jika memang sudah menjawab.
+
+`getEvents` menampilkan riwayat chat yang sudah disinkronkan sesi ini per halaman, dari yang terbaru. Batasnya 1–100 item per halaman. Kursor hanya berlaku untuk chat asalnya. `getEvent` mengembalikan `null` jika acara tidak ada dalam riwayat tersebut. Pengeditan gagal jika acara tidak ditemukan.
+
+## Pasang listener untuk perubahan acara dan RSVP [#listen-for-event-changes-and-rsvps]
+
+```ts
+const eventListener = client.onEvent(event => {
+  console.log(event.id, event.name, event.isCanceled);
+});
+
+const attendanceListener = client.onEventResponse(response => {
+  console.log(response.eventId, response.senderId, response.response);
+});
+
+// When the application no longer needs these subscriptions:
+eventListener.off();
+attendanceListener.off();
+```
+
+`onEvent` melaporkan acara baru dan perubahan acara, termasuk yang dikirim akun ini. `onEventResponse` melaporkan RSVP. Keduanya bisa terpanggil untuk data lama saat riwayat dimuat. Simpan ID jawaban dan timestamp jika setiap perubahan hanya boleh diproses sekali.
+
+Pesan acara juga menyimpan acara di `message.event`. Di `client.events`, pembaruan yang sama tiba sebagai `event.changed` dengan `{ event, ctx }` dan `event.response` dengan `{ response, ctx }`.
+
+## Waktu, validasi, dan penyimpanan [#times-validation-and-storage]
+
+Waktu mulai dan selesai acara serta timestamp pembuatan acara memakai **detik Unix**. Timestamp RSVP memakai **milidetik**. Acara baru memerlukan nama dan waktu mulai di masa mendatang. Waktu selesai tidak boleh lebih awal dari waktu mulai.
+
+Untuk memvalidasi atau menyimpan acara sendiri, gunakan ekspor `EventInputSchema`, `EventUpdateSchema`, `WhatsAppEventSchema`, `EventResponseSchema`, `EventResponseTypeSchema`, `EventListOptionsSchema`, dan `EventPageSchema` dari `@open-wa/wa-automate`, beserta serializer JSON berikut.
+
+```ts
+import {
+  serializeWhatsAppEvent,
+  deserializeWhatsAppEvent,
+  serializeEventResponse,
+  deserializeEventResponse,
+} from '@open-wa/wa-automate';
+
+const snapshot = await client.getEvent(eventId);
+if (!snapshot) throw new Error('Event not found in synced history');
+const savedEvent = serializeWhatsAppEvent(snapshot);
+const restoredEvent = deserializeWhatsAppEvent(savedEvent);
+
+const responses = await client.getEventResponses(eventId);
+const savedResponses = responses.map(serializeEventResponse);
+const restoredResponses = savedResponses.map(deserializeEventResponse);
+```
+
+Serializer memvalidasi data dan menghilangkan secret pesan serta kunci enkripsi agar hasilnya aman disimpan.
+
+## Metode API [#api-methods]
+
+| Metode | Hasil | Fungsi |
+| --- | --- | --- |
+| `sendEvent(to, event)` | `MessageId` | Kirim kartu acara. |
+| `getEvent(eventId)` | `WhatsAppEvent \| null` | Baca satu acara. |
+| `getEvents(chatId, options?)` | `EventPage` | Baca riwayat acara yang sudah disinkronkan per halaman. |
+| `getEventResponses(eventId)` | `EventResponse[]` | Baca RSVP eksplisit terbaru tiap peserta. |
+| `editEvent(eventId, changes)` | `boolean` | Perbarui acara yang dibuat akun ini. |
+| `cancelEvent(eventId)` | `boolean` | Batalkan acara yang dibuat akun ini. |
+| `respondToEvent(eventId, response)` | `boolean` | Ajukan atau ubah RSVP akun ini. |
+
+[Referensi metode](/docs/reference/client/whatsapp-events) mencantumkan rute Easy API, contoh SocketClient, parameter, dan tipe hasil. [Referensi listener](/docs/reference/client/events) mencantumkan `onEvent` dan `onEventResponse`.

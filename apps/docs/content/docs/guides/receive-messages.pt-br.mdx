@@ -1,0 +1,90 @@
+---
+title: "Receber mensagens"
+seoTitle: "Receber mensagens do WhatsApp por webhook ou Node.js | open-wa"
+description: "Escolha como seu código recebe mensagens do WhatsApp, com onMessage no Node.js, o fluxo de eventos ou um webhook, e configure a opção escolhida."
+sourceHash: 8b70fad9c2245afe185e4d83fe36ceeb55a9f487
+---
+
+# Receber mensagens
+
+Você pode receber mensagens de três formas. Escolha de acordo com o ambiente em que seu código roda.
+
+| Seu código | Use | Por quê |
+| --- | --- | --- |
+| Roda no Node.js e inicia a sessão com `create()` | `client.onMessage` | O handler roda no mesmo processo, sem tráfego de rede nem conexão adicional para proteger. |
+| Roda em qualquer ambiente e mantém uma conexão aberta com a Easy API | O fluxo de eventos, `GET /api/events` | Uma única requisição HTTP fica aberta. Nenhum serviço precisa estar acessível pela internet. |
+| É um backend, CRM ou ferramenta no-code que recebe requisições HTTP | Um webhook | O open-wa chama sua URL, com novas tentativas e entrega persistente opcional. |
+
+As três opções entregam o mesmo objeto de mensagem. `from` é o chat para o qual você deve responder. `body` contém o texto, ou `caption` contém a legenda no caso de mídia. `id` identifica a mensagem e `fromMe` é `true` para mensagens que a conta vinculada enviou. Consulte os [modelos de dados](/docs/concepts/data-models) para ver todos os campos.
+
+## No Node.js com onMessage [#in-nodejs-onmessage]
+
+```ts title="bot.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support' });
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  console.log(`${message.from}: ${message.body}`);
+  if (message.body?.toLowerCase() === 'hours') {
+    await client.reply(message.from, 'We are open 9am to 5pm, Monday to Friday.', message.id);
+  }
+});
+```
+
+[`onMessage`](/docs/reference/client/events#message) dispara para mensagens que outras pessoas enviam a você. Use [`onAnyMessage`](/docs/reference/client/events#anymessage) para incluir também as mensagens enviadas pela conta vinculada. Use [`onAck`](/docs/reference/client/events#ack) para acompanhar as confirmações de entrega e leitura. A [referência de listeners de eventos](/docs/reference/client/events) lista todos os listeners e seus payloads. Cada listener retorna um objeto de controle com o método `off()` para interrompê-lo. Os listeners aceitam opções de fila como `{ concurrency: 1 }` para processar uma mensagem por vez. Veja as [boas práticas](/docs/operations/best-practices).
+
+Para um exemplo completo, veja como [executar um bot de atendimento](/docs/build/support-bot). Um aplicativo Node.js que se conecta a uma Easy API remota pode usar os mesmos nomes de listener pelo [SocketClient](/docs/guides/socket-client).
+
+## Por HTTP com o fluxo de eventos [#over-http-the-event-stream]
+
+A Easy API transmite eventos por [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). Selecione os eventos que você quer receber com `topics`.
+
+```bash
+curl --no-buffer "http://127.0.0.1:8080/api/events?topics=message.received,ack.changed" \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+Cada evento chega em um quadro separado.
+
+```text
+id: 42
+event: message.received
+data: {"id":"42","event":"message.received","payload":{"message":{"id":"false_447700900123@c.us_3EB0C7D5E4A1B2","from":"447700900123@c.us","body":"hours","fromMe":false}},"ts":1763560000123,"sessionId":"support"}
+```
+
+A mensagem fica em `payload.message`. O [payload de `message.received` no fluxo](/docs/reference/event-contracts/generated/sse_message_received) define todos os campos. Omita `topics` para receber todos os eventos. O fluxo não reenvia eventos que você perdeu durante uma desconexão. Reconecte-se logo e use um webhook com entrega persistente se não puder perder eventos. A maioria das linguagens tem um cliente SSE. No navegador, `EventSource` não envia cabeçalhos, então acrescente `?api_key=` à URL apenas a partir de uma página confiável.
+
+Para responder, chame [`sendText`](/docs/reference/client/messages#sendtext) por HTTP com o ID do chat do remetente.
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":"We are open 9am to 5pm."}'
+```
+
+## No seu backend com um webhook [#to-your-backend-a-webhook]
+
+Carregue o plugin de webhook em `wa.config.js`. O open-wa fará um `POST` para sua URL a cada evento.
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://receiver.example/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+  },
+};
+```
+
+O guia [Receber webhooks do WhatsApp com Node.js e Express](/docs/guides/receive-webhooks) mostra como montar um receptor e testá-lo com uma requisição de exemplo. O guia também descreve o envelope e as novas tentativas. O [payload de webhook de `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) define cada campo. A [receita de bot em Python](/docs/build/whatsapp-bot-python) mostra um bot completo com webhook.
+
+## Veja também [#related]
+
+- [Tipos de mensagens e eventos](/docs/guides/messages) para respostas, menções e confirmações
+- [Grupos e mensagens diretas](/docs/guides/group-filtering) para filtrar chats de grupo
+- [IDs de chat](/docs/guides/chatid-primer) para os formatos `@c.us`, `@g.us` e `@lid`

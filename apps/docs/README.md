@@ -21,6 +21,12 @@ Part of the [@open-wa v5 monorepo](https://github.com/open-wa/wa-automate-nodejs
 
 See the [docs site](https://openwa.dev).
 
+## JavaScript and TypeScript examples
+
+Use Bun by default for runnable examples. Use ES module imports, top-level
+`await`, direct calls and plain functions. Name the runtime when an example
+depends on a Node.js service, browser, Worker, or another host.
+
 ## Blog and changelog code examples
 
 EmDash content uses Markdown, not executable MDX. The shared editorial renderer

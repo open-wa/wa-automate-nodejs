@@ -1,0 +1,161 @@
+---
+title: Enviar un mensaje desde PHP
+seoTitle: "API WhatsApp PHP: enviar mensajes con cURL y Guzzle | open-wa"
+description: "Envía un mensaje de texto de WhatsApp desde PHP con la Easy API de open-wa usando cURL o Guzzle, lee el ID del mensaje y gestiona los errores."
+sourceHash: ea668de15bbc158d645ed20a9995f7d91fa84efa
+---
+
+# Enviar un mensaje desde PHP
+
+Esta receta envía un mensaje de texto de WhatsApp desde una aplicación PHP. open-wa ejecuta la sesión de WhatsApp en la [Easy API](/docs/getting-started/easy-api), y tu código PHP llama a [`sendText`](/docs/reference/client/messages#sendtext) con una sola solicitud HTTP. Cuando funciona, el script muestra el ID del nuevo mensaje y el texto aparece en el chat:
+
+```text
+Submitted message true_447700900123@c.us_3EB0C767D1D7E8A2F1C4
+```
+
+```text
+PHP app -> POST /api/messages/sendText -> open-wa Easy API -> WhatsApp
+```
+
+## Antes de empezar [#before-you-start]
+
+- Inicia la [Easy API](/docs/getting-started/easy-api) y vincula una cuenta de WhatsApp. Espera a que `/health` muestre `"connected": true`.
+- Guarda la clave de API en la variable de entorno `WA_API_KEY`. No pongas la clave en el código fuente.
+- Instala PHP 8.1 o posterior con la extensión `curl`. Para el ejemplo con Guzzle, instala también Composer.
+- Usa el ID de un chat que la cuenta vinculada ya tenga. Para iniciar un chat con un número nuevo, necesitas una [licencia](/docs/licensing/pricing).
+
+Los ejemplos envían a `447700900123@c.us`. Un ID de chat es el número internacional completo, sin `+`, espacios ni guiones, seguido de `@c.us`. La [guía de IDs de chat](/docs/guides/chatid-primer) explica los IDs de grupo y otros tipos de ID.
+
+## Enviar con cURL [#send-with-curl]
+
+La mayoría de los hostings incluyen la extensión cURL de PHP, así que este ejemplo no necesita paquetes. Crea `send.php`:
+
+```php title="send.php"
+<?php
+
+function sendText(string $to, string $content): string
+{
+    $apiUrl = getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080';
+
+    $ch = curl_init($apiUrl . '/api/messages/sendText');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-API-Key: ' . getenv('WA_API_KEY'),
+        ],
+        CURLOPT_POSTFIELDS => json_encode(['to' => $to, 'content' => $content], JSON_THROW_ON_ERROR),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+
+    $body = curl_exec($ch);
+    if ($body === false) {
+        throw new RuntimeException('Easy API not reachable: ' . curl_error($ch));
+    }
+
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $result = json_decode($body, true);
+
+    if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+        $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+        throw new RuntimeException("Send failed with HTTP $status: $error");
+    }
+
+    return $result['data'];
+}
+
+$messageId = sendText('447700900123@c.us', 'Hello from PHP');
+echo 'Submitted message ' . $messageId . PHP_EOL;
+```
+
+Ejecútalo con tu clave:
+
+```bash
+WA_API_KEY='your-api-key' php send.php
+```
+
+Define `OPENWA_URL` cuando la Easy API se ejecute en otra dirección. El valor predeterminado es `http://127.0.0.1:8080`.
+
+## Enviar con Guzzle [#send-with-guzzle]
+
+Usa [Guzzle](https://docs.guzzlephp.org/) si tu aplicación ya lo utiliza, por ejemplo en Laravel o Symfony. Instálalo con Composer:
+
+```bash
+composer require guzzlehttp/guzzle
+```
+
+Crea `send-guzzle.php`:
+
+```php title="send-guzzle.php"
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use GuzzleHttp\Client;
+
+$client = new Client([
+    'base_uri' => getenv('OPENWA_URL') ?: 'http://127.0.0.1:8080',
+    'headers' => ['X-API-Key' => getenv('WA_API_KEY')],
+    'timeout' => 30,
+    'http_errors' => false,
+]);
+
+$response = $client->post('/api/messages/sendText', [
+    'json' => ['to' => '447700900123@c.us', 'content' => 'Hello from PHP'],
+]);
+
+$status = $response->getStatusCode();
+$body = (string) $response->getBody();
+$result = json_decode($body, true);
+
+if ($status !== 200 || !is_array($result) || empty($result['success'])) {
+    $error = is_array($result) ? ($result['error'] ?? $body) : $body;
+    throw new RuntimeException("Send failed with HTTP $status: $error");
+}
+
+echo 'Submitted message ' . $result['data'] . PHP_EOL;
+```
+
+Con `http_errors` en `false`, Guzzle devuelve las respuestas de error en lugar de lanzar una excepción, así que la misma comprobación lee el campo `error`. Si la Easy API no está en ejecución, Guzzle lanza una `GuzzleHttp\Exception\ConnectException`.
+
+## Leer el ID del mensaje [#read-the-message-id]
+
+Un envío correcto devuelve HTTP 200 con el ID del mensaje en `data`:
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4"
+}
+```
+
+El ID del mensaje indica que WhatsApp aceptó el mensaje. No confirma la entrega. Guarda el ID junto con tu propio registro, por ejemplo un pedido o un intento de inicio de sesión. Las actualizaciones de entrega y lectura llegan después como eventos `ack.changed` con el mismo ID. El [payload del webhook](/docs/reference/event-contracts/generated/webhook_ack_changed) muestra su forma, y la sección de [confirmaciones](/docs/guides/messages#acknowledgements) explica cada estado.
+
+## Gestionar errores [#handle-errors]
+
+Una llamada fallida devuelve un estado de error HTTP con el campo `error`. Los dos ejemplos lanzan una `RuntimeException` con el estado y ese texto.
+
+| Respuesta | Causa | Solución |
+| --- | --- | --- |
+| `401` con `"error": "Unauthorized"` | El header `X-API-Key` no coincide con la clave configurada. | Envía la misma clave que pasaste en `--api-key` o `WA_API_KEY`. |
+| `503` con `"API not available until the session is truly ready"` | La sesión todavía no está lista. | Espera los segundos que indica `Retry-After` y vuelve a enviar. |
+| `500` con un error de licencia | La cuenta no tiene un chat con ese número. | Aplica una licencia o pide al destinatario que te escriba primero. |
+| Error de cURL o `ConnectException` | La Easy API no está en ejecución o `OPENWA_URL` es incorrecto. | Inicia la Easy API y revisa la dirección. |
+
+Reintenta ante un `503` o un error de conexión. Para los demás errores, corrige la causa antes de volver a enviar. Si el error dice que el resultado es desconocido, es posible que el mensaje ya esté en el chat. Revisa el chat antes de volver a enviar, porque open-wa no reintenta `sendText` por su cuenta.
+
+<Callout type="warning">
+WhatsApp puede restringir una cuenta que envía muchos mensajes a contactos nuevos. Escribe solo a destinatarios que esperan tus mensajes y respeta los [límites de frecuencia](/docs/operations/rate-limits).
+</Callout>
+
+## Mantén la API privada [#keep-the-api-private]
+
+Mantén la Easy API en `127.0.0.1` o en una red privada. Si tu aplicación PHP se ejecuta en otro servidor, usa HTTPS entre los dos equipos. [Mantenla privada](/docs/getting-started/easy-api#keep-it-private) explica la configuración, y el [proxy de sesiones con Cloudflare](/docs/guides/cf-proxy) los conecta sin abrir un puerto de entrada.
+
+## Siguientes pasos [#next-steps]
+
+- [Enviar un OTP](/docs/build/send-otp) explica cómo enviar y verificar códigos desde tu backend.
+- [Confirmaciones y recordatorios de citas](/docs/build/booking-confirmation) explica cómo enviar los datos de una reserva, botones y recordatorios.
+- [Recibir mensajes](/docs/guides/receive-messages) lleva los mensajes entrantes a tu aplicación por webhook.
+- [Enviar un mensaje con open-wa](/docs/guides/send-message-api) muestra el mismo envío en JavaScript y Python.

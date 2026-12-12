@@ -1,0 +1,119 @@
+---
+title: Pesan chat OpenUI
+description: Definisikan pesan chat sekali untuk ditampilkan di Neo dan dikirim ke WhatsApp sebagai teks, tombol, daftar, formulir, atau kartu pemesanan.
+sourceHash: c06b49be8323ba6530430513145505050869c3df
+---
+
+# Pesan chat OpenUI
+
+Adaptor OpenUI di open-wa memungkinkan plugin agen memakai satu dokumen pesan untuk Neo dan
+WhatsApp. Katalognya mencakup `TextMessage`, `Receipt`, `BookingCard`,
+`ReplyButtons`, `ChoiceList`, dan `Form`. Neo merender dokumen di feed
+Chat yang sudah ada, sementara server mengompilasinya menjadi `sendText` atau `sendInteractive`.
+
+## Gunakan dengan Voxtral [#use-it-with-voxtral]
+
+Voxtral bisa langsung menggunakannya tanpa plugin atau flag konfigurasi tambahan. Voxtral memakai Jev untuk memilih
+format, memvalidasi argumen terstruktur dari model yang menyusun jawaban, lalu membuat
+dokumen OpenUI dari argumen tersebut. Compiler memvalidasi dokumen sebelum pengiriman.
+Chat menampilkan pratinjau dari dokumen yang sama.
+
+Di **Plugins → Voxtral → Preview messages**, coba contoh yang tersedia, edit
+dokumen, lalu kirim balasan simulasi. Pratinjau ini tidak mengirim pesan WhatsApp.
+Feed Chat biasa menampilkan kontrol penerima dalam mode hanya baca, sehingga operator
+dashboard tidak bisa tanpa sengaja menjawab atas nama penerima.
+
+Balasan tombol, daftar, dan formulir WhatsApp tetap memakai ID yang sama. Voxtral mencocokkan
+tiap balasan dengan pesan yang dikirimnya di chat yang sama dan memprosesnya sebagai giliran baru
+dalam percakapan. Saat sedang menelepon, Voxtral menjawab lewat audio panggilan. Dalam mode pesan suara,
+Voxtral mengirim pesan suara. Untuk penyiapan, lihat [Voxtral](/docs/guides/voxtral).
+
+## Gunakan adaptor di plugin lain [#use-the-adapter-in-another-plugin]
+
+Fungsi pembantu diekspor dari `@open-wa/plugin-sdk/openui` dan dapat digunakan di JavaScript
+dan TypeScript. Gunakan runtime plugin yang sudah ada serta lawan bicara dari event tersebut.
+
+```ts
+import { createOpenUIMessage, sendOpenUI } from '@open-wa/plugin-sdk/openui';
+
+const source = createOpenUIMessage('ReplyButtons', {
+  body: 'Would you like directions?',
+  actions: [
+    { type: 'reply', id: 'directions', label: 'Yes please' },
+    { type: 'reply', id: 'no_directions', label: 'No thanks' },
+  ],
+});
+
+const messageId = await sendOpenUI(runtime, peer, source);
+```
+
+Fungsi `init` plugin menerima `runtime`. ID pesan yang dikembalikan
+mengonfirmasi pengajuan pengiriman. Gunakan konfirmasi pengiriman untuk mengetahui status pesan.
+`sendOpenUI` mencoba sekali. Jika hasilnya tidak pasti, fungsi ini tidak mencoba lagi.
+
+Jika agen langsung menghasilkan OpenUI Lang, berikan daftar komponen yang diizinkan ke `openUIPrompt`,
+lalu teruskan daftar yang sama ke compiler.
+
+```ts
+import { compileOpenUI, openUIPrompt, sendOpenUI } from '@open-wa/plugin-sdk/openui';
+
+const allowed = ['BookingCard'] as const;
+const instructions = openUIPrompt(allowed);
+// Give instructions to your model and collect its complete output in source.
+const message = compileOpenUI(source, allowed);
+await sendOpenUI(runtime, peer, message.source, allowed);
+```
+
+Host menentukan penerima secara terpisah. Dokumen tidak bisa memilih chat lain
+atau memanggil metode klien. Compiler menolak pesan yang belum lengkap,
+referensi yang tidak bisa diresolusi, komponen yang tidak didukung, query, mutasi, deklarasi state,
+dan kolom pesan yang tidak valid. Merender hasil parsial tidak akan mengirim pesan.
+Aturan lisensi dan validasi pesan pada runtime tetap berlaku.
+
+## Render di plugin Neo [#render-in-a-neo-plugin]
+
+Neo menyediakan OpenUI dan instance React miliknya sendiri untuk `createChat(host)` dan
+`createPage(host)`. Modul browser bisa memakai keduanya tanpa bundle React atau OpenUI terpisah.
+
+```js
+export function createChat({ React, openui }) {
+  return function AssistantChat({ children }) {
+    const source = openui.createMessage('Receipt', {
+      title: 'Appointment summary',
+      fields: [{ label: 'Time', value: '2 pm' }],
+    });
+    return children({ entries: [{
+      id: 'appointment-summary',
+      at: Date.now(),
+      content: React.createElement(openui.Message, { source }),
+    }] });
+  };
+}
+```
+
+Untuk plugin yang benar-benar digunakan, ambil ID event yang stabil dan timestamp dari state
+percakapan Anda sendiri. Sertakan `messageId` pada entri feed untuk menautkannya ke
+pesan WhatsApp yang sesuai. Ikuti pengaturan privasi host sebelum merender konten.
+
+`openui.Message` bersifat hanya baca secara default. Aplikasi interaktif bisa menyediakan
+`onAction(selection)`, yang menerima `{ type: 'reply', id }`,
+`{ type: 'list', id }`, atau `{ type: 'form', answers }` setelah pilihan divalidasi
+terhadap dokumen. Aplikasi menangani autentikasi, pencocokan, dan tindakan
+lanjutan. Klik di pratinjau lokal tidak tercatat sebagai balasan dari penerima WhatsApp.
+
+## Tanggal pemesanan dan tampilan asli [#booking-dates-and-native-rendering]
+
+`BookingCard` memakai [skema pesan interaktif](/docs/guides/interactive-messages) yang sama.
+`booking.startAt` dan `endAt` yang bersifat opsional adalah timestamp ISO dengan offset.
+Pemesanan juga memerlukan lokasi, URL pemesanan, atau nomor telepon. Properti opsional
+`timeZone` mengatur tampilan di Neo dan dihapus sebelum pengiriman dalam format asli.
+Voxtral menerima tanggal menurut kalender lokal dan zona waktu IANA untuk menghitung timestamp tersebut.
+
+OpenUI mengatur tampilan pesan di Neo. Aplikasi WhatsApp penerima merender
+tampilannya sendiri. Periksa tampilan di ponsel jika perlu memastikan hasilnya.
+Saat validasi, timestamp pemesanan dinormalisasi ke UTC dengan presisi satu detik,
+sama seperti pengiriman lewat SDK dan HTTP. Validasi menolak tanggal yang tidak valid atau rentang
+yang awal dan akhirnya jatuh pada detik yang sama.
+
+Adaptor ini memakai [API katalog dan renderer](https://www.openui.com/docs/api-reference/react-lang) OpenUI
+serta [parser yang tidak bergantung pada framework](https://github.com/thesysdev/openui/tree/main/packages/lang-core).

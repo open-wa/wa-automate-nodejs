@@ -1,0 +1,317 @@
+---
+title: Terima webhook dengan Node.js dan Express
+seoTitle: "Webhook WhatsApp dengan Node.js dan Express | open-wa"
+description: "Terima webhook WhatsApp dari open-wa di Express, periksa secret bersama, dan pastikan penerima mengembalikan HTTP 204."
+sourceHash: bdbca74a05563177befc3989040af816667ae3df
+---
+
+# Terima webhook WhatsApp dengan Node.js dan Express
+
+Terima pesan WhatsApp di backend Anda sebagai event HTTP. Pertama, kirim
+event sintetis `message.received` ke penerima Express lokal. Penerima semestinya mengembalikan
+HTTP `204` jika secret bersama benar dan `401` jika secret tidak dikirim. Anda memerlukan Node.js
+22.21.1 atau yang lebih baru, npm, dan curl. Untuk pengiriman langsung, siapkan juga
+akun uji WhatsApp yang bisa ditautkan ke Easy API.
+
+Panduan ini memakai sesi WhatsApp Web dari open-wa. Jika nomor Anda sudah terdaftar di
+WhatsApp Cloud API dari Meta, ikuti [alur Meta](#official-meta-whatsapp-cloud-api-webhooks).
+
+## Jalankan penerima [#run-the-receiver]
+
+Untuk memeriksa webhook yang sudah Anda terima, tempelkan isinya ke [pemeriksa payload webhook](/docs/tools/webhook-inspector).
+
+```bash
+mkdir receiver && cd receiver
+npm init -y
+npm install express
+```
+
+```js title="receiver.mjs"
+import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
+
+const secret = Buffer.from(process.env.WEBHOOK_SECRET?.trim() ?? '', 'utf8');
+if (secret.length === 0) throw new Error('Set WEBHOOK_SECRET before starting the receiver');
+
+function checkSecret(req, res, next) {
+  const supplied = Buffer.from(req.get('X-Webhook-Secret') ?? '', 'utf8');
+  if (supplied.length !== secret.length || !timingSafeEqual(supplied, secret)) {
+    return res.status(401).send('Unauthorized');
+  }
+  next();
+}
+
+const app = express();
+
+app.post('/webhooks/open-wa', checkSecret, express.json({ limit: '2mb' }), (req, res) => {
+  if (req.body?.event === 'message.received') {
+    if (typeof req.body.payload?.message?.id !== 'string') return res.sendStatus(400);
+    console.log('Received message.received');
+  }
+  res.sendStatus(204);
+});
+
+app.listen(3000, '127.0.0.1', () => {
+  console.log('Receiver listening on http://127.0.0.1:3000/webhooks/open-wa');
+});
+```
+
+Buat secret bersama dengan
+`node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Pakai
+nilai yang sama di kedua terminal. Penerima memeriksa `X-Webhook-Secret` sebelum
+mem-parsing body JSON dan membatasi ukuran body hingga 2 MB.
+
+```bash
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+node receiver.mjs
+```
+
+## Uji dengan contoh request [#test-it-with-a-sample-request]
+
+Di terminal kedua, atur `WEBHOOK_SECRET` ke nilai yang sama, lalu kirim event sintetis berikut.
+
+```bash
+curl -i http://127.0.0.1:3000/webhooks/open-wa \
+  -H 'Content-Type: application/json' \
+  -H "X-Webhook-Secret: $WEBHOOK_SECRET" \
+  -d '{"webhookId":"test","sessionId":"webhook-test","event":"message.received","payload":{"message":{"id":"false_447700900123@c.us_3EB0C7D5E4A1B2","from":"447700900123@c.us","body":"Hello"}},"timestamp":1763560000123}'
+```
+
+Anda semestinya melihat `HTTP/1.1 204 No Content` serta `Received message.received` di
+terminal penerima. Contoh ini hanya mencatat nama event. Ulangi request
+tanpa header `X-Webhook-Secret` untuk melihat `401 Unauthorized`. Langkah ini
+memeriksa penerima secara lokal. Untuk menguji pengiriman dari WhatsApp,
+[arahkan open-wa ke penerima](#point-open-wa-at-the-receiver).
+
+## Webhook resmi WhatsApp Cloud API dari Meta [#official-meta-whatsapp-cloud-api-webhooks]
+
+Plugin open-wa mengirim request `POST` dari proses Easy API. Request memuat
+objek pembungkus dengan `event` dan `payload`. Header `X-Webhook-Secret` pada panduan ini
+memuat secret bersama yang Anda atur di pengirim dan penerima.
+
+Meta mengirim webhook dari WhatsApp Cloud API ke callback HTTPS publik Anda.
+Saat penyiapan, Meta mengirim request `GET` yang memuat `hub.mode`, `hub.verify_token`, dan
+`hub.challenge`. Periksa bahwa mode bernilai `subscribe` dan tokennya cocok.
+Kembalikan challenge dengan HTTP `200`. Untuk `POST` yang memuat event, gunakan Meta App
+Secret dan body request mentah untuk memverifikasi HMAC `X-Hub-Signature-256`. Setelah itu,
+konfirmasikan penerimaan dengan HTTP `200`. Payload memuat
+`object: "whatsapp_business_account"` dan array `entry[]`. Pesan masuk
+ada di `entry[].changes[].value.messages[]`. Gunakan handler callback terpisah
+yang mengikuti metode verifikasi dan format payload Meta.
+
+[Verifikasi webhook Meta](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/)
+· [Contoh payload WhatsApp Cloud API dari Meta](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api)
+
+## Arahkan open-wa ke penerima [#point-open-wa-at-the-receiver]
+
+Easy API mengirim event lewat plugin `@open-wa/integration-webhook`.
+Di direktori baru, pasang Easy API dan pluginnya.
+
+```bash
+npm init -y
+npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
+```
+
+Tambahkan konfigurasi berikut ke `wa.config.mjs` di direktori tersebut.
+
+```js title="wa.config.mjs"
+const webhookSecret = process.env.WEBHOOK_SECRET?.trim();
+if (!webhookSecret) throw new Error('Set WEBHOOK_SECRET before starting open-wa');
+
+export default {
+  sessionId: 'webhook-test',
+  host: '127.0.0.1',
+  port: 8080,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'http://127.0.0.1:3000/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': webhookSecret },
+    },
+  },
+};
+```
+
+Jika Anda memilih **Webhooks** di [generator proyek](/docs/getting-started/quickstart/generator-options),
+gunakan `wa.config.js` yang sudah ada. Atur `WEBHOOK_URL` di `.env` ke URL
+penerima lokal. Salin deklarasi `webhookSecret` dan pengecekannya ke file konfigurasi.
+Tambahkan entri `headers` ke `pluginConfig.webhook`.
+
+Biarkan penerima berjalan dan jalankan open-wa dengan secret yang sama.
+
+```bash
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+npx wa-automate --config ./wa.config.mjs
+```
+
+Untuk proyek hasil generator, gunakan `npm start` sebagai pengganti perintah `npx`.
+
+Pindai QR code dengan akun uji, lalu kirim pesan uji ke nomor tertaut
+dari akun lain yang Anda kelola. Penerima semestinya kembali mencatat
+`Received message.received`. Di produksi, atur `url` ke alamat HTTPS
+backend Anda. Opsi `plugins` dan `pluginConfig` yang sama juga berlaku jika Anda
+meneruskannya ke `create()` di SDK.
+
+## Struktur pembungkus [#the-envelope]
+
+Setiap pengiriman memiliki body JSON dengan kolom luar yang sama. Contoh ini menampilkan beberapa kolom dari pesan teks. `payload` memuat event. Setiap kolom dijelaskan di [referensi payload `message.received`](/docs/reference/event-contracts/generated/webhook_message_received).
+
+```json
+{
+  "webhookId": "0f5d6a52-2ff2-43d5-9d0d-9c0c8dd5f9d1",
+  "sessionId": "webhook-test",
+  "event": "message.received",
+  "payload": {
+    "message": {
+      "id": "false_447700900123@c.us_3EB0C7D5E4A1B2",
+      "from": "447700900123@c.us",
+      "body": "Hello, I need help with my order",
+      "type": "chat",
+      "timestamp": 1763560000,
+      "fromMe": false,
+      "isGroupMsg": false
+    }
+  },
+  "timestamp": 1763560000123
+}
+```
+
+| Yang diperlukan | Baca |
+| --- | --- |
+| Pengirim yang akan dibalas | `payload.message.from` |
+| Teks | `payload.message.body`, atau `payload.message.caption` untuk media |
+| Kunci untuk mengabaikan duplikat | `payload.message.id`, atau header `Idempotency-Key` jika pengiriman persisten aktif |
+
+`webhookId` ditetapkan saat plugin diinisialisasi dan dipakai ulang untuk setiap event. Karena itu, nilainya tidak bisa membedakan dua event. Berikut event yang paling sering dipakai integrasi.
+
+| Event | Payload |
+| --- | --- |
+| `message.received` | `payload.message` untuk pesan masuk ([payload](/docs/reference/event-contracts/generated/webhook_message_received)) |
+| `message.any` | `payload.message` untuk pesan masuk dan keluar ([payload](/docs/reference/event-contracts/generated/webhook_message_any)) |
+| `message.deleted` | `payload.messageId`, `payload.chatId`, dan `payload.by` yang bersifat opsional |
+| `ack.changed` | `payload.ack` yang memuat status pesan sampai atau dibaca ([payload](/docs/reference/event-contracts/generated/webhook_ack_changed)) |
+| `session.state.changed` | `payload.details.prev` dan `payload.details.next` ([payload](/docs/reference/event-contracts/generated/webhook_session_state_changed)) |
+| `session.logout` | `payload.details.reason` saat sesi keluar ([payload](/docs/reference/event-contracts/generated/webhook_session_logout)) |
+| `group.participants.changed.global` | `payload.change` yang memuat siapa yang bergabung atau keluar |
+
+[Kontrak event](/docs/reference/event-contracts) dan [dokumen AsyncAPI](/asyncapi.json) menjelaskan setiap event.
+
+## Simpan setiap event sekali [#store-each-event-once]
+
+Penerima di atas mencatat nama event. Di produksi, simpan event sebelum mengonfirmasi penerimaan. Dengan begitu, percobaan ulang atau restart tidak membuat event hilang atau diproses dua kali. Versi ini memakai pemeriksaan secret yang sama, menyimpan setiap event sekali di SQLite, lalu mengembalikan `204`. Jalankan pekerjaan yang lebih lambat setelah mengirim response, seperti memanggil model AI atau CRM.
+
+```js title="receiver.mjs"
+import express from 'express';
+import Database from 'better-sqlite3';
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+const secret = process.env.WEBHOOK_SECRET?.trim();
+if (!secret) throw new Error('Set WEBHOOK_SECRET before starting the receiver');
+const secretBytes = Buffer.from(secret, 'utf8');
+
+const db = new Database('./webhook-inbox.sqlite');
+db.exec(`CREATE TABLE IF NOT EXISTS inbox (
+  idempotency_key TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  envelope TEXT NOT NULL
+)`);
+const insert = db.prepare('INSERT OR IGNORE INTO inbox VALUES (?, ?, ?, ?, ?)');
+
+function checkSecret(req, res, next) {
+  const supplied = Buffer.from(req.get('X-Webhook-Secret') ?? '', 'utf8');
+  if (supplied.length !== secretBytes.length || !timingSafeEqual(supplied, secretBytes)) {
+    return res.status(401).send('Unauthorized');
+  }
+  next();
+}
+
+function isEnvelope(value) {
+  return value && typeof value === 'object'
+    && typeof value.sessionId === 'string' && value.sessionId
+    && typeof value.event === 'string' && value.event
+    && typeof value.timestamp === 'number'
+    && 'payload' in value;
+}
+
+const app = express();
+
+app.post('/webhooks/open-wa', checkSecret, express.json({ limit: '2mb' }), (req, res) => {
+  const envelope = req.body;
+  if (!isEnvelope(envelope)) return res.status(400).send('Not an open-wa webhook');
+
+  const messageId = envelope.payload?.message?.id;
+  const key = req.get('Idempotency-Key')
+    ?? (messageId
+      ? `${envelope.sessionId}:${envelope.event}:${messageId}`
+      : createHash('sha256').update(JSON.stringify(envelope)).digest('hex'));
+
+  // Store the event before acknowledging it. A repeated key is ignored.
+  insert.run(key, envelope.sessionId, envelope.event, Date.now(), JSON.stringify(envelope));
+  res.sendStatus(204);
+});
+
+app.use((error, _req, res, _next) => {
+  if (error?.type === 'entity.too.large') return res.status(413).send('Body too large');
+  if (error?.type === 'entity.parse.failed') return res.status(400).send('Malformed JSON');
+  res.status(500).send('Receiver error');
+});
+
+app.listen(3000, '127.0.0.1', () => {
+  console.log('Receiver listening on http://127.0.0.1:3000/webhooks/open-wa');
+});
+```
+
+```bash
+npm install express better-sqlite3
+export WEBHOOK_SECRET='replace-with-your-generated-secret'
+node receiver.mjs
+```
+
+Uji dengan [contoh request](#test-it-with-a-sample-request) yang sama. Request berulang dengan ID pesan yang sama hanya disimpan sekali.
+
+Plugin mengirim header yang Anda atur apa adanya dan tidak menandatangani body. Jika gateway menambahkan signature HMAC, verifikasi signature dengan body mentah sebelum parsing. Untuk Zapier, Make, atau n8n, arahkan URL webhook ke pemicu webhook di alat tersebut dan petakan kolom sesuai tabel di atas.
+
+## Pengiriman dan percobaan ulang [#delivery-and-retries]
+
+Pengiriman berhasil ketika penerima mengembalikan status `2xx` apa pun. open-wa mencoba lagi dengan backoff eksponensial jika terjadi error jaringan, timeout, atau status lain. Berikut nilai default yang semuanya dapat diatur di `pluginConfig.webhook`.
+
+| Pengaturan | Default | Fungsi |
+| --- | --- | --- |
+| `events` | `'all'` | Nama event yang diteruskan, atau `'all'` untuk semuanya |
+| `concurrency` | `10` | Jumlah request yang bisa berlangsung bersamaan |
+| `queueCapacity` | `1000` | Jumlah pengiriman yang bisa menunggu di memori |
+| `overload` | `'backpressure'` | `backpressure` menunggu ruang ketika antrean penuh. `dropping` menolak pengiriman baru. |
+| `timeout` | `30000` | Batas waktu request dalam milidetik |
+| `retries` | `3` | Jumlah percobaan ulang setelah pengiriman pertama. Dengan `retryDelay` default `1000`, jedanya 1, 2, dan 4 detik. |
+| `durability.enabled` | `false` | Menyimpan pengiriman yang tertunda di SQLite agar bertahan setelah restart |
+
+Secara default, antrean disimpan di memori. Pengiriman yang masih menunggu akan hilang saat proses berhenti. Jika semua percobaan gagal, open-wa mencatat kegagalan di log dan membuang pengiriman. Aktifkan pengiriman persisten jika event tidak boleh hilang.
+
+```js
+durability: { enabled: true, path: '.openwa/webhook-deliveries.sqlite', replayLimit: 1000 },
+```
+
+Setelah restart, open-wa mengirim ulang event yang tertunda dan menyertakan header `Idempotency-Key` pada tiap pengiriman. open-wa menandai pengiriman yang kehabisan percobaan ulang sebagai dead letter di file yang sama. Duplikat masih bisa tiba jika penerima sudah menyimpan event tetapi response hilang. Selalu simpan kunci sebelum mengembalikan `2xx`, seperti pada penerima di atas.
+
+## Pemecahan masalah [#troubleshooting]
+
+| Masalah | Perbaikan |
+| --- | --- |
+| Penerima tidak mendapat apa pun | Pastikan `@open-wa/integration-webhook` ada di `plugins` dan nama event ada di `events`. Flag `--webhook` saja tidak mengaktifkan pengiriman. |
+| Log menampilkan error koneksi | Jalankan penerima sebelum open-wa dan pastikan host open-wa bisa menjangkau `url`. |
+| Penerima mengembalikan `401` | Gunakan `WEBHOOK_SECRET` yang sama di open-wa dan penerima. |
+| Event yang sama tiba dua kali | Segera kembalikan `2xx` dan abaikan kunci yang sudah disimpan. |
+| Event hilang setelah restart | Atur `durability.enabled: true`. |
+
+Untuk contoh bot lengkap berbasis webhook, lihat [contoh bot Python](/docs/build/whatsapp-bot-python). Untuk meneruskan ketukan pada tombol pemesanan ke backend, tambahkan `interactive.response` ke `events` seperti di [contoh konfirmasi pemesanan](/docs/build/booking-confirmation).
+
+Jika Anda perlu membuat dan menautkan proyek Easy API terlebih dahulu, ikuti [panduan mulai cepat](/docs/getting-started/quickstart).
+
+## Tipe konfigurasi [#configuration-types]
+
+<AutoTypeTable path="../../../../../integrations/webhook/src/config.ts" name="WebhookConfig" />
+
+<AutoTypeTable path="../../../../../integrations/webhook/src/config.ts" name="WebhookPayload" />

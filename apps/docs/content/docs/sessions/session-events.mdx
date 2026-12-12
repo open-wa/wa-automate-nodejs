@@ -58,7 +58,7 @@ import { ev } from '@open-wa/wa-automate';
 ev.emit('app.job.finished', { jobId: 'daily-summary' });
 ```
 
-Run `npx tsx index.ts`. It prints `Finished: daily-summary`.
+Run `bun index.ts`. It prints `Finished: daily-summary`.
 `emit()` invokes listeners immediately, in the same process. It does not store
 or replay events for modules that subscribe later. Use `await ev.emitAsync(...)`
 when your application needs to wait for its asynchronous listeners.

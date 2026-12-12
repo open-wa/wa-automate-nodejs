@@ -1,0 +1,42 @@
+---
+title: Integrasi
+seoTitle: "WhatsApp gateway dan integrasi: webhook, Chatwoot, MCP | open-wa"
+description: "Temukan integrasi API WhatsApp yang Anda perlukan: inbox dukungan bersama, alur tanpa kode, penyimpanan media di S3, agen AI, dan backend sendiri lewat webhook."
+sourceHash: e2590f31fa14d307397604aa09eb7804ad4ddcf8
+---
+
+# Integrasi
+
+Setiap integrasi di bawah menangani satu kebutuhan. Kebanyakan berupa plugin yang Anda tambahkan ke `plugins` di `wa.config.js` atau teruskan ke `create()`. Pengaturannya ada di `pluginConfig`. Integrasi lainnya berupa paket terpisah yang berkomunikasi dengan Easy API yang sedang berjalan.
+
+| Kebutuhan | Integrasi | Cara kerja |
+| --- | --- | --- |
+| Kirim event WhatsApp ke backend Anda, CRM, atau Zapier | [Webhook](/docs/guides/receive-webhooks) | Plugin `@open-wa/integration-webhook` |
+| Balas pesan WhatsApp dari inbox dukungan bersama | [Chatwoot](/docs/guides/chatwoot) | Plugin `@open-wa/integration-chatwoot` (khusus Easy API) |
+| Buat alur tanpa menulis kode | [Node-RED](/docs/guides/node-red) | Node `@open-wa/node-red` yang memanggil Easy API Anda |
+| Simpan media masuk di bucket S3 milik Anda | [Media S3](/docs/guides/s3-media) | `@open-wa/integration-s3` |
+| Beri asisten AI akses untuk membaca dan mengirim pesan | [Server MCP](/docs/guides/mcp) | Bawaan Easy API |
+| Jalankan asisten chat AI untuk membalas pesan Anda | [Jev](/docs/guides/jev) | Plugin `@open-wa/integration-jev` |
+| Balas pesan suara dan jawab panggilan dengan asisten suara | [Voxtral](/docs/guides/voxtral) | Plugin `@open-wa/integration-voxtral` |
+| Kontrol sesi dari aplikasi Node.js lain | [SocketClient](/docs/guides/socket-client) | `@open-wa/socket-client` |
+| Akses sesi dari mana saja tanpa membuka port | [Proxy sesi Cloudflare](/docs/guides/cf-proxy) | `@open-wa/cli` dengan Cloudflare Worker |
+| Buat integrasi sendiri | [Plugin](/docs/plugins/getting-started) | `@open-wa/plugin-sdk` |
+
+## Tambahkan plugin [#add-a-plugin]
+
+Generator proyek bisa menambahkan Webhook, Chatwoot, Jev, dan Voxtral. Jalankan `npm init @open-wa@latest` dan pilih integrasi yang Anda inginkan, atau lihat [opsi generator](/docs/getting-started/quickstart/generator-options). Untuk menambahkan plugin secara manual, instal plugin lalu cantumkan di konfigurasi:
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: { url: 'https://receiver.example/webhooks/open-wa', events: ['message.received'] },
+  },
+};
+```
+
+Mulai ulang Easy API untuk memuat perubahan. Halaman setiap integrasi mencantumkan pengaturannya.
+
+## Lisensi [#licenses]
+
+Integrasi tidak memerlukan lisensi tersendiri. Lisensi hanya diperlukan saat integrasi memanggil [fitur berlisensi](/docs/licensing/licensed-features), misalnya jika agen Chatwoot memulai chat dengan nomor baru atau Jev mengirim kartu pemesanan.

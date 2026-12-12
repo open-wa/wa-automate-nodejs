@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { visit } from 'unist-util-visit';
+import { rehypeCode } from 'fumadocs-core/mdx-plugins';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const methodsMapPath = path.resolve(currentDir, 'content/docs/reference/client/methods-map.json');
@@ -213,6 +214,88 @@ function remarkBracketLinks() {
     };
 }
 
+const TRANSLATION_FILE = /\.(id|pt-br|es)\.mdx$/;
+
+/**
+ * In a translation (`page.<lang>.mdx`), point internal docs links at the same
+ * language: `/docs/x` becomes `/<lang>/docs/x`. Pages without a translation
+ * still answer there, showing the English text, so no link breaks.
+ */
+function remarkLocalizeDocsLinks() {
+    const localize = (url: unknown, lang: string) =>
+        typeof url === 'string' && /^\/docs(?:[/#?]|$)/.test(url) ? `/${lang}${url}` : url;
+
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        const lang = filePath.match(TRANSLATION_FILE)?.[1];
+        if (!lang) return;
+
+        visit(tree, (node: any) => {
+            if (node.type === 'link' || node.type === 'definition') {
+                node.url = localize(node.url, lang);
+            } else if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
+                for (const attr of node.attributes ?? []) {
+                    if (attr.type === 'mdxJsxAttribute' && attr.name === 'href') attr.value = localize(attr.value, lang);
+                }
+            }
+        });
+    };
+}
+
+/**
+ * Shiki output is most of a page's compiled size, and translations repeat
+ * the English code blocks byte for byte. Highlighting them at build time
+ * put every page's highlighted code into the Worker four times and pushed it
+ * past Cloudflare's 64 MiB limit, so translated pages ship plain code and
+ * `TranslatedPre` highlights it in the browser. The title and language move
+ * onto the <pre> so the client component can use them.
+ */
+function rehypeCodeUnlessTranslation(this: unknown, options?: Parameters<typeof rehypeCode>[0]) {
+    const highlight = (rehypeCode as any).call(this, options);
+
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        if (!TRANSLATION_FILE.test(filePath)) return highlight(tree, file);
+
+        visit(tree, 'element', (node: any) => {
+            if (node.tagName !== 'pre') return;
+            const code = node.children?.find((child: any) => child.type === 'element' && child.tagName === 'code');
+            if (!code) return;
+            const className: string[] = code.properties?.className ?? [];
+            const lang = className.find((name) => name.startsWith('language-'))?.slice('language-'.length);
+            const meta: string = code.data?.meta ?? '';
+            const title = meta.match(/title=(?:"([^"]*)"|'([^']*)'|(\S+))/);
+            node.properties = {
+                ...node.properties,
+                'data-language': lang ?? 'text',
+                ...(title ? { title: title[1] ?? title[2] ?? title[3] } : {}),
+            };
+        });
+    };
+}
+
+/**
+ * `includeProcessedMarkdown` compiles every page twice, once as `_markdown`
+ * for llms.txt and Copy Markdown. Those outputs are English-only, so a
+ * translation keeps the export but drops its body, which halves its size in
+ * the Worker bundle.
+ */
+function recmaEmptyMarkdownForTranslations() {
+    return (tree: any, file: any) => {
+        const filePath: string = file?.path ?? file?.history?.[0] ?? '';
+        if (!TRANSLATION_FILE.test(filePath)) return;
+        for (const node of tree.body ?? []) {
+            const decl = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+            if (decl?.type === 'FunctionDeclaration' && decl.id?.name === '_markdown') {
+                decl.body = {
+                    type: 'BlockStatement',
+                    body: [{ type: 'ReturnStatement', argument: { type: 'Literal', value: null, raw: 'null' } }],
+                };
+            }
+        }
+    };
+}
+
 const generator = createGenerator({
     // fumadocs-typescript 5.4 uses the native TypeScript 7 compiler and
     // resolves imported files from this project explicitly. Keep both paths
@@ -233,6 +316,9 @@ export const docs = defineDocs({
             sidebarTitle: z.string().optional(),
             // Number the H2 sections ("01", "02"). Off unless a page is a sequence.
             numberedSections: z.boolean().optional(),
+            // On a translation (`page.<lang>.mdx`): `git hash-object` of the English
+            // file it was translated from, so `pnpm i18n:stale` can find outdated ones.
+            sourceHash: z.string().optional(),
         }),
         postprocess: {
             includeProcessedMarkdown: true,
@@ -242,9 +328,13 @@ export const docs = defineDocs({
 
 export default defineConfig({
     mdxOptions: {
+        rehypeCodeOptions: false,
+        rehypePlugins: (defaults) => [rehypeCodeUnlessTranslation, ...defaults],
+        recmaPlugins: [recmaEmptyMarkdownForTranslations],
         remarkPlugins: (defaults) => [
             ...defaults,
             remarkBracketLinks,
+            remarkLocalizeDocsLinks,
             [remarkAutoTypeTable, { 
                 name: 'AutoTypeTable',
                 generator,

@@ -1,0 +1,11 @@
+{
+  "title": "Recetas",
+  "icon": "Hammer",
+  "pages": [
+    "send-otp",
+    "booking-confirmation",
+    "support-bot",
+    "whatsapp-bot-python",
+    "send-whatsapp-message-php"
+  ]
+}

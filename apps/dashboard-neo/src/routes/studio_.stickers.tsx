@@ -86,7 +86,7 @@ function StickerStudio() {
     if (!file || !valid) return
     try {
       const name = stickerSourceName(file)
-      const payload = "const photo = await readFile(new URL(" + JSON.stringify("./" + name) + ", import.meta.url));\nconst job = JSON.parse(await readFile(new URL('./sticker-job.json', import.meta.url), 'utf8'));\nconst payload = { to: process.env.WA_CHAT_ID, input: " + JSON.stringify("data:" + file.type + ";base64,") + " + photo.toString('base64'), job };\n"
+      const payload = "const photo = await Bun.file(new URL(" + JSON.stringify("./" + name) + ", import.meta.url)).arrayBuffer();\nconst job = await Bun.file(new URL('./sticker-job.json', import.meta.url)).json();\nconst payload = { to: WA_CHAT_ID, input: " + JSON.stringify("data:" + file.type + ";base64,") + " + Buffer.from(photo).toString('base64'), job };\n"
       await downloadStudioArchive("openwa-sticker-example.zip", apiExampleFiles("sendSticker", { [name]: new Uint8Array(await file.arrayBuffer()), "sticker-job.json": JSON.stringify(job, null, 2) }, payload))
     } catch { toast.error("The example couldn't be downloaded. Try again.") }
   }
@@ -131,7 +131,7 @@ function StickerStudio() {
     <StudioSendSheet open={sendOpen} onOpenChange={setSendOpen} valid={valid} onSend={async to => { validateStickerJob(job); return ask("sendSticker", { to, input: await readMediaFile(file), job }) }} />
     <DetailSheet title="Use the sticker code" description="The example includes your original photo and settings." open={setupOpen} onOpenChange={setSetupOpen}>
       <div className="space-y-5 text-sm"><p>JavaScript snippets use your connected OpenWA client. Keep the original photo beside the script.</p><p>The downloaded example uses your Easy API. Extract it, rename .env.example to .env, and enter your API address, API key and chat ID.</p>
-        <pre className="overflow-auto rounded-lg border p-3">node --env-file=.env send.mjs</pre><p>Running the script sends one sticker. Copying or downloading it sends nothing.</p><Button disabled={!valid} onClick={() => void downloadExample()}>Download code + photo</Button></div>
+        <pre className="overflow-auto rounded-lg border p-3">bun send.mjs</pre><p>Running the script sends one sticker. Copying or downloading it sends nothing.</p><Button disabled={!valid} onClick={() => void downloadExample()}>Download code + photo</Button></div>
     </DetailSheet>
   </>
 }

@@ -76,7 +76,7 @@ For example, a request to `sales` can be forwarded to the method route on its
 own API process:
 
 ```ts
-const salesApiKey = process.env.SALES_API_KEY;
+const salesApiKey = Bun.env.SALES_API_KEY;
 if (!salesApiKey) {
   throw new Error('Set SALES_API_KEY before sending requests');
 }

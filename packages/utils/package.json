@@ -1,6 +1,6 @@
 {
   "name": "@open-wa/utils",
-  "version": "5.15.1",
+  "version": "5.15.2",
   "description": "Shared utility functions for open-wa",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -45,6 +45,7 @@
     }
   },
   "keywords": [
+    "openwa",
     "open-wa",
     "whatsapp",
     "utils"

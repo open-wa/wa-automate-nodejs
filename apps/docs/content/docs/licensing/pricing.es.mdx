@@ -1,0 +1,32 @@
+---
+title: Precios
+seoTitle: "Precios de open-wa: API de WhatsApp gratis para empezar | open-wa"
+description: "Empieza a usar la API de WhatsApp de open-wa gratis, compara las opciones de licencia y aprende a aplicar una clave de licencia."
+sourceHash: d077c51ca6a32a4adbc140fc3b683b4fcd424888
+---
+
+# Precios
+
+Puedes ejecutar open-wa sin costo. Conecta tu cuenta de WhatsApp, lee chats y envía mensajes a chats existentes siguiendo el [inicio rápido gratuito](/docs/getting-started/quickstart).
+
+<GetLicenseButton className="not-prose my-2" label="Ver opciones de licencia" />
+
+## Opciones de licencia de pago [#paid-license-options]
+
+El formulario de licencias ofrece claves para las funciones **Insiders** y **Restricted**. Cada clave de licencia se asigna a un solo número de WhatsApp.
+
+| Qué quieres hacer | Requisito en tiempo de ejecución |
+| --- | --- |
+| Leer chats o enviar mensajes comunes a chats existentes | Puedes hacerlo sin licencia |
+| Buscar un número o un perfil con `checkNumberStatus` o `getNumberProfile` | Función de Insiders |
+| Crear un grupo con `createGroup` o unirte con `joinGroupViaLink` | Función de Restricted |
+
+Estos son ejemplos de requisitos en tiempo de ejecución. Consulta la oferta vigente para saber qué funciones incluye tu compra.
+
+## Cómo se vincula una clave a un número [#how-a-key-binds-to-a-number]
+
+Cada licencia se asigna al número de WhatsApp que ingresas al comprarla. Si una sesión se inicia con una clave, open-wa comprueba que coincida con el número que inició sesión. Las funciones con licencia se habilitan solo para ese número. Pasa la clave como `licenseKey` a `create()`. Para la Easy API, usa `--license-key` o `WA_LICENSE_KEY`, o aplícala desde la insignia de licencia del panel sin reiniciar. Para transferir una licencia a otro número, abre el administrador de licencias de tu [cuenta de open-wa](https://app.openwa.cloud/dashboard?view=licenses) y revisa las opciones disponibles.
+
+## Qué hacer si una clave falla [#if-a-key-doesnt-work]
+
+La sesión se inicia y los métodos sin licencia siguen funcionando aunque haya un problema con la clave. Lee el objeto `license` de `/health` o llama a `client.getLicenseFeatures()` en el SDK y revisa su `status`. `invalid` indica que el sistema rechazó la clave, normalmente porque la sesión usa otro número o porque terminó la suscripción. `missing` indica que la sesión no recibió ninguna clave. Corrige el número o la suscripción. Luego vuelve a aplicar la clave desde el panel o reinicia la sesión. Si el problema persiste, pide ayuda en [Discord](https://discord.gg/dnpp72a) e incluye el objeto `license` de `/health` con la clave y el número ocultos.
