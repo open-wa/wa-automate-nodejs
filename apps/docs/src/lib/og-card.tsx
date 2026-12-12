@@ -1,11 +1,10 @@
-// NOTE: OG images render with the Takumi WASM renderer (@takumi-rs/wasm), NOT
-// the native @takumi-rs/core. The WASM path is the only one that runs on
-// Cloudflare Workers (this docs app builds with @cloudflare/vite-plugin). Do
-// not "upgrade" this to @takumi-rs/core — it will break the Cloudflare build.
-// See issue #3343.
+// Use the same WASM renderer for the Node build and local workerd (#3343).
+// The production Worker serves the generated WebPs through Static Assets.
 import { fromJsx } from '@takumi-rs/helpers/jsx';
 import initWasm, { Renderer } from '@takumi-rs/wasm';
 import wasmModule from '@takumi-rs/wasm/auto';
+import { getMascotForPath } from '@/components/mascot-callout';
+import { getOgDescription, type DocsOgInput } from '@/lib/og';
 import { SITE_NAME } from '@/lib/site';
 
 let rendererPromise: Promise<Renderer> | undefined;
@@ -18,18 +17,12 @@ async function getRenderer() {
 }
 
 /** A 1200×630 WebP social card with a title, an optional description and the WA badge. */
-export async function renderOgCard({
-  title,
-  description,
-  badgeLabel,
-}: Readonly<{
-  title: string;
-  description?: string;
-  /** Accessible name for the badge; no badge when omitted. */
-  badgeLabel?: string;
-}>): Promise<Response> {
+export async function renderOgCard(data: DocsOgInput, pageUrl = '/docs'): Promise<Response> {
+  const { title } = data;
+  const description = getOgDescription(data);
+  const badgeLabel = (getMascotForPath(pageUrl) ?? getMascotForPath('/docs'))?.title;
   const showBadge = Boolean(badgeLabel);
-  const { node, stylesheets } = await fromJsx(
+  const { node, css } = await fromJsx(
     <div
       style={{
         width: '100%',
@@ -137,14 +130,13 @@ export async function renderOgCard({
     width: 1200,
     height: 630,
     format: 'webp',
-    stylesheets,
+    css,
   });
   const imageBody = new Uint8Array(image).buffer;
 
   return new Response(imageBody, {
     headers: {
-      // Long-lived, CDN-cacheable. Scrapers re-fetch OG images often, so
-      // avoid re-rasterizing on every unfurl.
+      // Keep the dev response in sync with the /og/* rule in public/_headers.
       'Cache-Control': 'public, max-age=86400, s-maxage=604800, immutable',
       'Content-Type': 'image/webp',
     },
