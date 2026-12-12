@@ -125,6 +125,8 @@ The saved login is the file `<sessionId>.data.json` in `WA_SESSION_DATA_PATH`, h
 
    ```bash
    docker exec openwa-sales ls /sessions
+   # With the Compose file above:
+   docker compose exec openwa ls /sessions
    ```
 
    The listing includes `sales.data.json`. If it doesn't, the volume or `WA_SESSION_DATA_PATH` is wrong, and a restart will ask for a new QR code.

@@ -1,7 +1,7 @@
 ---
 title: Docker
 description: Ejecuta la Easy API en un contenedor con Chrome incluido, un puerto privado y un inicio de sesión que se conserva tras reiniciar.
-sourceHash: a71ca2ff98fe3006971af68b999aec072645569d
+sourceHash: 6477e19b245bb1cc3d03837a34ed3b352ae32fc0
 ---
 
 # Docker
@@ -106,6 +106,8 @@ El inicio de sesión se guarda en el archivo `<sessionId>.data.json` dentro de `
 
    ```bash
    docker exec openwa-sales ls /sessions
+   # With the Compose file above:
+   docker compose exec openwa ls /sessions
    ```
 
    El listado debe incluir `sales.data.json`. Si el archivo no aparece, el volumen o `WA_SESSION_DATA_PATH` está mal configurado. Al reiniciar, se pedirá un QR code nuevo.

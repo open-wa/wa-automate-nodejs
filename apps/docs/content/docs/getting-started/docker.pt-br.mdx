@@ -1,7 +1,7 @@
 ---
 title: "Docker"
 description: "Execute a Easy API em um contêiner com Chrome, uma porta privada e um login salvo que persiste após reinicializações."
-sourceHash: a71ca2ff98fe3006971af68b999aec072645569d
+sourceHash: 6477e19b245bb1cc3d03837a34ed3b352ae32fc0
 ---
 
 # Docker
@@ -106,6 +106,8 @@ O login fica no arquivo `<sessionId>.data.json` em `WA_SESSION_DATA_PATH`. Neste
 
    ```bash
    docker exec openwa-sales ls /sessions
+   # With the Compose file above:
+   docker compose exec openwa ls /sessions
    ```
 
    A listagem inclui `sales.data.json`. Se ele estiver ausente, o volume ou `WA_SESSION_DATA_PATH` está incorreto e a reinicialização vai pedir um novo QR code.

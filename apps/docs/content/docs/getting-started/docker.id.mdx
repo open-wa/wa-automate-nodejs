@@ -1,7 +1,7 @@
 ---
 title: "Docker"
 description: "Jalankan Easy API di kontainer yang sudah menyertakan Chrome, dengan port privat dan data login yang tetap tersimpan setelah proses dimulai ulang."
-sourceHash: a71ca2ff98fe3006971af68b999aec072645569d
+sourceHash: 6477e19b245bb1cc3d03837a34ed3b352ae32fc0
 ---
 
 # Docker
@@ -106,6 +106,8 @@ Data login tersimpan di file `<sessionId>.data.json` dalam `WA_SESSION_DATA_PATH
 
    ```bash
    docker exec openwa-sales ls /sessions
+   # With the Compose file above:
+   docker compose exec openwa ls /sessions
    ```
 
    Daftar file mencantumkan `sales.data.json`. Jika file itu tidak ada, periksa volume atau `WA_SESSION_DATA_PATH`. Jika pengaturannya keliru, Anda perlu memindai QR code baru setelah memulai ulang.
