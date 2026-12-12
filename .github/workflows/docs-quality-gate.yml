@@ -69,14 +69,9 @@ jobs:
           # `pnpm --filter docs i18n:check` keeps their code identical to English.
           translations=(--exclude='*.id.mdx' --exclude='*.pt-br.mdx' --exclude='*.es.mdx')
 
-          # 2. --mcp must not be presented as a working quickstart flag. The CLI
-          #    does not parse it; mcp.enabled in config is the supported path.
-          #    Allowed only where the docs explicitly say it is not parsed.
-          if grep -rn "${translations[@]}" -- '--mcp' apps/docs/content/docs \
-             | grep -viE 'does not parse|Can I use the'; then
-            echo "::error::Do not present --mcp as a quickstart flag; the CLI does not parse it. Use mcp.enabled in config."
-            fail=1
-          fi
+          # 2. (Retired) --mcp used to be rejected here because the CLI ignored it.
+          #    packages/wa-automate/src/cli-runtime.ts parses it into mcp.enabled
+          #    since 475f2004b, so documenting the flag is correct.
 
           # 3. OPENWA_API_KEY is allowed only as an app-local example variable in
           #    config-secrets/socket-client docs. Runtime config should use WA_API_KEY.

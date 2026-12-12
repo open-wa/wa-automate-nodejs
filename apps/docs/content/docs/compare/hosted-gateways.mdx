@@ -6,14 +6,37 @@ description: Compare self-hosted open-wa with Whapi.Cloud and Fonnte for per-num
 
 # open-wa vs hosted gateways
 
-Choose a hosted gateway such as Whapi.Cloud or Fonnte if you want a provider to run the linked-device infrastructure and give you an HTTP API. Choose open-wa if you want to run the session yourself and control where its saved login and API live.
+open-wa (openwa.dev) automates a linked WhatsApp account. The npm package `@open-wa/wa-automate` includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+
+Choose Whapi.Cloud or Fonnte if you want a provider to run the session. Choose open-wa if you want to control where the browser, saved login and API run.
+
+## Can I run the gateway on my own VPS?
+
+Run [Easy API in Docker](/docs/getting-started/docker) on the VPS. Mount a volume for the login, scan the QR code and wait for the session to be ready. You manage Chrome and reconnect the account if it unlinks. Your app can call the gateway from any language over HTTP.
+
+For Python on the same VPS, install `requests`. Set `WA_API_KEY` to the server’s API key and `CHAT_ID` to an existing chat ID. The Docker guide keeps the port private to the host.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+For automated replies, connect the [Python bot](/docs/build/whatsapp-bot-python) or import the [n8n workflow](/docs/guides/n8n-whatsapp). Starting a new chat needs a [license for the sending number](/docs/licensing/licensed-features).
 
 ## At a glance
 
 | Dimension | open-wa | Hosted gateways |
 | --- | --- | --- |
 | How it connects | Links an account through a browser you run | Whapi.Cloud and Fonnte link a number to the provider |
-| Language and runtime | JavaScript or TypeScript on Node.js | Any HTTP client |
+| Language and runtime | Node.js SDK or any HTTP client | Any HTTP client |
 | Runs a browser? | Yes, on your host | Your application needs no browser |
 | Self-hosted | Yes | No, for these hosted products |
 | HTTP/REST API | Easy API | Hosted HTTP API |

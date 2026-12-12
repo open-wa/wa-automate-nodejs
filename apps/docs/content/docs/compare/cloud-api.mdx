@@ -6,7 +6,9 @@ description: Compare Meta’s official WhatsApp Cloud API with open-wa for busin
 
 # open-wa vs Meta Cloud API
 
-Choose Meta’s WhatsApp Cloud API for official business messaging, especially when you need approved templates and documented throughput for high-volume workloads. Choose open-wa if you need to automate an existing linked account from your own host and can accept the account risk of unofficial automation.
+open-wa (openwa.dev) automates a linked WhatsApp account. The npm package `@open-wa/wa-automate` includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+
+Choose Meta’s Cloud API for official business messaging, approved templates and documented throughput at scale. Choose open-wa to automate an existing linked account if you accept the risk of unofficial automation.
 
 ## At a glance
 
@@ -56,9 +58,11 @@ open-wa links a personal or business account through WhatsApp Web, and WhatsApp 
 
 open-wa links an account as a device through WhatsApp Web. The [open-wa overview](/docs/concepts/how-it-works) explains where the session runs. Meta provides the official Cloud API.
 
-### Does open-wa charge for every message?
+### How much does it cost to send an order update with open-wa?
 
-Ordinary sends to existing chats need no feature key. If you need to start chats with new numbers or send interactive messages, see the [per-number license options](/docs/licensing/pricing).
+open-wa charges no per-message fee. You can send a tracking number as plain text without a license in an existing chat or group you belong to.
+
+Starting a new chat needs a [license for the sending number](/docs/licensing/pricing). Interactive messages need a license even in existing chats. Check [openwa.cloud](https://openwa.cloud) for the current offer. Choose Meta’s official Cloud API for business-critical order notifications.
 
 ### Does open-wa need a browser?
 

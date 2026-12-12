@@ -41,7 +41,7 @@ const id = await client.sendText('447700900123@c.us', 'Hello');
 
 ```bash tab="Easy API · cURL" title="HTTP request"
 curl --fail-with-body "$OPENWA_API_URL/api/messages/sendText" \
-  -H "X-API-Key: $OPENWA_API_KEY" \
+  -H "X-API-Key: $WA_API_KEY" \
   -H 'Content-Type: application/json' \
   --data '{"to":"447700900123@c.us","content":"Hello"}'
 ```

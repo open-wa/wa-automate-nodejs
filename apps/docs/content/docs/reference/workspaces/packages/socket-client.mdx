@@ -8,7 +8,7 @@ description: "Easily connect to remote instances of the EASY API"
 
 # @open-wa/socket-client
 
-Use `@open-wa/socket-client` from a Node.js application to call a running `@open-wa/wa-automate` API server and receive its runtime events. Commands use the server's HTTP API, and event subscriptions use Server-Sent Events (SSE).
+Use `@open-wa/socket-client` from Bun or Node.js to call a running `@open-wa/wa-automate` API server and receive its runtime events. Commands use the server's HTTP API, and event subscriptions use Server-Sent Events (SSE).
 
 ## Start the API server
 
@@ -21,15 +21,15 @@ Keep the server on loopback or a private network unless you have configured an a
 ## Connect and send a message
 
 ```bash
-npm install @open-wa/socket-client@latest
+bun add @open-wa/socket-client
 ```
 
 ```typescript
 import { SocketClient } from '@open-wa/socket-client';
 
-const client = await SocketClient.connect('http://127.0.0.1:8002', 'replace-this-key');
+const client = await SocketClient.connect('http://127.0.0.1:8002', Bun.env.WA_API_KEY);
 
-client.onAnyMessage((message) => {
+await client.onAnyMessage((message) => {
   console.log(message.id, message.body);
 });
 

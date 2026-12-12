@@ -1,8 +1,8 @@
 ---
-title: Hubungkan akun ke n8n
+title: Hubungkan Easy API ke n8n
 seoTitle: "n8n WhatsApp: webhook dan balasan otomatis | open-wa"
 description: "Hubungkan n8n ke WhatsApp: impor workflow, terima webhook WhatsApp dari Easy API open-wa lokal, lalu kirim satu balasan otomatis ke chat uji yang sudah ada."
-sourceHash: fd2b81d4be1d650da816a6e8dd2ac5e1fb4fcd3b
+sourceHash: 13acb1adb7db36341dd86de3dffd6d55e409ca25
 ---
 
 # Hubungkan WhatsApp ke n8n
@@ -33,10 +33,10 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Jalankan dan tautkan Easy API lokal [#2-start-and-link-the-local-easy-api]
 
-Pasang Easy API dan plugin webhook di direktori lokal baru. Contoh ini memakai antarmuka dari open-wa 5.10.0.
+Pasang Easy API dan plugin webhook di direktori lokal baru. Contoh ini memakai antarmuka dari open-wa 5.15.1.
 
 ```bash
-npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
+npm install @open-wa/wa-automate@5.15.1 @open-wa/integration-webhook@5.15.1
 ```
 
 Salin **Test URL** dari **Receive WhatsApp event**. Gunakan sebagai `OPENWA_WEBHOOK_URL` pada perintah untuk menjalankan Easy API. Plugin membaca URL itu dan mengirim event `message.received` dengan header yang telah Anda atur di kedua sisi.

@@ -1,26 +1,21 @@
 ---
-title: WhatsApp MCP server
+title: Easy API MCP server
 sidebarTitle: MCP server
 seoTitle: "WhatsApp MCP server for Claude, ChatGPT and Codex, self-hosted | open-wa"
-description: Run a self-hosted WhatsApp MCP server with open-wa. Link a test WhatsApp account, connect Claude Code or another MCP client, and call a read-only tool to check the connection.
+description: Run a self-hosted WhatsApp MCP server with open-wa. Link a test WhatsApp account, connect Claude Code or another MCP client, and check the connection with a key that also allows sending.
 ---
 
 # WhatsApp MCP server
 
-Connect a local tool or AI client to WhatsApp through the Easy API's Model
-Context Protocol (MCP) endpoint. This walkthrough reads the WhatsApp Web
-version without opening a chat or sending a message. You need Node.js 22.21.1 or
-newer, npm, curl, and a dedicated WhatsApp test account you can link from your
-phone.
+The Easy API key grants full access to the linked session’s available MCP tools, including reading chats, sending messages and changing groups. open-wa has no per-tool permissions and no read-only key. The session’s license limits still apply.
 
-<Callout type="warning" title="The Easy API key grants write access too">
-The same key authenticates both Easy API and MCP requests. A client with the
-key can call the tools available to the linked session, including reading
-chats, sending messages and changing groups, subject to the session's feature
-and license limits. open-wa offers no per-tool permissions or read-only key.
-A read-only tool annotation is a hint for the client. Keep the server on
-loopback, keep the key private and link only your test account for this guide.
+Connect your Model Context Protocol (MCP) client to `http://127.0.0.1:8080/mcp` for this walkthrough. The public server at `openwa.dev/mcp` searches and reads documentation.
+
+<Callout type="warning" title="Keep the key private">
+A tool’s read-only annotation is a hint to the client. It does not limit what the key can do. Keep the server on loopback and link a dedicated WhatsApp test account.
 </Callout>
+
+You need Node.js 22.21.1 or newer, npm and curl. This walkthrough reads the WhatsApp Web version without opening a chat or sending a message.
 
 ## Start the MCP server locally
 

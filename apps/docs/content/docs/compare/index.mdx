@@ -6,13 +6,17 @@ description: Compare open-wa with WhatsApp libraries, self-hosted REST servers, 
 
 # Compare
 
+open-wa (openwa.dev) automates a linked WhatsApp account. The npm package `@open-wa/wa-automate` includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+
+Choose the [SDK](/docs/getting-started/custom-code) to run the linked account inside your app. Choose Easy API to call it from another service. [OpenWA at open-wa.org](/openwa) is a separate project.
+
 Browser-based libraries run WhatsApp Web on your host. Protocol libraries speak to WhatsApp over WebSockets without running a browser. REST wrappers put an HTTP API in front of one or more connection engines. Meta hosts the official Cloud API for registered business numbers. Hosted unofficial gateways run a linked device on infrastructure the provider manages.
 
 ## At a glance
 
 | Option | How it connects | Language | Self-hosted? | REST API | License or cost |
 | --- | --- | --- | --- | --- | --- |
-| open-wa | WhatsApp Web in a controlled browser | JavaScript or TypeScript on Node.js | Yes | Easy API | Hippocratic + Do Not Harm 1.1. Most features free, paid feature key per number. |
+| open-wa | WhatsApp Web in a controlled browser | Node.js SDK or any HTTP client | Yes | Easy API | Hippocratic + Do Not Harm 1.1. Most features free, paid feature key per number. |
 | Baileys | WhatsApp Web protocol over WebSocket | TypeScript on Node.js | Yes | Build your own | MIT. No library fee. |
 | whatsapp-web.js | WhatsApp Web through Puppeteer | JavaScript on Node.js | Yes | Build your own | Apache 2.0. No library fee. |
 | WPPConnect | WA-JS in a Puppeteer browser | TypeScript on Node.js | Yes | Separate WPPConnect Server | LGPL-3.0-or-later library. Apache 2.0 server. |
@@ -22,7 +26,28 @@ Browser-based libraries run WhatsApp Web on your host. Protocol libraries speak 
 | Whapi.Cloud | Provider hosts the linked-device connection | Any HTTP client | No | Hosted API | Paid plans per connected number, with a sandbox. |
 | Fonnte | Provider hosts the linked-device connection | Any HTTP client | No | Hosted API | Free and paid packages per connected device. |
 
-open-wa is published as `@open-wa/wa-automate`. A feature key covers one linked number. Most features are free, and ordinary messages to existing chats need no key. New chats, interactive sends, stories and status, some lookups and calls are [licensed features](/docs/licensing/licensed-features).
+A feature key covers one linked number. Most features are free, and ordinary messages to existing chats need no key. New chats, interactive sends, stories and status, some lookups and calls are [licensed features](/docs/licensing/licensed-features).
+
+## How do I send a reply from Python?
+
+Run [Easy API in Docker](/docs/getting-started/docker) and mount a volume for the saved login. Scan the QR code and wait for `connected` and `session.ready` in `/health` to be true. The container runs Node.js and Chrome, so any language with an HTTP client can send a reply.
+
+On the Docker host, install `requests`. Set `WA_API_KEY` to the server’s API key and `CHAT_ID` to an existing chat ID.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+A successful HTTP response does not confirm delivery. To reply to incoming messages, follow the [Python bot recipe](/docs/build/whatsapp-bot-python) or import the [n8n workflow](/docs/guides/n8n-whatsapp).
 
 ## Head-to-head comparisons
 
@@ -35,5 +60,3 @@ open-wa is published as `@open-wa/wa-automate`. A feature key covers one linked 
 - [open-wa vs hosted gateways](/docs/compare/hosted-gateways) compares self-hosting with services like Whapi.Cloud and Fonnte.
 
 See the [WhatsApp Web API setup comparison](/whatsapp-web-api) for a broader look at setup, inbound events and licensing.
-
-OpenWA at open-wa.org (github.com/rmyndharis/OpenWA) is [a separate project](/openwa) from open-wa at openwa.dev.
