@@ -2,7 +2,7 @@
   "name": "@open-wa/wa-automate",
   "type": "module",
   "version": "5.15.2",
-  "description": "WhatsApp automation CLI and API server",
+  "description": "open-wa Node.js SDK and self-hosted Easy API HTTP server for automating a linked WhatsApp account, with webhooks and MCP. Docs at openwa.dev",
   "keywords": [
     "openwa",
     "open-wa",
