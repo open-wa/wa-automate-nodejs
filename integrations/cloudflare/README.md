@@ -56,7 +56,7 @@ export OPENWA_PROXY_HOST='https://open-wa-proxy.<account>.workers.dev'
 npx @open-wa/wa-automate \
   --session-id sales \
   --port 8080 \
-  --api-key "$OPENWA_API_KEY" \
+  --api-key "$WA_API_KEY" \
   --proxy-host "$OPENWA_PROXY_HOST" \
   --proxy-token "$OPENWA_PROXY_UPSTREAM_TOKEN"
 ```
@@ -70,7 +70,7 @@ Call the Easy API through the Worker with the Easy API key:
 ```bash
 curl -i -X POST \
   "$OPENWA_PROXY_HOST/sessions/sales/api/sendText" \
-  -H "X-API-Key: $OPENWA_API_KEY" \
+  -H "X-API-Key: $WA_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"args":["1234567890@c.us","Hello through Cloudflare"]}'
 ```
