@@ -114,6 +114,9 @@ function WhatsAppWebApi() {
           <div className="grid gap-4 md:grid-cols-2">
             {alternatives.map((option) => <Option key={option.name} option={option} />)}
           </div>
+          <p className="max-w-3xl leading-relaxed">
+            For a side-by-side look at one option, read the <a className={linkStyle} href="/docs/compare">detailed comparisons</a> with Baileys, whatsapp-web.js, WPPConnect, Evolution API, WAHA, Meta’s Cloud API and hosted gateways.
+          </p>
         </section>
 
         <section aria-labelledby="linking" className="max-w-3xl space-y-3 leading-relaxed">

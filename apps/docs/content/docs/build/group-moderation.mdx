@@ -1,0 +1,104 @@
+---
+title: Moderate a group
+seoTitle: "Build a WhatsApp group moderation bot with Bun | open-wa"
+description: Welcome members to a WhatsApp group, warn senders of invite links and banned words, and remove repeat offenders.
+---
+
+# Moderate a group
+
+This recipe welcomes new members and warns anyone who posts an invite link or a banned word. After three violations, it removes the member. These actions are [free](/docs/licensing/licensed-features). The linked WhatsApp account must be a group admin to remove members.
+
+The bot doesn't delete the offending message. For a message another member sent, [`deleteMessage`](/docs/guides/message-deletion#delete-for-everyone-or-only-here) removes it from the linked account only, and other members still see it. A human admin can still delete it for everyone from their phone.
+
+## Before you start
+
+- Install Bun and run `bun add @open-wa/wa-automate` in your project.
+- Link a WhatsApp account that is already an admin of the group you want to moderate.
+- Set `MODERATED_GROUP_ID` to its full `@g.us` ID. To find it, log `message.chatId` for an incoming message in the group.
+- Set `BANNED_WORDS` to a comma-separated list, for example `scamword,spamword`. The invite-link rule still runs if the list is empty.
+
+## Set the rules for one group
+
+The bot checks `message.chatId` against your group ID. It inspects the body and any media caption for a WhatsApp invite link or a word on the list. A message counts as one violation even if it breaks several rules.
+
+The bot mentions the sender in each warning in the group. It leaves messages alone if WhatsApp doesn't include an `author`, because it can't attribute the violation.
+
+## Run the bot
+
+Save this as `moderate.mjs`:
+
+```js title="moderate.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const { MODERATED_GROUP_ID, BANNED_WORDS = '' } = Bun.env;
+if (!MODERATED_GROUP_ID?.endsWith('@g.us')) throw new Error('Set MODERATED_GROUP_ID');
+
+const bannedWords = new Set(BANNED_WORDS.toLowerCase().split(',').map(word => word.trim()).filter(Boolean));
+const inviteLink = /\bchat\.whatsapp\.com\/[a-z0-9]+/i;
+const strikesByMember = new Map();
+const handledMessages = new Set();
+const client = await create({ sessionId: 'group-moderation' });
+
+client.onParticipantsChanged(MODERATED_GROUP_ID, async (change) => {
+  if (change.action === 'add') {
+    await client.sendText(MODERATED_GROUP_ID, 'Welcome. Please keep invite links out of this group.');
+  }
+});
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || message.fromMe || message.chatId !== MODERATED_GROUP_ID) return;
+
+  // Keep the sender ID exactly as WhatsApp supplied it.
+  const sender = message.author;
+  if (!sender || handledMessages.has(message.id)) return;
+
+  const text = `${message.body ?? ''} ${message.caption ?? ''}`.toLowerCase();
+  const words = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (!inviteLink.test(text) && !words.some(word => bannedWords.has(word))) return;
+
+  handledMessages.add(message.id);
+  // Keep deduplication bounded. Older messages can fall out of this window.
+  if (handledMessages.size > 1000) handledMessages.delete(handledMessages.values().next().value);
+
+  const strikes = (strikesByMember.get(sender) ?? 0) + 1;
+  strikesByMember.set(sender, strikes);
+
+  if (strikes < 3) {
+    // The explicit mention uses the full contact ID, including a LID if present.
+    await client.sendTextWithMentions(
+      MODERATED_GROUP_ID,
+      `Your message broke a group rule. Warning ${strikes} of 2.`,
+      false,
+      [sender],
+    );
+    return;
+  }
+
+  const removed = await client.removeParticipant(MODERATED_GROUP_ID, sender);
+  if (!removed) {
+    console.error('Member could not be removed:', sender);
+    return;
+  }
+
+  strikesByMember.delete(sender);
+  await client.sendText(MODERATED_GROUP_ID, 'A member was removed after breaking the group rules three times.');
+});
+```
+
+Run `bun moderate.mjs` and scan the QR code on first launch. Add a member to the group to see the welcome. From a member account, send a message with one of your banned words. The bot posts a warning that mentions the sender. Two more such messages from that member trigger removal.
+
+## How the rules work
+
+[`onParticipantsChanged`](/docs/reference/client/events#participantschanged) watches the selected group. The welcome runs when the event's `action` is `add`. The bot sends one welcome per event, including when that event contains several new members.
+
+Each matching message adds one strike for its sender. [`removeParticipant`](/docs/reference/client/groups#removeparticipant) takes the group ID and the participant's ID in that order. If removal fails, the bot records the failure and keeps the strike count.
+
+The word rule matches whole words and ignores case. Set a separate rule if you need to match phrases. Tell members which rules apply before turning on automatic removal. The strike count resets on restart, so store it in a database if the count must carry over.
+
+Unsolicited messages can get your number restricted.
+
+## Next steps
+
+- [Groups](/docs/guides/groups) covers participant changes and admin permissions.
+- [Groups and direct messages](/docs/guides/group-filtering) shows how to restrict a bot to selected groups and compare administrator IDs.
+- [Go to production](/docs/operations/go-to-production) before relying on the bot for moderation.

@@ -1,0 +1,88 @@
+---
+title: open-wa vs Meta Cloud API
+seoTitle: "WhatsApp Cloud API vs open-wa | open-wa"
+description: Compare Meta’s official WhatsApp Cloud API with open-wa for business messaging, account setup, webhooks, templates and cost.
+---
+
+# open-wa vs Meta Cloud API
+
+Choose Meta’s WhatsApp Cloud API for official business messaging, especially when you need approved templates and documented throughput for high-volume workloads. Choose open-wa if you need to automate an existing linked account from your own host and can accept the account risk of unofficial automation.
+
+## At a glance
+
+| Dimension | open-wa | Meta Cloud API |
+| --- | --- | --- |
+| How it connects | Links an existing account through WhatsApp Web | Graph API for a registered business phone number |
+| Language and runtime | JavaScript or TypeScript on Node.js | Any HTTP client |
+| Runs a browser? | Yes | No |
+| Self-hosted | Yes | Meta hosts the API. You host your integration. |
+| HTTP/REST API | Easy API | Meta Graph API |
+| Webhooks/events | SDK listeners, event stream and webhook plugin | Meta webhooks for inbound messages and delivery status |
+| Multiple sessions | Named sessions with separate login state | Multiple business numbers, addressed by phone number ID |
+| AI agent / MCP support | Easy API MCP and MCP Events | WhatsApp Business Tools MCP for setup and testing |
+| Interactive messages (buttons/lists) | Licensed buttons and lists | Interactive reply buttons and list messages |
+| License | Hippocratic + Do Not Harm 1.1 | WhatsApp Business Platform terms and policies |
+| Cost | Self-hosting and optional paid feature key per number | Rates for chargeable messages on delivery. Since 1 October 2026, 1,000 free service messages per number each month, then a charge from the 1,001st outside a free entry point window. |
+
+## When Meta Cloud API is the better choice
+
+- Choose Cloud API when your organization needs the officially supported route and can do business onboarding, collect opt-ins and honor opt-outs.
+- Use Cloud API for notifications at scale if your workflow can submit message templates for approval and operate within Meta’s documented messaging limits.
+- Choose Cloud API when you need to initiate business conversations with approved templates or continue outside the 24-hour customer service window.
+- Use Cloud API if you want Meta to host the messaging API. Your team can focus on the integration that handles messages and webhook deliveries.
+
+## When open-wa fits better
+
+- Choose open-wa if your workflow needs to link an existing personal or business account as a device, and you understand the consequences of unofficial linking.
+- Use open-wa if you need a Node.js process to handle messages from the linked account directly through [client listeners](/docs/reference/client/events).
+- Use Easy API if you want the linked session, its HTTP methods and its dashboard on infrastructure you operate.
+- Enable open-wa’s [MCP Events](/docs/guides/mcp-events) if a connected client needs to watch activity in an existing chat.
+
+## Switching between them
+
+For a move to Cloud API, set up the business portfolio, app and business phone number. Replace the runtime API key with Meta’s access token and direct Graph API calls to the phone number ID. Meta documents Coexistence onboarding for eligible WhatsApp Business app numbers.
+
+Update outbound jobs to apply the platform’s opt-in rules and customer service window. For business-initiated messages and messages outside that window, use approved templates. Configure a callback to verify Meta’s webhook challenge and read its inbound message and delivery fields.
+
+For a move to open-wa, link the account from the phone and wait for the session to become ready. Use open-wa chat IDs in the send calls. Change the receiver to handle the Easy API plugin’s event names and body. See [session authentication](/docs/sessions/authentication) and [webhook setup](/docs/guides/receive-webhooks).
+
+## Account safety
+
+open-wa links a personal or business account through WhatsApp Web, and WhatsApp can restrict accounts for unofficial automation or other terms violations. Meta’s Cloud API is the officially supported route. Meta also enforces its business messaging policies on that platform.
+
+## FAQ
+
+### Is open-wa the official WhatsApp API?
+
+open-wa links an account as a device through WhatsApp Web. The [open-wa overview](/docs/concepts/how-it-works) explains where the session runs. Meta provides the official Cloud API.
+
+### Does open-wa charge for every message?
+
+Ordinary sends to existing chats need no feature key. If you need to start chats with new numbers or send interactive messages, see the [per-number license options](/docs/licensing/pricing).
+
+### Does open-wa need a browser?
+
+Yes. The default driver runs Chrome or Chromium on the host that owns the session. The [Docker image](/docs/getting-started/docker) includes Chrome.
+
+### Can one webhook handler receive events from Cloud API and Easy API?
+
+Yes, if it implements each API’s validation and payload format. The [open-wa webhook guide](/docs/guides/receive-webhooks) describes the fields and configuration for Easy API.
+
+## Sources
+
+- [Meta’s Cloud API platform and onboarding overview](https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform/)
+- [Meta’s send rules and message types](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/)
+- [Meta’s throughput documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/throughput/)
+- [Meta’s webhook documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+- [Meta’s reply buttons](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-reply-buttons-messages/)
+- [Meta’s interactive lists](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-list-messages/)
+- [Meta’s WhatsApp Business Tools MCP announcement](https://developers.facebook.com/blog/post/2026/09/15/whatsapp-business-messaging-mcp-ai-agent/)
+- [Meta’s WhatsApp Business Tools MCP documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/mcp)
+- [Meta’s Coexistence onboarding](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/)
+- [WhatsApp Business Messaging Policy](https://whatsappbusiness.com/policy/)
+- [WhatsApp Business Platform terms](https://www.whatsapp.com/legal/WhatsApp-Terms-for-WhatsApp-Business-Platform)
+- [WhatsApp Business Platform pricing](https://whatsappbusiness.com/products/platform-pricing/)
+- [Meta pricing for service messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)
+- [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service)
+
+Checked on 12 December 2026.

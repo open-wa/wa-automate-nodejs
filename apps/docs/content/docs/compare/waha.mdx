@@ -1,0 +1,91 @@
+---
+title: open-wa vs WAHA
+seoTitle: "WAHA vs open-wa WhatsApp HTTP APIs | open-wa"
+description: Compare WAHA and open-wa for self-hosted HTTP, browser and WebSocket engines, session management, MCP and licensing.
+---
+
+# open-wa vs WAHA
+
+Choose WAHA if you want a Docker-first REST server that can use a browser or a direct WebSocket engine. Choose open-wa if you want a browser-backed HTTP gateway and the option to embed its SDK in a Node.js application.
+
+## At a glance
+
+| Dimension | open-wa | WAHA |
+| --- | --- | --- |
+| How it connects | WhatsApp Web in a controlled browser | Browser or direct WebSocket, depending on engine |
+| Language and runtime | JavaScript or TypeScript on Node.js | Node.js server, with a Go engine option |
+| Runs a browser? | Yes | WEBJS and WPP do. NOWEB and GOWS do not. |
+| Self-hosted | Yes | Yes |
+| HTTP/REST API | Easy API | Built-in REST API |
+| Webhooks/events | SDK listeners, event stream and webhook plugin | Session webhooks and WebSocket events |
+| Multiple sessions | Named sessions with separate login state | Multiple named sessions in one container |
+| AI agent / MCP support | Easy API MCP and MCP Events | MCP app with session-scoped access |
+| Interactive messages (buttons/lists) | Licensed buttons and lists | WEBJS reply buttons, NOWEB and GOWS lists |
+| License | Hippocratic + Do Not Harm 1.1 | Apache 2.0 for Core |
+| Cost | Self-hosting and optional paid feature key per number | Self-hosting, no Core software fee |
+
+## When WAHA is the better choice
+
+- Use WAHA if you need a direct WebSocket engine. Pick NOWEB for a Node.js engine or GOWS for a Go engine behind the same HTTP API.
+- Use WAHA if you want to create and manage several named sessions inside one container through REST.
+- Choose WAHA if you need a documented engine matrix before you build a workflow around a specific operation.
+- Use WAHA Core if your deployment needs the Apache 2.0 license. The project moved former Plus features into Core in version 2026.6.1.
+
+## When open-wa fits better
+
+- Choose open-wa if you want your Node.js app to own the session. The [SDK](/docs/getting-started/custom-code) exposes in-process methods and listeners.
+- Use Easy API when another service needs HTTP and you want that session’s methods exposed through MCP too.
+- Run one Easy API process per account if you want separate browser lifecycles and per-session credentials.
+- Use open-wa if you want to define an integration as a [plugin](/docs/plugins/getting-started) and load it from session configuration.
+
+## Moving from WAHA to open-wa
+
+Keep the receiving service and adapt the send routes, event names and session selection. An Easy API process has its own origin and API key. WAHA uses named sessions on a shared API.
+
+| Operation | WAHA | open-wa Easy API |
+| --- | --- | --- |
+| Connect and authenticate | `POST /api/sessions/` with a name and start enabled, then `GET /api/{session}/auth/qr` | Start Easy API with a session ID and scan its QR code |
+| Send text | `POST /api/sendText` | `POST /api/messages/sendText` |
+| Send a file | `POST /api/sendFile` | `POST /api/messages/sendFile` |
+| Receive messages | Subscribe to `message` with a session webhook | Configure the webhook plugin with `message.received` |
+| Create a group | `POST /api/{session}/groups` | `POST /api/groups/create` with a feature key |
+
+When moving a text send, change WAHA’s `chatId` and `text` fields to `to` and `content`. For a file, see the [sendFile input](/docs/reference/client/messages#sendfile) for the accepted data. For incoming messages, update the handler to read the open-wa [event body](/docs/guides/receive-webhooks).
+
+## Account safety
+
+WAHA and open-wa link a personal or business account through WhatsApp Web or the multi-device protocol. WhatsApp can restrict accounts for unofficial automation or other terms violations. Meta’s Cloud API is the officially supported business messaging route.
+
+## FAQ
+
+### Can I use open-wa from the same HTTP client I use for WAHA?
+
+Yes. Update the API origin, key, path and body fields. The [send-message guide](/docs/guides/send-message-api) shows the expected text request.
+
+### Can I switch off the browser in open-wa?
+
+open-wa uses a browser driver to run the session. See [createClient and drivers](/docs/concepts/create-client-and-drivers) for the supported and experimental options.
+
+### Does open-wa need a key for buttons and lists?
+
+Yes. Those methods require a feature key for the linked number. See [licensed features](/docs/licensing/licensed-features) for the scope of the key.
+
+### Can an MCP client watch chats in open-wa?
+
+Yes. Easy API exposes methods over [MCP](/docs/guides/mcp), and [MCP Events](/docs/guides/mcp-events) lets clients watch for new chat messages.
+
+## Sources
+
+- [WAHA server repository](https://github.com/devlikeapro/waha)
+- [WAHA engines and feature matrix](https://waha.devlike.pro/docs/how-to/engines/)
+- [WAHA Core license](https://github.com/devlikeapro/waha/blob/core/LICENSE)
+- [WAHA Core and Plus history](https://waha.devlike.pro/docs/how-to/waha-plus/)
+- [WAHA sessions and QR auth](https://waha.devlike.pro/docs/how-to/sessions/)
+- [WAHA text and file sending](https://waha.devlike.pro/docs/how-to/send-messages/)
+- [WAHA group operations](https://waha.devlike.pro/docs/how-to/groups/)
+- [WAHA message events and webhooks](https://waha.devlike.pro/docs/how-to/events/)
+- [WAHA MCP app](https://waha.devlike.pro/docs/apps/mcp/)
+- [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service)
+- [Meta’s WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Checked on 12 December 2026.

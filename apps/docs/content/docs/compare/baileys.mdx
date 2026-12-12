@@ -1,0 +1,90 @@
+---
+title: open-wa vs Baileys
+seoTitle: "Baileys vs open-wa for WhatsApp automation | open-wa"
+description: Compare browserless Baileys with the open-wa SDK and Easy API for sessions, messaging, events and licensing.
+---
+
+# open-wa vs Baileys
+
+Choose Baileys if you want a lighter TypeScript integration that speaks the WhatsApp Web protocol directly and runs without a browser. Choose open-wa if you want a browser-based SDK or a self-hosted HTTP API with a dashboard, webhook integration and MCP.
+
+## At a glance
+
+| Dimension | open-wa | Baileys |
+| --- | --- | --- |
+| How it connects | WhatsApp Web in a controlled browser | WhatsApp Web multi-device protocol over WebSocket |
+| Language and runtime | JavaScript or TypeScript on Node.js | TypeScript library for Node.js |
+| Runs a browser? | Yes | No |
+| Self-hosted | Yes | Yes, in your app |
+| HTTP/REST API | Easy API | Add an HTTP layer |
+| Webhooks/events | SDK listeners, event stream and webhook plugin | Typed socket events |
+| Multiple sessions | Named sessions with separate login state | Separate sockets and auth state |
+| AI agent / MCP support | Easy API MCP and MCP Events | No MCP surface documented in the library |
+| Interactive messages (buttons/lists) | Licensed buttons and lists | Reply buttons and lists in the send API |
+| License | Hippocratic + Do Not Harm 1.1 | MIT |
+| Cost | Self-hosting and optional paid feature key per number | Self-hosting, no library fee |
+
+## When Baileys is the better choice
+
+- Choose Baileys when your deployment needs to run without a browser process. You can run the socket inside your Node.js service.
+- Use Baileys when your application needs typed connection events and control over how it stores and restores authentication.
+- Keep Baileys when your application already consumes socket events and owns its queue or HTTP layer. The existing interface can stay in place.
+- Choose Baileys when you need an MIT-licensed dependency. Check the software terms separately from the rules that cover the account you link.
+
+## When open-wa fits better
+
+- Start with Easy API if a Python service or another backend needs to send messages. Your application can call HTTP while open-wa runs the session.
+- Use the webhook plugin if your app receives events on an HTTP endpoint. Use the event stream if your app keeps a streaming connection open.
+- Use the SDK if you want to embed the browser runtime and call message handlers in the same Node.js process.
+- Enable MCP if a connected client needs to discover Easy API methods or subscribe to chat activity through MCP Events.
+
+## Moving from Baileys to open-wa
+
+Keep the business rules in your bot and replace the calls that read or write to WhatsApp. Link the account through open-wa and keep its login state under a named session.
+
+| Operation | Baileys | open-wa SDK |
+| --- | --- | --- |
+| Connect and authenticate | `makeWASocket({ auth })`, handle `connection.update` and save `creds.update` | Start `create({ sessionId })` and link on the first run |
+| Send text | `sock.sendMessage(jid, { text })` | `client.sendText(chatId, text)` |
+| Send an image | `sock.sendMessage(jid, { image: { url } })` | `client.sendImage(chatId, image)` |
+| Receive messages | `sock.ev.on('messages.upsert', handler)` | `client.onMessage(handler)` |
+| Create a group | `sock.groupCreate(subject, participants)` | `client.createGroup(name, contacts)` with a feature key |
+
+For the first row, scan the QR code while `create()` waits for the session to become ready. Later starts reuse the saved login.
+
+Baileys passes an event object to `messages.upsert`, and the messages are in its `messages` array, so read `event.messages` and loop over it. An open-wa SDK callback receives one message. `messages.upsert` also includes messages this account sent, but `onMessage` only receives incoming ones. Use [`onAnyMessage`](/docs/reference/client/events#anymessage) if your handler also records outgoing messages. Check [chat IDs](/docs/reference/client/chatids) and the [message model](/docs/concepts/data-models) before reusing stored recipient IDs or event fields.
+
+## Account safety
+
+Baileys and open-wa link a personal or business account as a WhatsApp Web or multi-device session. WhatsApp can restrict accounts for unofficial automation or other terms violations. Meta’s Cloud API is the officially supported business messaging route.
+
+## FAQ
+
+### Is open-wa free?
+
+Most features work without a key. Ordinary sends to existing chats never need a key. A per-number key covers new chats, interactive sends, stories and status, some lookups and calls. See [licensed features](/docs/licensing/licensed-features).
+
+### Can I use open-wa from Python or PHP?
+
+Yes. Keep Easy API running on your host and call it from any HTTP client. The [send-message guide](/docs/guides/send-message-api) shows the request fields.
+
+### Does open-wa need Chrome?
+
+The default driver uses Chrome or Chromium, and the Docker image includes Chrome. See [browser drivers](/docs/concepts/create-client-and-drivers) for other driver choices.
+
+### Can I run more than one number?
+
+Yes. Give each account a distinct session ID and, for separate Easy API processes, a distinct port and key. See [multiple sessions](/docs/sessions/multiple-sessions).
+
+## Sources
+
+- [Baileys overview and runtime](https://baileys.wiki/introduction)
+- [Baileys socket, auth and event example](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/Example/example.ts)
+- [Baileys message sending](https://baileys.wiki/messaging/sending-messages)
+- [Baileys interactive message types](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/src/Types/Message.ts)
+- [Baileys group calls](https://baileys.wiki/features/groups)
+- [Baileys MIT license](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/LICENSE)
+- [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service)
+- [Meta’s WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Checked on 12 December 2026.

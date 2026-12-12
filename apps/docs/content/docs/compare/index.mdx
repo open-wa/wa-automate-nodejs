@@ -1,0 +1,39 @@
+---
+title: Compare
+seoTitle: "Compare WhatsApp libraries and APIs | open-wa"
+description: Compare open-wa with WhatsApp libraries, self-hosted REST servers, Meta’s Cloud API and hosted gateways.
+---
+
+# Compare
+
+Browser-based libraries run WhatsApp Web on your host. Protocol libraries speak to WhatsApp over WebSockets without running a browser. REST wrappers put an HTTP API in front of one or more connection engines. Meta hosts the official Cloud API for registered business numbers. Hosted unofficial gateways run a linked device on infrastructure the provider manages.
+
+## At a glance
+
+| Option | How it connects | Language | Self-hosted? | REST API | License or cost |
+| --- | --- | --- | --- | --- | --- |
+| open-wa | WhatsApp Web in a controlled browser | JavaScript or TypeScript on Node.js | Yes | Easy API | Hippocratic + Do Not Harm 1.1. Most features free, paid feature key per number. |
+| Baileys | WhatsApp Web protocol over WebSocket | TypeScript on Node.js | Yes | Build your own | MIT. No library fee. |
+| whatsapp-web.js | WhatsApp Web through Puppeteer | JavaScript on Node.js | Yes | Build your own | Apache 2.0. No library fee. |
+| WPPConnect | WA-JS in a Puppeteer browser | TypeScript on Node.js | Yes | Separate WPPConnect Server | LGPL-3.0-or-later library. Apache 2.0 server. |
+| Evolution API | Baileys or Meta Cloud API connector | TypeScript on Node.js | Yes, for the wrapper | Built in | Apache 2.0 with additional conditions. Meta charges apply on its route. |
+| WAHA | Browser or direct WebSocket, depending on engine | Node.js server, with a Go engine option | Yes | Built in | Apache 2.0 Core. No Core software fee. |
+| Meta Cloud API | Graph API for registered business numbers | Any HTTP client | Meta hosts the API | Graph API | Platform terms and rates for chargeable delivered messages. |
+| Whapi.Cloud | Provider hosts the linked-device connection | Any HTTP client | No | Hosted API | Paid plans per connected number, with a sandbox. |
+| Fonnte | Provider hosts the linked-device connection | Any HTTP client | No | Hosted API | Free and paid packages per connected device. |
+
+open-wa is published as `@open-wa/wa-automate`. A feature key covers one linked number. Most features are free, and ordinary messages to existing chats need no key. New chats, interactive sends, stories and status, some lookups and calls are [licensed features](/docs/licensing/licensed-features).
+
+## Head-to-head comparisons
+
+- [open-wa vs Baileys](/docs/compare/baileys) compares the browser-based SDK and Easy API with a direct protocol library.
+- [open-wa vs wwebjs](/docs/compare/wwebjs) compares two Node.js options that run WhatsApp Web.
+- [open-wa vs WPPConnect](/docs/compare/wppconnect) covers the WPPConnect library and its separate REST server.
+- [open-wa vs Evolution API](/docs/compare/evolution-api) covers a multi-instance server with Baileys and Meta connectors.
+- [open-wa vs WAHA](/docs/compare/waha) compares self-hosted HTTP APIs and WAHA’s engine choices.
+- [open-wa vs Meta Cloud API](/docs/compare/cloud-api) compares linked-device automation with official business messaging.
+- [open-wa vs hosted gateways](/docs/compare/hosted-gateways) compares self-hosting with services like Whapi.Cloud and Fonnte.
+
+See the [WhatsApp Web API setup comparison](/whatsapp-web-api) for a broader look at setup, inbound events and licensing.
+
+OpenWA at open-wa.org (github.com/rmyndharis/OpenWA) is [a separate project](/openwa) from open-wa at openwa.dev.
