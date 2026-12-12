@@ -1,7 +1,7 @@
 ---
 title: "Configuración y CLI"
 description: "Configura una sesión desde un archivo de configuración, variables de entorno WA_ o parámetros de la CLI de la Easy API. Carga plugins."
-sourceHash: 013260e7cd9d765393ae2326d388eefae352ec43
+sourceHash: 63a5255e4563a3816d90fd3c41e5a3604d426d1a
 ---
 
 # Configuración y CLI
@@ -23,6 +23,8 @@ Usa el [validador de configuración](/docs/tools/config-checker) para validar la
 - `port`, `host` y `apiKey` indican dónde escucha la Easy API y qué clave requiere. De forma predeterminada, escucha en el puerto `8080` de `localhost` sin clave.
 
 ## Todas las opciones [#every-setting]
+
+**`multiDevice` está obsoleto en v5.** El esquema todavía lo muestra abajo, pero ya no elige el modo de autenticación. Quítalo de tu configuración.
 
 <AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
 

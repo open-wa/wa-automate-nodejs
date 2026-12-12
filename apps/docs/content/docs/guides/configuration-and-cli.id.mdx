@@ -1,7 +1,7 @@
 ---
 title: Konfigurasi dan CLI
 description: Konfigurasikan sesi dengan file konfigurasi, variabel lingkungan WA_, atau flag CLI Easy API, lalu muat plugin.
-sourceHash: 013260e7cd9d765393ae2326d388eefae352ec43
+sourceHash: 63a5255e4563a3816d90fd3c41e5a3604d426d1a
 ---
 
 # Konfigurasi dan CLI
@@ -23,6 +23,8 @@ Gunakan [Pemeriksa konfigurasi](/docs/tools/config-checker) untuk memvalidasi pe
 - `port`, `host`, `apiKey`: Menentukan alamat dan port tempat Easy API menerima koneksi serta kunci yang diperlukan. Secara default, Easy API memakai port `8080` pada `localhost` tanpa kunci.
 
 ## Semua pengaturan [#every-setting]
+
+**`multiDevice` sudah usang di v5.** Skema masih mencantumkannya di bawah, tetapi opsi ini tidak lagi memilih mode autentikasi. Hapus dari konfigurasi Anda.
 
 <AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
 
