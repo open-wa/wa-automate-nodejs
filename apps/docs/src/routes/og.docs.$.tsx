@@ -1,7 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { getMascotForPath } from '@/components/mascot-callout';
-import { getOgDescription, getSlugsFromImagePath } from '@/lib/og';
-import { renderOgCard } from '@/lib/og-card';
+import { getSlugsFromImagePath } from '@/lib/og';
 
 export const Route = createFileRoute('/og/docs/$')({
   server: {
@@ -12,19 +10,17 @@ export const Route = createFileRoute('/og/docs/$')({
         params: { _splat?: string };
         request: Request;
       }) {
+        // Static Assets serves the built cards before the Worker. Only Vite dev
+        // needs to render on demand, so production can drop Takumi entirely.
+        if (import.meta.env.PROD) return new Response(null, { status: 404 });
+        const { renderOgCard } = await import('@/lib/og-card');
         const { source } = await import('@/lib/source');
         const slugs = getSlugsFromImagePath(params._splat ?? '');
         const page = source.getPage(slugs);
 
         if (!page) return new Response(undefined, { status: 404 });
 
-        const mascot = getMascotForPath(page.url) ?? getMascotForPath('/docs');
-
-        return renderOgCard({
-          title: page.data.title,
-          description: getOgDescription(page.data),
-          badgeLabel: mascot?.title,
-        });
+        return renderOgCard(page.data, page.url);
       },
     },
   },
