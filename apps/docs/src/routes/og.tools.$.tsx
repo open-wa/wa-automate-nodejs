@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { getSlugsFromImagePath, TOOL_PAGES, type ToolPageKey } from '@/lib/og';
 
-/** Social cards for the tools outside the docs tree, such as /new/ and /api-explorer/. */
+/** Social cards for the tools outside the docs tree, such as /new and /api-explorer. */
 export const Route = createFileRoute('/og/tools/$')({
   server: {
     handlers: {

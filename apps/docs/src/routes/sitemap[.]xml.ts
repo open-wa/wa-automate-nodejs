@@ -56,8 +56,8 @@ async function blogEntries(): Promise<SitemapEntry[]> {
   }
 }
 
-// Only preferred URLs that answer 200: the tools use their trailing-slash
-// paths, and every docs page is its own canonical. Dates come from git history
+// Only preferred URLs that answer 200: the tools use their slashless paths
+// (Static Assets drops the trailing slash), and every docs page is its own canonical. Dates come from git history
 // at build time or the CMS, and are left out when neither has one.
 export const Route = createFileRoute('/sitemap.xml')({
   server: {
