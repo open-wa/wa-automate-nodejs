@@ -20,6 +20,10 @@ export interface PortableSessionLease {
 interface CheckpointDiagnostic {
   code: string;
   phase: string;
+  /** The native WhatsApp method or identity field the failure names. */
+  detail?: string;
+  /** The error class of a failure that carries no code of its own. */
+  error?: string;
   table?: string;
   rowIndex?: number;
   unexpectedFieldCount?: number;
@@ -29,13 +33,18 @@ interface CheckpointDiagnostic {
 /** Only bounded schema metadata may cross from the page into ordinary logs. */
 function checkpointDiagnostic(input: unknown): CheckpointDiagnostic {
   const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
-  const code = typeof value.code === 'string' ? value.code.split(':', 1)[0] : '';
+  const [code = '', detail = ''] = typeof value.code === 'string' ? value.code.split(':', 2) : [];
+  const classified = /^(?:PORTABLE_[A-Z_]{1,64}|UNSUPPORTED_[A-Z_]{1,64}|NATIVE_MODULE_[A-Z_]{1,64}|[A-Z_]{1,64}_SHAPE_CHANGED|ROW_OUTSIDE_CRYPTO_SCHEMA|INVALID_CRYPTO_ROW_KEY|INCOMPLETE_NATIVE_IDENTITY|SCREEN_LOCK_REQUIRES_SEPARATE_UNLOCK_FLOW)$/.test(code);
   const diagnostic: CheckpointDiagnostic = {
-    code: /^(?:PORTABLE_[A-Z_]{1,64}|UNSUPPORTED_[A-Z_]{1,64}|NATIVE_MODULE_[A-Z_]{1,64}|[A-Z_]{1,64}_SHAPE_CHANGED|ROW_OUTSIDE_CRYPTO_SCHEMA|INVALID_CRYPTO_ROW_KEY)$/.test(code)
-      ? code : 'PORTABLE_SESSION_CHECKPOINT_FAILED',
+    code: classified ? code : 'PORTABLE_SESSION_CHECKPOINT_FAILED',
     phase: typeof value.phase === 'string' && ['active', 'checkpoint-exporting-identity', 'checkpoint-reading-signal',
       'checkpoint-exporting-data', 'checkpoint-committing'].includes(value.phase) ? value.phase : 'checkpoint',
   };
+  // A dotted name of a WhatsApp method or an identity field: which part failed, never what it held.
+  if (classified && ['UNSUPPORTED_NATIVE_ADAPTER', 'INCOMPLETE_NATIVE_IDENTITY'].includes(code)
+    && /^[A-Za-z][A-Za-z0-9]{0,63}(?:\.[A-Za-z][A-Za-z0-9]{0,63}){0,3}$/.test(detail)) diagnostic.detail = detail;
+  if (diagnostic.code === 'PORTABLE_SESSION_CHECKPOINT_FAILED' && typeof value.error === 'string'
+    && ['Error', 'TypeError', 'ReferenceError', 'SyntaxError', 'DOMException'].includes(value.error)) diagnostic.error = value.error;
   if (diagnostic.code === 'ROW_OUTSIDE_CRYPTO_SCHEMA' || diagnostic.code === 'INVALID_CRYPTO_ROW_KEY') {
     if (typeof value.table === 'string' && ['signal-meta-store', 'identity-store', 'prekey-store',
       'signed-prekey-store', 'session-store', 'senderkey-store', 'kyber-prekey-store',
