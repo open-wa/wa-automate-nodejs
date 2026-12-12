@@ -102,19 +102,26 @@ client.onMessage(async (message) => {
 
   if (answer.toUpperCase() === 'QUOTE') {
     if (!lead) {
-      lead = { id: crypto.randomUUID(), answers: [], saved: false, alertAttempted: false };
+      lead = { id: crypto.randomUUID(), answers: [], asked: 0, saved: false, alertAttempted: false };
       conversations.set(chatId, lead);
     }
-  } else if (!lead) {
+  } else if (!lead || lead.answers.length >= questions.length) {
     return;
-  } else if (lead.answers.length < questions.length) {
+  } else if (lead.answers.length < lead.asked) {
+    // Only accept an answer to a question the customer received.
     lead.answers.push(answer);
-  } else {
-    return;
   }
 
   if (lead.answers.length < questions.length) {
-    await client.sendText(chatId, questions[lead.answers.length]);
+    if (lead.asked === lead.answers.length) {
+      try {
+        await client.sendText(chatId, questions[lead.answers.length]);
+        lead.asked += 1;
+      } catch (error) {
+        // Earlier answers stay saved. The customer's next message asks this question again.
+        console.error('Could not ask the next question', lead.id, error?.code);
+      }
+    }
     return;
   }
 

@@ -103,9 +103,15 @@ Bun.serve({
         signal: AbortSignal.timeout(30_000),
       });
 
-      // Key, rate-limit and readiness rejections happen before sendText runs,
+      // A wrong key won't fix itself, so report it as a configuration error.
+      if (response.status === 401) {
+        results.delete(id);
+        return new Response('Easy API rejected WA_API_KEY. Fix it and restart the receiver.', { status: 500 });
+      }
+
+      // Rate-limit and readiness rejections happen before sendText runs,
       // so the same event ID can safely be retried later.
-      if ([401, 429, 503].includes(response.status)) {
+      if (response.status === 429 || response.status === 503) {
         results.delete(id);
         const retryAfter = response.headers.get('Retry-After') ?? '60';
         return new Response('Easy API rejected the request', { status: 503, headers: { 'Retry-After': retryAfter } });
@@ -141,7 +147,7 @@ The group sees `Checkout: down (event checkout-incident-42)` and the receiver re
 
 ## Read the send result
 
-A message ID means WhatsApp accepted the alert. Use the group or [acknowledgements](/docs/guides/messages#acknowledgements) to check delivery. A `503` with `Retry-After` means Easy API refused the request before sending, for example because of its rate limit of 100 requests a minute. Retry the same event ID after that delay.
+A message ID means WhatsApp accepted the alert. Use the group or [acknowledgements](/docs/guides/messages#acknowledgements) to check delivery. A `503` with `Retry-After` means Easy API refused the request before sending, for example because of its rate limit of 100 requests a minute. Retry the same event ID after that delay. A `500` means Easy API rejected `WA_API_KEY`. Correct the key and restart the receiver before you retry.
 
 A `502` means the outcome is unknown. The receiver keeps the event ID reserved and answers `409` to retries with the same ID. Check the group. If the alert isn't there, send the event again with a new ID, such as `checkout-incident-42-retry`. Don't clear the reservation automatically. WhatsApp might still deliver the first message, and the group would then see the alert twice.
 

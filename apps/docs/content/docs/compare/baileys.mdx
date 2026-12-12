@@ -52,7 +52,7 @@ Keep the business rules in your bot and replace the calls that read or write to 
 
 For the first row, scan the QR code while `create()` waits for the session to become ready. Later starts reuse the saved login.
 
-Baileys passes an event object to `messages.upsert`, and the messages are in its `messages` array, so read `event.messages` and loop over it. An open-wa SDK callback receives one incoming message. Check [chat IDs](/docs/reference/client/chatids) and the [message model](/docs/concepts/data-models) before reusing stored recipient IDs or event fields.
+Baileys passes an event object to `messages.upsert`, and the messages are in its `messages` array, so read `event.messages` and loop over it. An open-wa SDK callback receives one message. `messages.upsert` also includes messages this account sent, but `onMessage` only receives incoming ones. Use [`onAnyMessage`](/docs/reference/client/events#anymessage) if your handler also records outgoing messages. Check [chat IDs](/docs/reference/client/chatids) and the [message model](/docs/concepts/data-models) before reusing stored recipient IDs or event fields.
 
 ## Account safety
 
