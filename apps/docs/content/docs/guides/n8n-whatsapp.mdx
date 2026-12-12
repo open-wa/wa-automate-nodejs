@@ -1,5 +1,5 @@
 ---
-title: Connect WhatsApp to n8n
+title: Connect Easy API to n8n
 seoTitle: "WhatsApp webhook and auto-reply in n8n with open-wa"
 description: Import an n8n workflow, receive a WhatsApp webhook from your local open-wa Easy API, and send one reply to an existing test chat.
 ---
@@ -32,10 +32,10 @@ CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
 
 ## 2. Start and link the local Easy API
 
-In a fresh local directory, install the Easy API and webhook plugin. This example uses the interfaces from open-wa 5.10.0.
+In a fresh local directory, install the Easy API and webhook plugin. This example uses the interfaces from open-wa 5.15.1.
 
 ```bash
-npm install @open-wa/wa-automate@5.10.0 @open-wa/integration-webhook@5.10.0
+npm install @open-wa/wa-automate@5.15.1 @open-wa/integration-webhook@5.15.1
 ```
 
 Copy the **Test URL** from **Receive WhatsApp event**. Use it as `OPENWA_WEBHOOK_URL` in the startup command. The plugin reads the URL and sends `message.received` events with the shared header.
