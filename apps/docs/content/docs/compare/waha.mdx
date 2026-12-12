@@ -6,14 +6,16 @@ description: Compare WAHA and open-wa for self-hosted HTTP, browser and WebSocke
 
 # open-wa vs WAHA
 
-Choose WAHA if you want a Docker-first REST server that can use a browser or a direct WebSocket engine. Choose open-wa if you want a browser-backed HTTP gateway and the option to embed its SDK in a Node.js application.
+open-wa (openwa.dev) automates a linked WhatsApp account. The npm package `@open-wa/wa-automate` includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+
+Choose WAHA for a Docker server with a choice of browser and WebSocket engines. Choose open-wa if you want a browser-based gateway and the option to embed the SDK in your app.
 
 ## At a glance
 
 | Dimension | open-wa | WAHA |
 | --- | --- | --- |
 | How it connects | WhatsApp Web in a controlled browser | Browser or direct WebSocket, depending on engine |
-| Language and runtime | JavaScript or TypeScript on Node.js | Node.js server, with a Go engine option |
+| Language and runtime | Node.js SDK or any HTTP client | Node.js server, with a Go engine option |
 | Runs a browser? | Yes | WEBJS and WPP do. NOWEB and GOWS do not. |
 | Self-hosted | Yes | Yes |
 | HTTP/REST API | Easy API | Built-in REST API |
@@ -51,6 +53,27 @@ Keep the receiving service and adapt the send routes, event names and session se
 | Create a group | `POST /api/{session}/groups` | `POST /api/groups/create` with a feature key |
 
 When moving a text send, change WAHA’s `chatId` and `text` fields to `to` and `content`. For a file, see the [sendFile input](/docs/reference/client/messages#sendfile) for the accepted data. For incoming messages, update the handler to read the open-wa [event body](/docs/guides/receive-webhooks).
+
+### Send a reply from Python
+
+Run [Easy API in Docker](/docs/getting-started/docker) with a volume for the saved login. Scan the QR code and wait for the session to be ready. You can call it over HTTP from any language.
+
+On the Docker host, install `requests` and set `WA_API_KEY` and `CHAT_ID` for an existing chat. The server address selects the session, so leave `session` out of the body.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+For incoming messages, use the [Python bot recipe](/docs/build/whatsapp-bot-python) or import the [n8n workflow](/docs/guides/n8n-whatsapp).
 
 ## Account safety
 

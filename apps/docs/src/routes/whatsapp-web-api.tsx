@@ -88,15 +88,44 @@ function WhatsAppWebApi() {
         <header className="max-w-3xl space-y-3">
           <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{title}</h1>
           <p className="text-lg leading-relaxed text-fd-muted-foreground">
-            Choose a self-hosted HTTP gateway if another app needs to call WhatsApp from any language, or a Node.js library if your app should own the session. For Meta’s official business messaging API, use the WhatsApp Business Platform.
+            open-wa (openwa.dev) automates a linked WhatsApp account. The npm package <code>@open-wa/wa-automate</code> includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+          </p>
+          <p className="leading-relaxed">
+            Choose the SDK to run the linked account inside your app. Choose Easy API to call it over HTTP from any language. For official business messaging, use Meta’s WhatsApp Business Platform.
           </p>
           <p className="text-sm text-fd-muted-foreground">
             Sources checked <time dateTime="2026-11-20">20 November 2026</time>. open-wa source checked against <a className={linkStyle} href={`${REPO_URL}/releases/tag/v5.10.0`}>v5.10.0</a>.
           </p>
         </header>
 
+        <section aria-labelledby="gateway" className="max-w-3xl space-y-3 leading-relaxed">
+          <h2 id="gateway" className="text-2xl font-semibold">Can I keep my Python app?</h2>
+          <p>
+            Run <a className={linkStyle} href="/docs/getting-started/docker">Easy API in Docker</a> with a volume for the saved login. The container runs Node.js and Chrome. Scan the QR code and wait for <code>connected</code> and <code>session.ready</code> in <code>/health</code> to be true.
+          </p>
+          <p>
+            Install <code>requests</code> on the Docker host. Set <code>WA_API_KEY</code> to the server’s API key and <code>CHAT_ID</code> to an existing chat ID.
+          </p>
+          <pre className="overflow-x-auto rounded-xl border bg-fd-card p-4 text-sm"><code>{`import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()`}</code></pre>
+          <p>
+            A successful HTTP response does not confirm delivery. To handle incoming messages, follow the <a className={linkStyle} href={DOCS_PATHS.whatsappBotPython}>Python bot recipe</a> or import the <a className={linkStyle} href="/docs/guides/n8n-whatsapp">n8n workflow</a>.
+          </p>
+          <p>
+            Keep WAHA if you depend on its routes or need a browserless engine. To switch, compare the <a className={linkStyle} href="/docs/compare/waha">send routes and webhook fields</a> first.
+          </p>
+        </section>
+
         <section aria-labelledby="openwa" className="space-y-4">
-          <h2 id="openwa" className="text-2xl font-semibold [overflow-wrap:anywhere]">open-wa at openwa.dev (<code className="text-[0.85em]">@open-wa/wa-automate</code>)</h2>
+          <h2 id="openwa" className="text-2xl font-semibold [overflow-wrap:anywhere]">Run open-wa on your own server</h2>
           <p className="max-w-3xl leading-relaxed">
             Easy API and the Node.js SDK share the <a className={linkStyle} href={`${release}/LICENSE.md`}>Hippocratic + Do Not Harm 1.1 software license</a>, which sets use and redistribution conditions. Product feature keys are separate.
           </p>

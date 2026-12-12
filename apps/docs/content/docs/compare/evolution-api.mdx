@@ -6,14 +6,39 @@ description: Compare Evolution API’s Baileys and Meta connectors with open-wa 
 
 # open-wa vs Evolution API
 
-Choose Evolution API if you want a multi-instance REST service with a Baileys connector, an official Meta connector or integrations such as Typebot. Choose open-wa if you want to link a number through WhatsApp Web and use it from Easy API, an embedded Node.js SDK or MCP.
+open-wa (openwa.dev) automates a linked WhatsApp account. The npm package `@open-wa/wa-automate` includes a Node.js SDK and Easy API, a self-hosted HTTP server with webhooks and MCP.
+
+Choose Evolution API to manage several instances, use Baileys or Meta connectors, or integrate with Typebot. Choose open-wa to link a number through WhatsApp Web and run it from your app or a separate server.
+
+## How do I connect open-wa to n8n?
+
+Import the [open-wa n8n workflow](/docs/guides/n8n-whatsapp) to see how a Webhook node and an HTTP Request node handle a reply. If your workflow depends on Evolution’s instance routes, staying with Evolution saves you from rewriting those calls.
+
+Run [Easy API in Docker](/docs/getting-started/docker) with a volume for the saved login and scan the QR code. Point the webhook plugin at n8n’s Webhook URL and set the reply node to the Easy API address reachable from n8n. In the configured test chat, send `ping n8n` and look for `pong from n8n`.
+
+Any language can make the same HTTP call. Once the session is ready, install `requests` on the Docker host. Set `WA_API_KEY` to that session’s API key and `CHAT_ID` to the incoming sender ID.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "pong from n8n"},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+The [Python bot recipe](/docs/build/whatsapp-bot-python) shows how to read the sender ID from the webhook.
 
 ## At a glance
 
 | Dimension | open-wa | Evolution API |
 | --- | --- | --- |
 | How it connects | WhatsApp Web in a controlled browser | Baileys over WebSocket or Meta Cloud API |
-| Language and runtime | JavaScript or TypeScript on Node.js | TypeScript on Node.js |
+| Language and runtime | Node.js SDK or any HTTP client | TypeScript on Node.js |
 | Runs a browser? | Yes | No for Baileys or Cloud API |
 | Self-hosted | Yes | Yes, for the Evolution server |
 | HTTP/REST API | Easy API | Built-in REST API |
