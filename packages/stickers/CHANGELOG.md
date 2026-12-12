@@ -30,6 +30,12 @@
 
 
 
+
+## 5.15.2
+<sub>2026-12-12</sub>
+
+- *(patch)* Version bump from group with `@open-wa/core` v5.15.2
+
 ## 5.15.1
 <sub>2026-12-02</sub>
 
