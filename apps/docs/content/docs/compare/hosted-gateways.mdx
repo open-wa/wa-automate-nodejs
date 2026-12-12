@@ -19,7 +19,7 @@ Choose a hosted gateway such as Whapi.Cloud or Fonnte if you want a provider to 
 | HTTP/REST API | Easy API | Hosted HTTP API |
 | Webhooks/events | SDK listeners, event stream and webhook plugin | Whapi.Cloud and Fonnte offer webhooks |
 | Multiple sessions | Named sessions with separate login state | Whapi.Cloud channels or Fonnte devices |
-| AI agent / MCP support | Easy API MCP and MCP Events | Whapi.Cloud offers MCP. Fonnte documents an HTTP API. |
+| AI agent / MCP support | Easy API MCP and MCP Events | Whapi.Cloud offers a local MCP server that calls its hosted API. Fonnte documents an HTTP API. |
 | Interactive messages (buttons/lists) | Licensed buttons and lists | Whapi.Cloud documents buttons and lists. Fonnte marks buttons deprecated. |
 | License | Hippocratic + Do Not Harm 1.1 | Provider service terms |
 | Cost | Self-hosting and optional paid feature key per number | Whapi.Cloud plans per number. Fonnte packages per device. |
@@ -29,7 +29,7 @@ Choose a hosted gateway such as Whapi.Cloud or Fonnte if you want a provider to 
 - Choose a hosted gateway if your app needs to call an API and you want the provider to run the linked-device infrastructure.
 - Use Whapi.Cloud if a fixed subscription per connected number fits your budget. Its pricing page describes a sandbox and paid plans.
 - Use Fonnte if its per-device packages and message quotas fit your workload. Attachments and other features depend on the package.
-- Consider Whapi.Cloud if you want hosted MCP access and it documents the tools your workflow needs.
+- Consider Whapi.Cloud if you want MCP tools for a hosted number. Its `whapi-mcp` server runs locally over stdio and calls Whapi's hosted API. There is no remote MCP endpoint.
 
 ## When open-wa fits better
 
@@ -74,6 +74,7 @@ Whapi.Cloud and Fonnte’s linked-device products use a pairing flow. See the [C
 - [Whapi.Cloud features and webhooks](https://whapi.cloud/features)
 - [Whapi.Cloud interactive message types](https://whapi.readme.io/reference/sendmessageinteractive)
 - [Whapi.Cloud MCP](https://whapi.cloud/mcp-whatsapp-api)
+- [Whapi.Cloud MCP setup](https://support.whapi.cloud/help-desk/ai-tools/mcp-model-context-protocol)
 - [Fonnte plans and FAQ](https://fonnte.com/)
 - [Fonnte device linking and management](https://docs.fonnte.com/device/)
 - [Fonnte per-device packages](https://docs.fonnte.com/about-package)

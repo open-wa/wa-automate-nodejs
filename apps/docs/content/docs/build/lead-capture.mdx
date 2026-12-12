@@ -74,8 +74,10 @@ async function submitLead(chatId, lead) {
     }
   }
 
-  conversations.delete(chatId);
   await client.sendText(chatId, 'Thanks. Our sales team will follow up in this chat.');
+  // Keep the lead until the confirmation is sent. QUOTE then resumes here
+  // without a second CRM write or sales alert, at worst repeating the thanks.
+  conversations.delete(chatId);
 }
 
 client.onMessage(async (message) => {

@@ -1,12 +1,14 @@
 ---
 title: Moderate a group
 seoTitle: "Build a WhatsApp group moderation bot with Bun | open-wa"
-description: Welcome members to a WhatsApp group, delete invite links and banned words, warn the sender, and remove repeat offenders.
+description: Welcome members to a WhatsApp group, warn senders of invite links and banned words, and remove repeat offenders.
 ---
 
 # Moderate a group
 
-This recipe welcomes new members, deletes messages that contain invite links or banned words, and warns the sender. After three violations, it removes the member. These actions are [free](/docs/licensing/licensed-features). The linked WhatsApp account must be a group admin to delete other members' messages and remove members.
+This recipe welcomes new members and warns anyone who posts an invite link or a banned word. After three violations, it removes the member. These actions are [free](/docs/licensing/licensed-features). The linked WhatsApp account must be a group admin to remove members.
+
+The bot doesn't delete the offending message. For a message another member sent, [`deleteMessage`](/docs/guides/message-deletion#delete-for-everyone-or-only-here) removes it from the linked account only, and other members still see it. A human admin can still delete it for everyone from their phone.
 
 ## Before you start
 
@@ -58,13 +60,6 @@ client.onMessage(async (message) => {
   // Keep deduplication bounded. Older messages can fall out of this window.
   if (handledMessages.size > 1000) handledMessages.delete(handledMessages.values().next().value);
 
-  // false requests deletion for everyone instead of a local-only delete.
-  const deleted = await client.deleteMessage(MODERATED_GROUP_ID, message.id, false);
-  if (!deleted) {
-    console.error('Message could not be deleted:', message.id);
-    return;
-  }
-
   const strikes = (strikesByMember.get(sender) ?? 0) + 1;
   strikesByMember.set(sender, strikes);
 
@@ -90,15 +85,15 @@ client.onMessage(async (message) => {
 });
 ```
 
-Run `bun moderate.mjs` and scan the QR code on first launch. Add a member to the group to see the welcome. From a member account, send a message with one of your banned words. The bot requests deletion for everyone and posts a warning if WhatsApp accepts it. Two more such messages from that member trigger removal.
+Run `bun moderate.mjs` and scan the QR code on first launch. Add a member to the group to see the welcome. From a member account, send a message with one of your banned words. The bot posts a warning that mentions the sender. Two more such messages from that member trigger removal.
 
 ## How the rules work
 
 [`onParticipantsChanged`](/docs/reference/client/events#participantschanged) watches the selected group. The welcome runs when the event's `action` is `add`. The bot sends one welcome per event, including when that event contains several new members.
 
-[`deleteMessage`](/docs/reference/client/messages#deletemessage) takes the group ID, the incoming message ID and `false` for deletion for everyone. The bot counts a strike when WhatsApp accepts the request. Check the chat to confirm the message disappeared. [`removeParticipant`](/docs/reference/client/groups#removeparticipant) takes the group ID and the participant's ID in that order. If removal fails, the bot records the failure and keeps the strike count.
+Each matching message adds one strike for its sender. [`removeParticipant`](/docs/reference/client/groups#removeparticipant) takes the group ID and the participant's ID in that order. If removal fails, the bot records the failure and keeps the strike count.
 
-The word rule matches whole words and ignores case. Set a separate rule if you need to match phrases. Tell members which rules apply before turning on automatic deletion. The strike count resets on restart, so store it in a database if the count must carry over.
+The word rule matches whole words and ignores case. Set a separate rule if you need to match phrases. Tell members which rules apply before turning on automatic removal. The strike count resets on restart, so store it in a database if the count must carry over.
 
 Unsolicited messages can get your number restricted.
 

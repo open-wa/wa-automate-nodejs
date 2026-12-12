@@ -103,10 +103,12 @@ Bun.serve({
         signal: AbortSignal.timeout(30_000),
       });
 
-      // A key or readiness rejection means the request never reached sendText.
-      if (response.status === 401 || response.status === 503) {
+      // Key, rate-limit and readiness rejections happen before sendText runs,
+      // so the same event ID can safely be retried later.
+      if ([401, 429, 503].includes(response.status)) {
         results.delete(id);
-        return new Response('Easy API rejected the request', { status: 503 });
+        const retryAfter = response.headers.get('Retry-After') ?? '60';
+        return new Response('Easy API rejected the request', { status: 503, headers: { 'Retry-After': retryAfter } });
       }
 
       const result = await response.json();
@@ -139,7 +141,11 @@ The group sees `Checkout: down (event checkout-incident-42)` and the receiver re
 
 ## Read the send result
 
-A message ID means WhatsApp accepted the alert. Use the group or [acknowledgements](/docs/guides/messages#acknowledgements) to check delivery. If a send times out, check the group before retrying. The sample keeps event IDs in memory, so store them in a database if you need to deduplicate across restarts.
+A message ID means WhatsApp accepted the alert. Use the group or [acknowledgements](/docs/guides/messages#acknowledgements) to check delivery. A `503` with `Retry-After` means Easy API refused the request before sending, for example because of its rate limit of 100 requests a minute. Retry the same event ID after that delay.
+
+A `502` means the outcome is unknown. The receiver keeps the event ID reserved and answers `409` to retries with the same ID. Check the group. If the alert isn't there, send the event again with a new ID, such as `checkout-incident-42-retry`. Don't clear the reservation automatically. WhatsApp might still deliver the first message, and the group would then see the alert twice.
+
+The sample keeps event IDs in memory, so store them in a database if you need to deduplicate across restarts.
 
 Unsolicited messages can get your number restricted.
 

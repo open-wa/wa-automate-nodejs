@@ -121,7 +121,8 @@ client.onMessage(async (message) => {
       ON CONFLICT(code) DO UPDATE SET chat = excluded.chat
       WHERE subscriptions.chat IS NULL AND subscriptions.stopped = 0
     `).run(code, message.from);
-    await notify(code);
+    // Don't hold the listener while a send runs, so STOP is never queued behind it.
+    notify(code).catch((error) => console.error('Order update failed', code, error?.code));
   }
 });
 
@@ -149,7 +150,11 @@ const server = Bun.serve({
     if (!/^[1-9]\d{7,14}$/.test(digits)) return new Response('Use an international number', { status: 400 });
     const code = updatesCode.toLowerCase();
     if (optedIn !== true) {
-      db.query('UPDATE subscriptions SET stopped = 1 WHERE code = ?').run(code);
+      // Record the opt-out even before the first opted-in event, so a late retry can't undo it.
+      db.query(`
+        INSERT INTO subscriptions (code, stopped) VALUES (?, 1)
+        ON CONFLICT(code) DO UPDATE SET stopped = 1
+      `).run(code);
       return new Response(null, { status: 204 });
     }
     db.query('INSERT OR IGNORE INTO subscriptions (code) VALUES (?)').run(code);
