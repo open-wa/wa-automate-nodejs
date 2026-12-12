@@ -118,8 +118,10 @@ client.onMessage(async (message) => {
         await client.sendText(chatId, questions[lead.answers.length]);
         lead.asked += 1;
       } catch (error) {
-        // Earlier answers stay saved. The customer's next message asks this question again.
-        console.error('Could not ask the next question', lead.id, error?.code);
+        // An unknown outcome may have reached the customer, so accept their reply as the answer.
+        // Only a send that never left (not_sent) is asked again on their next message.
+        if (error?.outcome !== 'not_sent') lead.asked += 1;
+        console.error('Could not confirm the question was sent', lead.id, error?.code);
       }
     }
     return;
