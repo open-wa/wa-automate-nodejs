@@ -1,0 +1,87 @@
+---
+title: open-wa vs hosted gateways
+seoTitle: "Whapi.Cloud and Fonnte alternatives | open-wa"
+description: Compare self-hosted open-wa with Whapi.Cloud and Fonnte for per-number pricing, session hosting, webhooks and account access.
+---
+
+# open-wa vs hosted gateways
+
+Choose a hosted gateway such as Whapi.Cloud or Fonnte if you want a provider to run the linked-device infrastructure and give you an HTTP API. Choose open-wa if you want to run the session yourself and control where its saved login and API live.
+
+## At a glance
+
+| Dimension | open-wa | Hosted gateways |
+| --- | --- | --- |
+| How it connects | Links an account through a browser you run | Whapi.Cloud and Fonnte link a number to the provider |
+| Language and runtime | JavaScript or TypeScript on Node.js | Any HTTP client |
+| Runs a browser? | Yes, on your host | Your application needs no browser |
+| Self-hosted | Yes | No, for these hosted products |
+| HTTP/REST API | Easy API | Hosted HTTP API |
+| Webhooks/events | SDK listeners, event stream and webhook plugin | Whapi.Cloud and Fonnte offer webhooks |
+| Multiple sessions | Named sessions with separate login state | Whapi.Cloud channels or Fonnte devices |
+| AI agent / MCP support | Easy API MCP and MCP Events | Whapi.Cloud offers MCP. Fonnte documents an HTTP API. |
+| Interactive messages (buttons/lists) | Licensed buttons and lists | Whapi.Cloud documents buttons and lists. Fonnte marks buttons deprecated. |
+| License | Hippocratic + Do Not Harm 1.1 | Provider service terms |
+| Cost | Self-hosting and optional paid feature key per number | Whapi.Cloud plans per number. Fonnte packages per device. |
+
+## When hosted gateways are the better choice
+
+- Choose a hosted gateway if your app needs to call an API and you want the provider to run the linked-device infrastructure.
+- Use Whapi.Cloud if a fixed subscription per connected number fits your budget. Its pricing page describes a sandbox and paid plans.
+- Use Fonnte if its per-device packages and message quotas fit your workload. Attachments and other features depend on the package.
+- Consider Whapi.Cloud if you want hosted MCP access and it documents the tools your workflow needs.
+
+## When open-wa fits better
+
+- Use open-wa when you want the saved login on infrastructure you administer. The [session authentication guide](/docs/sessions/authentication) explains how open-wa stores it.
+- Choose Easy API if your backend needs the gateway on a private network and you want to manage the API credentials and session processes.
+- Use the Node.js SDK if you want message callbacks to run in your application alongside your bot code.
+- Choose open-wa if most of your traffic is replies in existing chats. Ordinary sends need no per-number feature key, and you pay for your own hosting.
+
+## Switching between them
+
+For a move to open-wa, start [Easy API](/docs/getting-started/easy-api) and link the account from the phone. Give each number its own session ID, and store its API origin and key in your application. Persist the login if you run the gateway in Docker.
+
+Update sends to use open-wa’s route, request fields and chat IDs. Configure the webhook plugin, then update the receiver for the new event names and payloads. Read [send a message over HTTP](/docs/guides/send-message-api) and [receive webhooks](/docs/guides/receive-webhooks).
+
+When moving to a hosted service, create a channel or device for each number and follow the provider’s linking flow. Account for the package limits and any feature differences before redirecting application traffic. Revoke linked-device access for the old service after the cutover.
+
+## Account safety
+
+open-wa and the hosted gateways here link a personal or business account through WhatsApp Web or the multi-device system. WhatsApp can restrict accounts for unofficial automation or other terms violations. Meta’s Cloud API is the officially supported business messaging route.
+
+## FAQ
+
+### Is open-wa a self-hosted alternative to Whapi.Cloud and Fonnte?
+
+Yes. You run Easy API yourself and hold the session on that host. The [Docker guide](/docs/getting-started/docker) shows how to keep the login across container replacements.
+
+### Can I use a PHP or Python webhook with open-wa?
+
+Yes. The [webhook plugin](/docs/guides/receive-webhooks) sends HTTP POST requests, so your receiver can use any server language.
+
+### Do I need to pay for every linked open-wa number?
+
+Most features work without a key, including ordinary sends in existing chats. When an account needs licensed features, its key is assigned to that number. See [pricing](/docs/licensing/pricing).
+
+### Do hosted gateways use the official Cloud API?
+
+Whapi.Cloud and Fonnte’s linked-device products use a pairing flow. See the [Cloud API comparison](/docs/compare/cloud-api) for Meta’s official onboarding and messaging model.
+
+## Sources
+
+- [Whapi.Cloud plans, pricing and account pairing](https://whapi.cloud/)
+- [Whapi.Cloud features and webhooks](https://whapi.cloud/features)
+- [Whapi.Cloud interactive message types](https://whapi.readme.io/reference/sendmessageinteractive)
+- [Whapi.Cloud MCP](https://whapi.cloud/mcp-whatsapp-api)
+- [Fonnte plans and FAQ](https://fonnte.com/)
+- [Fonnte device linking and management](https://docs.fonnte.com/device/)
+- [Fonnte per-device packages](https://docs.fonnte.com/about-package)
+- [Fonnte message API](https://docs.fonnte.com/api-send-message/)
+- [Fonnte webhooks](https://docs.fonnte.com/category/webhook/)
+- [Fonnte dashboard and button deprecation](https://docs.fonnte.com/category/dashboard/)
+- [WhatsApp Terms of Service](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp linked-device guidance](https://faq.whatsapp.com/378279804439436/)
+- [Meta’s WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Checked on 12 December 2026.

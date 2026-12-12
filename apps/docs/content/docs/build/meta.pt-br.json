@@ -6,6 +6,10 @@
     "booking-confirmation",
     "support-bot",
     "whatsapp-bot-python",
-    "send-whatsapp-message-php"
+    "send-whatsapp-message-php",
+    "order-notifications",
+    "lead-capture",
+    "group-moderation",
+    "team-alerts"
   ]
 }
