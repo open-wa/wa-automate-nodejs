@@ -1,20 +1,19 @@
 ---
 title: Docker
 description: Ejecuta la Easy API en un contenedor con Chrome incluido, un puerto privado y un inicio de sesión que se conserva tras reiniciar.
-sourceHash: 3db14cb32953b850b0bbe99e1679e4f196089002
+sourceHash: a71ca2ff98fe3006971af68b999aec072645569d
 ---
 
 # Docker
 
-La imagen `openwa/wa-automate` ejecuta la [Easy API](/docs/getting-started/easy-api) con Chrome y sus bibliotecas de sistema ya instalados. Configúrala con variables de entorno `WA_*` y monta una carpeta para guardar el inicio de sesión.
+La imagen `openwa/wa-automate` ejecuta la [Easy API](/docs/getting-started/easy-api) con Chrome y sus bibliotecas de sistema ya instalados. Configúrala con variables de entorno `WA_*` y guarda el inicio de sesión en un volumen de Docker.
 
 ## Ejecuta el contenedor [#run-the-container]
 
 ```bash
-mkdir -p sessions
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   -e WA_SESSION_ID=sales \
   -e WA_SESSION_DATA_PATH=/sessions \
   -e WA_API_KEY="replace-with-a-long-random-key" \
@@ -24,7 +23,8 @@ docker run --name openwa-sales --init \
 Qué hace cada ajuste:
 
 - `-p 127.0.0.1:8080:8080` publica la API solo en tu equipo. La imagen ya define `WA_HOST=0.0.0.0` para que el servidor acepte conexiones desde fuera del contenedor.
-- `WA_SESSION_DATA_PATH=/sessions` guarda el archivo de inicio de sesión, `sales.data.json`, en la carpeta montada. Así se conserva si reemplazas el contenedor. Puedes confirmarlo con la [comprobación tras el reinicio](#restart-and-confirm-the-login-survived).
+- `-v openwa-sessions:/sessions` guarda el inicio de sesión en un volumen gestionado por Docker. Docker lo crea con el propietario `owauser` de la imagen, así que el contenedor puede escribir en él. En Linux, una carpeta del host creada con `mkdir` suele pertenecer a otro usuario y el inicio de sesión no se guarda.
+- `WA_SESSION_DATA_PATH=/sessions` guarda el archivo de inicio de sesión, `sales.data.json`, en ese volumen. Así se conserva si reemplazas el contenedor. Puedes confirmarlo con la [comprobación tras el reinicio](#restart-and-confirm-the-login-survived).
 - `WA_API_KEY` protege todas las rutas de métodos. Usa al menos 8 caracteres.
 - `--init` limpia los procesos secundarios del navegador cuando terminan.
 
@@ -49,7 +49,7 @@ WA_API_KEY=replace-with-a-long-random-key
 ```bash
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   --env-file .env \
   openwa/wa-automate:latest
 ```
@@ -67,7 +67,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - ./sessions:/sessions
+      - openwa-sessions:/sessions
     environment:
       WA_SESSION_ID: sales
       WA_SESSION_DATA_PATH: /sessions
@@ -77,6 +77,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+volumes:
+  openwa-sessions:
 ```
 
 ```bash
@@ -97,12 +100,12 @@ Si Chrome no arranca o se cierra, consulta [Manejo de errores](/docs/operations/
 
 ## Reinicia y confirma que se conservó el inicio de sesión [#restart-and-confirm-the-login-survived]
 
-El inicio de sesión se guarda en el archivo `<sessionId>.data.json` dentro de `WA_SESSION_DATA_PATH`. En este ejemplo, es `/sessions/sales.data.json` en el contenedor y `./sessions/sales.data.json` en el host. Haz esta comprobación una vez después del primer escaneo, antes de depender del contenedor:
+El inicio de sesión se guarda en el archivo `<sessionId>.data.json` dentro de `WA_SESSION_DATA_PATH`. En este ejemplo, es `/sessions/sales.data.json` en el volumen `openwa-sessions`. Haz esta comprobación una vez después del primer escaneo, antes de depender del contenedor:
 
-1. **Comprueba que el archivo exista en el host.**
+1. **Comprueba que el archivo exista en el volumen.**
 
    ```bash
-   ls sessions/
+   docker exec openwa-sales ls /sessions
    ```
 
    El listado debe incluir `sales.data.json`. Si el archivo no aparece, el volumen o `WA_SESSION_DATA_PATH` está mal configurado. Al reiniciar, se pedirá un QR code nuevo.
@@ -123,7 +126,7 @@ El inicio de sesión se guarda en el archivo `<sessionId>.data.json` dentro de `
 
    Repite la comprobación hasta que la respuesta incluya `"connected": true` y `"session": { "ready": true, ... }`. Esta vez, `docker logs openwa-sales` no muestra ningún QR code.
 
-Si aparece un QR code, comprueba que `sales.data.json` esté en `./sessions` y que `WA_SESSION_ID` y `WA_SESSION_DATA_PATH` coincidan con los de la primera ejecución. Protege la copia de seguridad del archivo como una contraseña, porque cualquiera que lo copie puede usar la cuenta.
+Si aparece un QR code, comprueba que `sales.data.json` esté en el volumen `openwa-sessions` y que `WA_SESSION_ID` y `WA_SESSION_DATA_PATH` coincidan con los de la primera ejecución. Protege la copia de seguridad del archivo como una contraseña, porque cualquiera que lo copie puede usar la cuenta.
 
 ## Siguientes pasos [#next-steps]
 

@@ -1,20 +1,19 @@
 ---
 title: "Docker"
 description: "Jalankan Easy API di kontainer yang sudah menyertakan Chrome, dengan port privat dan data login yang tetap tersimpan setelah proses dimulai ulang."
-sourceHash: 3db14cb32953b850b0bbe99e1679e4f196089002
+sourceHash: a71ca2ff98fe3006971af68b999aec072645569d
 ---
 
 # Docker
 
-Image `openwa/wa-automate` menjalankan [Easy API](/docs/getting-started/easy-api) dengan Chrome dan pustaka sistem yang sudah terpasang. Atur konfigurasi melalui variabel lingkungan `WA_*`. Pasang direktori untuk menyimpan data login.
+Image `openwa/wa-automate` menjalankan [Easy API](/docs/getting-started/easy-api) dengan Chrome dan pustaka sistem yang sudah terpasang. Atur konfigurasi melalui variabel lingkungan `WA_*`. Simpan data login di volume Docker.
 
 ## Jalankan kontainer [#run-the-container]
 
 ```bash
-mkdir -p sessions
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   -e WA_SESSION_ID=sales \
   -e WA_SESSION_DATA_PATH=/sessions \
   -e WA_API_KEY="replace-with-a-long-random-key" \
@@ -24,7 +23,8 @@ docker run --name openwa-sales --init \
 Fungsi setiap pengaturan:
 
 - `-p 127.0.0.1:8080:8080` membuka akses ke API hanya di mesin Anda. Image sudah menetapkan `WA_HOST=0.0.0.0` agar server menerima koneksi dari luar kontainer.
-- `WA_SESSION_DATA_PATH=/sessions` menyimpan file login `sales.data.json` di direktori yang dipasang agar tetap tersedia saat kontainer diganti. Konfirmasikan dengan [pemeriksaan setelah memulai ulang](#restart-and-confirm-the-login-survived).
+- `-v openwa-sessions:/sessions` menyimpan login di volume yang dikelola Docker. Docker membuatnya dengan pemilik `owauser` dari image, sehingga kontainer dapat menulis ke dalamnya. Di Linux, direktori host yang dibuat dengan `mkdir` biasanya dimiliki pengguna lain, sehingga login tidak bisa disimpan.
+- `WA_SESSION_DATA_PATH=/sessions` menyimpan file login `sales.data.json` di volume tersebut agar tetap tersedia saat kontainer diganti. Konfirmasikan dengan [pemeriksaan setelah memulai ulang](#restart-and-confirm-the-login-survived).
 - `WA_API_KEY` melindungi setiap rute metode. Gunakan minimal 8 karakter.
 - `--init` membersihkan proses anak browser setelah proses tersebut berhenti.
 
@@ -49,7 +49,7 @@ WA_API_KEY=replace-with-a-long-random-key
 ```bash
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   --env-file .env \
   openwa/wa-automate:latest
 ```
@@ -67,7 +67,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - ./sessions:/sessions
+      - openwa-sessions:/sessions
     environment:
       WA_SESSION_ID: sales
       WA_SESSION_DATA_PATH: /sessions
@@ -77,6 +77,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+volumes:
+  openwa-sessions:
 ```
 
 ```bash
@@ -97,12 +100,12 @@ Jika Chrome gagal berjalan atau berhenti, lihat [penanganan error](/docs/operati
 
 ## Mulai ulang dan pastikan data login tetap tersimpan [#restart-and-confirm-the-login-survived]
 
-Data login tersimpan di file `<sessionId>.data.json` dalam `WA_SESSION_DATA_PATH`. Dalam contoh ini, lokasinya `/sessions/sales.data.json` di kontainer dan `./sessions/sales.data.json` di host. Jalankan pemeriksaan ini sekali setelah pemindaian pertama, sebelum Anda mengandalkan kontainer:
+Data login tersimpan di file `<sessionId>.data.json` dalam `WA_SESSION_DATA_PATH`. Dalam contoh ini, lokasinya `/sessions/sales.data.json` di volume `openwa-sessions`. Jalankan pemeriksaan ini sekali setelah pemindaian pertama, sebelum Anda mengandalkan kontainer:
 
-1. **Pastikan file tersedia di host.**
+1. **Pastikan file tersedia di volume.**
 
    ```bash
-   ls sessions/
+   docker exec openwa-sales ls /sessions
    ```
 
    Daftar file mencantumkan `sales.data.json`. Jika file itu tidak ada, periksa volume atau `WA_SESSION_DATA_PATH`. Jika pengaturannya keliru, Anda perlu memindai QR code baru setelah memulai ulang.
@@ -123,7 +126,7 @@ Data login tersimpan di file `<sessionId>.data.json` dalam `WA_SESSION_DATA_PATH
 
    Ulangi hingga response memuat `"connected": true` dan `"session": { "ready": true, ... }`. Kali ini, `docker logs openwa-sales` tidak menampilkan QR code.
 
-Jika QR code muncul, pastikan `sales.data.json` ada di `./sessions` dan nilai `WA_SESSION_ID` serta `WA_SESSION_DATA_PATH` sama seperti pada penggunaan pertama. Cadangkan file sebagaimana Anda mencadangkan kata sandi karena siapa pun yang menyalinnya bisa memakai akun Anda.
+Jika QR code muncul, pastikan `sales.data.json` ada di volume `openwa-sessions` dan nilai `WA_SESSION_ID` serta `WA_SESSION_DATA_PATH` sama seperti pada penggunaan pertama. Cadangkan file sebagaimana Anda mencadangkan kata sandi karena siapa pun yang menyalinnya bisa memakai akun Anda.
 
 ## Langkah berikutnya [#next-steps]
 

@@ -7,15 +7,14 @@ description: Run the Easy API in a container with Chrome included, a private por
 
 The `openwa/wa-automate` image runs the [Easy API](/docs/getting-started/easy-api)
 with Chrome and its system libraries already installed. You configure it with
-`WA_*` environment variables and mount a folder for the saved login.
+`WA_*` environment variables and keep the saved login in a Docker volume.
 
 ## Run the container
 
 ```bash
-mkdir -p sessions
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   -e WA_SESSION_ID=sales \
   -e WA_SESSION_DATA_PATH=/sessions \
   -e WA_API_KEY="replace-with-a-long-random-key" \
@@ -27,8 +26,12 @@ What each setting does:
 - `-p 127.0.0.1:8080:8080` publishes the API on your machine only. The image
   already sets `WA_HOST=0.0.0.0` so the server accepts connections from outside
   the container.
+- `-v openwa-sessions:/sessions` keeps the login in a Docker-managed volume.
+  Docker creates it owned by the image's `owauser`, so the container can write
+  to it. On Linux, a host folder made with `mkdir` usually belongs to another
+  user, and the login then can't be saved.
 - `WA_SESSION_DATA_PATH=/sessions` saves the login file, `sales.data.json`, in
-  the mounted folder so it survives the container being replaced; the
+  that volume so it survives the container being replaced. The
   [restart check](#restart-and-confirm-the-login-survived) confirms it.
 - `WA_API_KEY` protects every method route. Use at least 8 characters.
 - `--init` reaps the browser's child processes when they exit.
@@ -57,7 +60,7 @@ WA_API_KEY=replace-with-a-long-random-key
 ```bash
 docker run --name openwa-sales --init \
   -p 127.0.0.1:8080:8080 \
-  -v "$PWD/sessions:/sessions" \
+  -v openwa-sessions:/sessions \
   --env-file .env \
   openwa/wa-automate:latest
 ```
@@ -78,7 +81,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - ./sessions:/sessions
+      - openwa-sessions:/sessions
     environment:
       WA_SESSION_ID: sales
       WA_SESSION_DATA_PATH: /sessions
@@ -88,6 +91,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+volumes:
+  openwa-sessions:
 ```
 
 ```bash
@@ -113,12 +119,12 @@ If Chrome fails to start or exits, see [error handling](/docs/operations/error-h
 
 ## Restart and confirm the login survived
 
-The saved login is the file `<sessionId>.data.json` in `WA_SESSION_DATA_PATH`, here `/sessions/sales.data.json` inside the container and `./sessions/sales.data.json` on the host. Run this check once after the first scan, before you rely on the container:
+The saved login is the file `<sessionId>.data.json` in `WA_SESSION_DATA_PATH`, here `/sessions/sales.data.json` in the `openwa-sessions` volume. Run this check once after the first scan, before you rely on the container:
 
-1. **Check the file exists on the host.**
+1. **Check the file exists in the volume.**
 
    ```bash
-   ls sessions/
+   docker exec openwa-sales ls /sessions
    ```
 
    The listing includes `sales.data.json`. If it doesn't, the volume or `WA_SESSION_DATA_PATH` is wrong, and a restart will ask for a new QR code.
@@ -139,7 +145,7 @@ The saved login is the file `<sessionId>.data.json` in `WA_SESSION_DATA_PATH`, h
 
    Repeat until the response has `"connected": true` and `"session": { "ready": true, ... }`. `docker logs openwa-sales` shows no QR code this time.
 
-If a QR code appears, check that `sales.data.json` is in `./sessions` and that `WA_SESSION_ID` and `WA_SESSION_DATA_PATH` match the first run. Back the file up like a password, because anyone who copies it can use the account.
+If a QR code appears, check that `sales.data.json` is in the `openwa-sessions` volume and that `WA_SESSION_ID` and `WA_SESSION_DATA_PATH` match the first run. Back the file up like a password, because anyone who copies it can use the account.
 
 ## Next steps
 
