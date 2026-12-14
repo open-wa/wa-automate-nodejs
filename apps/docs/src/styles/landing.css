@@ -365,8 +365,9 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
 
 /* Playground */
 
-.body > #playground { display: flex; flex-direction: column; min-height: calc(100svh - 52px); padding-block: var(--s4); }
-.bench { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; border: 1px solid var(--line-strong); }
+/* The bench keeps one height for every job, and fits under the tab bar on a short screen. */
+.body > #playground { padding-block: var(--s4); }
+.bench { display: flex; flex-direction: column; height: clamp(552px, calc(100svh - 52px - var(--s8)), 640px); min-width: 0; border: 1px solid var(--line-strong); }
 .jobs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .jobs button { min-height: 44px; padding: var(--s1) var(--s2); border-left: 1px solid var(--line); font-size: var(--t-sm); font-weight: 500; color: var(--muted); transition: color var(--fast) var(--ease), background var(--fast) var(--ease); }
 .jobs button:first-child { border-left: 0; }
@@ -375,8 +376,8 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
 
 .bench-description { padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--t-md); }
 .bench-views { display: none; }
-.bench-main { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-.editor { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); }
+.bench-main { display: grid; flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
 .need { font-size: var(--t-xs); color: var(--faint); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
 .need:hover { color: var(--strong); }
 .editor-top { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 var(--s1) 0 var(--s5); border-bottom: 1px solid var(--line); }
@@ -395,8 +396,8 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
 .tok-key { color: var(--tok-key); }
 .tok-value { color: var(--tok-value); }
 
-.stage { display: flex; flex-direction: column; min-width: 0; }
-.phone { display: flex; flex-direction: column; flex: 1 0 312px; min-height: 312px; }
+.stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.phone { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .phone-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 48px; padding: var(--s1) var(--s4); border-bottom: 1px solid var(--line); }
 .phone-top b { display: block; font-size: var(--t-sm); font-weight: 600; line-height: 1.3; }
 .phone-actions { display: flex; align-items: center; gap: var(--s2) var(--s3); }
@@ -542,7 +543,9 @@ h1 { font: 400 clamp(40px, 3.9vw, 62px) / 1.02 var(--display); letter-spacing: -
   .feature-panel { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .feature-details { border: 0; border-top: 1px solid var(--line); }
   .feature-preview, .feature-details { padding: var(--s4); }
-  .body > #playground { min-height: 0; }
+  .bench { height: auto; }
+  .bench-main { flex: 1 0 auto; grid-template-rows: none; }
+  .phone { flex: 1 0 312px; min-height: 312px; }
   .jobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .jobs button:nth-child(4) { border-left: 0; }
   .jobs button:nth-child(n + 4) { border-top: 1px solid var(--line); }
