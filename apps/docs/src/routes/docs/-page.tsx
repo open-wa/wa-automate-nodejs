@@ -83,7 +83,7 @@ export type DocsLoaderData = {
 export const loadDocsPage = createServerFn({ method: 'GET' })
   .validator((input: { slugs: string[]; lang?: string }) => input)
   .handler(async ({ data: { slugs, lang } }): Promise<DocsLoaderData | { redirectTo: string }> => {
-    const { source } = await import('@/lib/source');
+    const { source, getSerializedDocsTree } = await import('@/lib/source');
     const locale: Locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
     const tree = source.getPageTree(locale);
 
@@ -170,7 +170,7 @@ export const loadDocsPage = createServerFn({ method: 'GET' })
             inLanguage: LOCALE_TAGS[translated ? locale : DEFAULT_LOCALE],
           }),
         ),
-        pageTree: await source.serializePageTree(tree),
+        pageTree: await getSerializedDocsTree(tree),
       };
     } catch (err: unknown) {
       console.error('Docs serverFn Error for slugs', slugs, locale, ':', err);

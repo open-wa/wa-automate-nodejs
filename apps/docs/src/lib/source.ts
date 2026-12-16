@@ -1,3 +1,5 @@
+import type { Root } from 'fumadocs-core/page-tree';
+import type { SerializedPageTree } from 'fumadocs-core/source/client';
 import { loader, type LoaderPlugin } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { docs } from 'fumadocs-mdx:collections/server';
@@ -29,3 +31,17 @@ export const source = loader({
     i18n,
     plugins: [sidebarTitlePlugin(), lucideIconsPlugin()],
 });
+
+// Fumadocs builds one navigation tree per locale from bundled MDX. A new
+// deployment or a replaced tree gets a fresh key. Only share completed data,
+// never a pending promise tied to another Worker request.
+const serializedTrees = new WeakMap<Root, SerializedPageTree>();
+
+export async function getSerializedDocsTree(tree: Root) {
+  const cached = serializedTrees.get(tree);
+  if (cached) return cached;
+
+  const serialized = await source.serializePageTree(tree);
+  serializedTrees.set(tree, serialized);
+  return serialized;
+}
