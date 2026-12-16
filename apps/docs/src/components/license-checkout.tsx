@@ -56,25 +56,45 @@ export function LicenseCheckoutForm({ details, onChange }: {
 
 export function LicenseCheckoutProvider({ children }: { children: React.ReactNode }) {
   const [signedIn, setSignedIn] = React.useState(false);
+  const session = React.useRef<{ controller: AbortController; result: Promise<boolean> } | null>(null);
   React.useEffect(() => {
-    let active = true;
-    let pending = false;
-    const refresh = async () => {
-      if (pending || document.visibilityState !== 'visible') return;
-      pending = true;
-      try {
-        const response = await fetch('/api/license-session', { cache: 'no-store' });
-        const status = response.ok ? await response.json() as { signedIn: boolean } : null;
-        if (active) setSignedIn(status?.signedIn === true);
-      } catch { if (active) setSignedIn(false); }
-      finally { pending = false; }
+    const invalidate = () => {
+      session.current?.controller.abort();
+      session.current = null;
+      setSignedIn(false);
     };
-    void refresh();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return invalidate();
+      // Mount, pageshow, visibility and focus can arrive after the same read completes.
+      if (session.current) return;
+      const controller = new AbortController();
+      // A click can join this read. Allow the upstream five-second timeout plus transit.
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]);
+      const result = fetch('/api/license-session', { cache: 'no-store', signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('Account status unavailable');
+          const status = await response.json() as { signedIn: boolean };
+          if (typeof status?.signedIn !== 'boolean') throw new Error('Invalid account status');
+          if (!signal.aborted) setSignedIn(status.signedIn);
+          return status.signedIn;
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) session.current = null;
+          return false;
+        });
+      session.current = { controller, result };
+    };
+    refresh();
+    window.addEventListener('pagehide', invalidate);
+    window.addEventListener('blur', invalidate);
     window.addEventListener('pageshow', refresh);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      active = false;
+      session.current?.controller.abort();
+      session.current = null;
+      window.removeEventListener('pagehide', invalidate);
+      window.removeEventListener('blur', invalidate);
       window.removeEventListener('pageshow', refresh);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
@@ -83,7 +103,11 @@ export function LicenseCheckoutProvider({ children }: { children: React.ReactNod
   const [open, setOpen] = React.useState(false);
   const [details, setDetails] = React.useState<LicenseCheckoutDetails>(emptyLicenseDetails);
   const trigger = React.useRef<HTMLElement | null>(null);
-  const openCheckout = React.useCallback((initial: Partial<LicenseCheckoutDetails>, element: HTMLElement) => {
+  const openCheckout = React.useCallback(async (initial: Partial<LicenseCheckoutDetails>, element: HTMLElement) => {
+    const check = session.current;
+    const manage = await check?.result;
+    if (check?.controller.signal.aborted) return;
+    if (manage) return window.location.assign(LICENSE_DASHBOARD_URL + '?view=licenses');
     trigger.current = element;
     setDetails((current) => ({ ...current, ...initial }));
     setOpen(true);
@@ -106,10 +130,7 @@ export function LicenseCheckoutTrigger({ tier, onClick, ...props }: React.Button
   const context = React.useContext(LicenseCheckoutContext);
   return <button {...props} data-license-trigger type="button" aria-label={context?.signedIn ? 'Manage licenses' : props['aria-label']} title={context?.signedIn ? 'Manage licenses' : props.title} aria-haspopup={context?.signedIn ? undefined : 'dialog'} onClick={(event) => {
     onClick?.(event);
-    if (!event.defaultPrevented) {
-      if (context?.signedIn) window.location.assign(LICENSE_DASHBOARD_URL + '?view=licenses');
-      else context?.openCheckout(tier ? { tier } : {}, event.currentTarget);
-    }
+    if (!event.defaultPrevented) context?.openCheckout(tier ? { tier } : {}, event.currentTarget);
   }} />;
 }
 
