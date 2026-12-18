@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
 import { parseWebp } from '@open-wa/stickers/webp';
+import { localizePath } from '@/lib/i18n';
+import { useLocale, useUiStrings } from '@/lib/ui-strings';
 import {
   CopyButton, DownloadButton, FileField, Panel, RunButton, ToolError, Workspace, useBlobUrl, useToolJob,
 } from './shared';
@@ -120,6 +122,8 @@ try {
 }
 
 function SoundResult({ result }: { result: StickerResult }) {
+  const locale = useLocale();
+  const t = useUiStrings().tools;
   const audio = result.audio;
   const audioName = audio?.mime === 'audio/mp4' ? 'sound.m4a' : 'sound.ogg';
   const image = useMemo(() => new Blob([new Uint8Array(result.bytes)], { type: result.mime }), [result]);
@@ -132,7 +136,7 @@ function SoundResult({ result }: { result: StickerResult }) {
       'sticker.webp': result.bytes,
       [audioName]: audio.bytes,
       'send.ts': strToU8(soundExample(audioName)),
-      'README.txt': strToU8('Install Bun and run bun add @open-wa/wa-automate. Set WA_CHAT_ID to a chat you control and WA_LICENSE_KEY to your open-wa license. Run bun send.ts when you want to send the sticker.'),
+      'README.txt': strToU8('Install Bun, unzip the files and run bun add @open-wa/wa-automate in the extracted folder. Set WA_CHAT_ID to the ID of an existing chat you control. To start a new chat, also set WA_LICENSE_KEY to a key that covers new chats for the sending number. Run bun send.ts to send the sticker. For Node.js, see https://openwa.dev/docs/guides/media#send-a-sound-sticker'),
     });
     return new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
   }, [audio, audioName, result.bytes]);
@@ -151,6 +155,7 @@ function SoundResult({ result }: { result: StickerResult }) {
       {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label="Audio" />}
       <CopyButton value={soundExample(audioName)} label="Copy Bun example" />
       {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label="Download ZIP" />}
+      {zip && <a className="tool-button" href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
     </div>
   </>;
 }

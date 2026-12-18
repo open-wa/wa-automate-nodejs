@@ -194,29 +194,26 @@ await client.sendInteractive('${chat}', {
     tab: 'Sound sticker',
     description: 'Pair a sticker with a short clip that plays when the recipient taps it.',
     licensed: false,
-    guide: '/guides/media',
-    guideLabel: 'Media guide',
+    guide: '/guides/media#send-a-sound-sticker',
+    guideLabel: 'Sound sticker guide',
     hint: 'Tap the sticker to play it.',
-    prompt: `Using open-wa, reply to every order confirmation with our mascot as a sound sticker: mascot.png plus chime.ogg. Convert the clip to mono Ogg Opus with ffmpeg if it isn't already, and fall back to a plain sticker when the account can't send sound stickers yet.
+    prompt: `Use @open-wa/wa-automate to reply to each order confirmation in an existing chat. Call client.sendSticker with mascot.png and set the audio option to chime.ogg. Send a plain sticker instead if the account does not support sound stickers.
 
 Read ${markdown}/guides/media.`,
     ts: `import { create } from '@open-wa/wa-automate';
 
 const client = await create({ sessionId: 'shop' });
 
-await client.sendSoundSticker('${chat}', './mascot.png', './chime.ogg');
-
-// A plain sticker takes an image or a short video.
-await client.sendSticker('${chat}', './mascot.png');`,
-    http: post('messages/sendSoundSticker', {
+await client.sendSticker('${chat}', './mascot.png', { audio: './chime.ogg' });`,
+    http: post('messages/sendSticker', {
       to: chat,
-      sticker: 'https://example.com/mascot.png',
-      sound: 'https://example.com/chime.ogg',
+      input: 'https://example.com/mascot.png',
+      job: { audio: 'https://example.com/chime.ogg' },
     }),
-    mcp: tool('messages.sendSoundSticker', {
+    mcp: tool('messages.sendSticker', {
       to: chat,
-      sticker: 'https://example.com/mascot.png',
-      sound: 'https://example.com/chime.ogg',
+      input: 'https://example.com/mascot.png',
+      job: { audio: 'https://example.com/chime.ogg' },
     }),
   },
   ai: {

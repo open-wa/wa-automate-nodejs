@@ -2,7 +2,7 @@
 title: "Enviar e receber mídia"
 seoTitle: "Enviar imagens, áudios e figurinhas com som no WhatsApp | open-wa"
 description: "Envie imagens, vídeos, áudios, documentos, figurinhas com som, mídia de visualização única e mensagens de vídeo pela API do WhatsApp. Salve também a mídia que você recebe."
-sourceHash: c3fc96d6bf1b75c53a70698bbbdc00a64e206ba2
+sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
 ---
 
 # Enviar e receber mídia
@@ -178,19 +178,27 @@ Vídeos MP4 com H.264 e vídeos WebM funcionam em todos os ambientes. O navegado
 
 Use o [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para preparar um WebP e um trecho de áudio ou confira uma animação pronta no [inspetor de WebP animado](/docs/tools/webp-inspector).
 
-Defina `audio` para enviar uma figurinha com som que o destinatário pode reproduzir. Com `audio: true`, o open-wa usa o áudio do próprio vídeo, recortado para coincidir com o trecho da figurinha.
+Para enviar uma figurinha com som de um aplicativo Node.js, instale o SDK do open-wa.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+[Vincule sua conta do WhatsApp](/docs/getting-started/custom-code) para obter um `client`. Use o ID de uma conversa existente como `chatId`, passe o WebP para `client.sendSticker` e indique o arquivo de som em `audio`.
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+Se o ZIP do Studio contiver `sound.m4a`, use esse nome de arquivo. Você também pode passar o áudio como URL, URL de dados ou bytes. Um clipe separado substitui o som original do vídeo.
+
+Para manter o som do vídeo, use `audio: true`. Este exemplo envia os dois primeiros segundos de vídeo e áudio.
 
 ```ts
 await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
 ```
 
-Para adicionar som a uma imagem ou usar outro som em um vídeo, passe o áudio como caminho local, URL, URL de dados ou bytes.
-
-```ts
-await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
-```
-
-O som da figurinha usa Ogg Opus mono, o mesmo formato das mensagens de voz, para tocar em qualquer celular. O open-wa envia trechos em Ogg Opus mono e M4A de até 1 MB como estão. O open-wa converte os demais áudios, como MP3, WAV e Ogg Opus estéreo, além do som do próprio vídeo. Use sons de poucos segundos. Para enviar uma figurinha como resposta, passe `quotedMsgId`.
+O open-wa envia trechos em Ogg Opus mono e M4A de até 1 MB como estão. O open-wa converte os demais áudios, como MP3, WAV e Ogg Opus estéreo, além do som do próprio vídeo. Use sons de poucos segundos. Para enviar uma figurinha como resposta, passe `quotedMsgId`.
 
 Em um WebP animado, omita `fps` para manter a duração variável dos quadros. O renderizador usa a duração decodificada de cada quadro, com um mínimo de 10 ms. Definir `fps` altera a taxa de quadros da animação. Recortes e efeitos temporais como `slow` e `freeze` também podem alterar a duração dos quadros. O open-wa anexa um trecho Opus separado de forma independente. Sincronize o início e a duração do áudio com a animação antes de enviar.
 

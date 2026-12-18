@@ -2,7 +2,7 @@
 title: Enviar y recibir archivos multimedia
 seoTitle: "Enviar imágenes, audios y stickers por WhatsApp | open-wa"
 description: "Envía imágenes, videos, audio, documentos, stickers con sonido, archivos de visualización única y notas de video con la API de WhatsApp. Guarda también los archivos que recibes."
-sourceHash: c3fc96d6bf1b75c53a70698bbbdc00a64e206ba2
+sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
 ---
 
 # Enviar y recibir archivos multimedia
@@ -178,19 +178,27 @@ Los videos MP4 con H.264 y los videos WebM funcionan en todos los entornos. El n
 
 Usa [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para preparar un WebP y un clip de audio. Para revisar una animación existente, usa el [inspector de WebP animado](/docs/tools/webp-inspector).
 
-Configura `audio` para enviar un sticker con sonido que el destinatario pueda reproducir. `audio: true` conserva el audio del video y lo recorta para que coincida con el fragmento del sticker:
+Para enviar un sticker con sonido desde una aplicación de Node.js, instala el SDK de open-wa.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+[Vincula tu cuenta de WhatsApp](/docs/getting-started/custom-code) para obtener un `client`. Usa el ID de un chat existente como `chatId`, pasa el WebP a `client.sendSticker` e indica el archivo de sonido en `audio`.
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+Si el ZIP de Studio contiene `sound.m4a`, usa ese nombre de archivo. También puedes pasar el audio como URL, URL de datos o bytes. Si usas un clip aparte, sustituye el sonido original del video.
+
+Para conservar el sonido del video, usa `audio: true`. Este ejemplo envía los dos primeros segundos de video y audio.
 
 ```ts
 await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
 ```
 
-Para agregar sonido a una imagen o cambiar el audio de un video, pasa el sonido como ruta local, URL, URL de datos o bytes:
-
-```ts
-await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
-```
-
-El sonido del sticker se envía en Ogg Opus mono, el mismo formato de las notas de voz, para que se reproduzca en cualquier teléfono. Los clips Ogg Opus mono y M4A de hasta 1 MB se envían tal como están. open-wa convierte los demás formatos, como MP3, WAV y Ogg Opus estéreo. También convierte el audio original de un video. Usa sonidos de pocos segundos. Para enviar cualquier sticker como respuesta, pasa `quotedMsgId`.
+Los clips Ogg Opus mono y M4A de hasta 1 MB se envían tal como están. open-wa convierte los demás formatos, como MP3, WAV y Ogg Opus estéreo. También convierte el audio original de un video. Usa sonidos de pocos segundos. Para enviar cualquier sticker como respuesta, pasa `quotedMsgId`.
 
 Si usas un WebP animado, omite `fps` para conservar la duración variable de los fotogramas. El renderizador usa la duración que obtiene al decodificar cada fotograma, con un mínimo de 10 ms. Si configuras `fps`, se vuelve a muestrear la animación. El recorte y los efectos de tiempo como `slow` y `freeze` también pueden cambiar la duración. Si adjuntas un clip Opus por separado, ajusta su inicio y duración para que coincidan con la animación antes de enviarlo.
 

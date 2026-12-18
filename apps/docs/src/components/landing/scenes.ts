@@ -171,7 +171,7 @@ export function playScene(stage: HTMLDivElement, job: JobId) {
     },
 
     sticker() {
-      sent('messages/sendSoundSticker');
+      sent('messages/sendSticker');
       const sticker = make('button', 'stickerbtn');
       sticker.type = 'button';
       sticker.setAttribute('aria-label', 'Play the sticker sound');

@@ -177,19 +177,27 @@ H.264 MP4 and WebM videos work everywhere. The session's browser usually can't r
 
 Use [Sound Sticker Studio](/docs/tools/sound-sticker-studio) to prepare a WebP and audio clip, or check an existing animation in the [Animated WebP inspector](/docs/tools/webp-inspector).
 
-Set `audio` to send a sticker with a sound the recipient can play. `audio: true` keeps the video's own sound, cut to the same part of the video as the sticker:
+To send a sound sticker from a Node.js app, install the open-wa SDK.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+[Link your WhatsApp account](/docs/getting-started/custom-code) to get a `client`. With the ID of an existing chat as `chatId`, pass the WebP to `client.sendSticker` and the sound file in `audio`.
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+If the Studio ZIP contains `sound.m4a`, use that filename instead. You can also supply a URL, data URL or bytes for the audio. A separate clip replaces a video’s original sound.
+
+To keep the video’s own sound, set `audio: true`. This sends the first two seconds of both video and audio.
 
 ```ts
 await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
 ```
 
-To add a sound to an image, or a different sound to a video, pass the sound as a local path, URL, data URL or bytes:
-
-```ts
-await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
-```
-
-Sticker sound goes out as mono Ogg Opus, the format voice notes use, so that it plays on every phone. Mono Ogg Opus and M4A clips of at most 1 MB are sent as they are. Other audio, such as MP3, WAV or stereo Ogg Opus, is converted for you, and so is a video's own sound. Keep sounds to a few seconds, and pass `quotedMsgId` to send any sticker as a reply.
+Mono Ogg Opus and M4A clips of at most 1 MB are sent as they are. Other audio, such as MP3, WAV or stereo Ogg Opus, is converted for you, and so is a video's own sound. Keep sounds to a few seconds, and pass `quotedMsgId` to send any sticker as a reply.
 
 For an animated WebP, omit `fps` to keep its variable frame timing. The renderer uses the decoded duration of each frame with a 10 ms minimum. Setting `fps` resamples the animation. Trimming or timing effects such as `slow` and `freeze` can also change the timing. A separate Opus clip is attached independently, so align its start and length to the animation before sending.
 

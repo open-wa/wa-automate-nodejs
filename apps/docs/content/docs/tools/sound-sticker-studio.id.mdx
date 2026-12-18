@@ -3,7 +3,7 @@ title: Sound Sticker Studio untuk stiker bersuara
 sidebarTitle: Sound Sticker Studio
 seoTitle: "Buat stiker WhatsApp bersuara secara online | open-wa"
 description: "Buat stiker WhatsApp bersuara dengan menggabungkan gambar atau animasi dan audio. Lihat pratinjau, lalu unduh WebP, audio, dan contoh Bun untuk open-wa."
-sourceHash: 90d82f83642451151d5ee8b5b71161334aa2cac1
+sourceHash: 3db3c97e3c9a93ac3f6c2967279c146c7574213d
 ---
 
 # Sound Sticker Studio untuk WhatsApp
@@ -16,4 +16,16 @@ Durasi tiap frame dalam WebP animasi bisa berbeda. Gunakan [pemeriksa WebP anima
 
 ## Bagaimana cara mengirim stiker? [#how-do-i-send-the-sticker]
 
-Studio membuat file di browser Anda. Gunakan contoh yang diunduh dengan sesi open-wa yang sudah tertaut untuk mengirimnya. [Panduan stiker bersuara](/docs/guides/media#send-a-sound-sticker) membahas `sendSticker()`, tujuan yang didukung, dan opsi audio.
+Studio menyiapkan file di browser Anda. Untuk memakai contoh Bun, ekstrak ZIP, jalankan `bun add @open-wa/wa-automate` di folder tersebut, isi `WA_CHAT_ID` dengan ID chat yang Anda kelola, lalu jalankan `bun send.ts`. Tautkan akun saat diminta.
+
+Untuk mengirim file yang sama dari Node.js, instal SDK dan [tautkan akun Anda](/docs/getting-started/custom-code). Jalankan contoh ini dari folder hasil ekstraksi dengan `client` yang sudah tertaut dan ID chat yang sudah ada sebagai `chatId`.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+Jika Anda mengunduh `sound.m4a`, gunakan nama itu di `audio`. Lihat contoh video dan HTTP di [panduan stiker bersuara](/docs/guides/media#send-a-sound-sticker).

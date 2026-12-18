@@ -2,7 +2,7 @@
 title: Kirim dan terima media
 seoTitle: "Kirim gambar, video, dokumen, dan stiker WhatsApp | open-wa"
 description: "Kirim gambar, video, audio, dokumen, stiker bersuara, media sekali lihat, dan pesan video lewat API WhatsApp, lalu simpan media yang Anda terima."
-sourceHash: c3fc96d6bf1b75c53a70698bbbdc00a64e206ba2
+sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
 ---
 
 # Kirim dan terima media
@@ -178,19 +178,27 @@ Video MP4 H.264 dan WebM berfungsi di semua browser. Browser sesi biasanya tidak
 
 Gunakan [Sound Sticker Studio](/docs/tools/sound-sticker-studio) untuk menyiapkan WebP dan klip audio. Gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector) untuk memeriksa animasi yang sudah ada.
 
-Atur `audio` untuk mengirim stiker dengan suara yang bisa diputar penerima. `audio: true` memakai suara asli video dari bagian yang sama dengan stikernya.
+Untuk mengirim stiker bersuara dari aplikasi Node.js, instal SDK open-wa.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+[Tautkan akun WhatsApp Anda](/docs/getting-started/custom-code) untuk mendapatkan `client`. Gunakan ID chat yang sudah ada sebagai `chatId`, berikan file WebP ke `client.sendSticker`, lalu tentukan file suara di `audio`.
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+Jika ZIP dari Studio berisi `sound.m4a`, gunakan nama file tersebut. Anda juga bisa memberikan audio dalam bentuk URL, URL data, atau byte. Klip terpisah menggantikan suara asli video.
+
+Gunakan `audio: true` untuk mempertahankan suara asli video. Contoh ini mengirim dua detik pertama video beserta suaranya.
 
 ```ts
 await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
 ```
 
-Untuk menambahkan suara pada gambar atau memakai suara lain pada video, berikan audio sebagai path lokal, URL, URL data, atau byte.
-
-```ts
-await client.sendSticker(chatId, './muffin.png', { audio: './chime.ogg' });
-```
-
-open-wa mengirim suara stiker sebagai Ogg Opus mono, format yang dipakai pesan suara dan bisa diputar di semua ponsel. Klip Ogg Opus mono dan M4A berukuran hingga 1 MB dikirim apa adanya. open-wa mengonversi audio lain, seperti MP3, WAV, dan Ogg Opus stereo, serta suara asli video. Gunakan suara berdurasi beberapa detik saja. Sertakan `quotedMsgId` untuk mengirim stiker apa pun sebagai balasan.
+Klip Ogg Opus mono dan M4A berukuran hingga 1 MB dikirim apa adanya. open-wa mengonversi audio lain, seperti MP3, WAV, dan Ogg Opus stereo, serta suara asli video. Gunakan suara berdurasi beberapa detik saja. Sertakan `quotedMsgId` untuk mengirim stiker apa pun sebagai balasan.
 
 Untuk WebP animasi, biarkan `fps` kosong agar durasi tiap frame tetap seperti aslinya. Renderer memakai durasi hasil dekode setiap frame dengan minimum 10 ms. Mengatur `fps` membuat renderer mengambil sampel ulang animasi. Pemotongan dan efek waktu seperti `slow` dan `freeze` juga bisa mengubah durasinya. Klip Opus terpisah dilampirkan secara mandiri, jadi selaraskan awal dan durasinya dengan animasi sebelum mengirim.
 
