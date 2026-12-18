@@ -2,10 +2,36 @@ import { z } from 'zod';
 import { delocalizePath, localeFromPath, type Locale } from '@/lib/i18n';
 
 const locale = z.enum(['en', 'es', 'pt-br', 'id', 'ar']);
+const recipeAndComparisonPages = {
+  'build/index.mdx': 'recipes',
+  'build/order-notifications.mdx': 'order_notifications',
+  'build/group-moderation.mdx': 'group_moderation',
+  'build/team-alerts.mdx': 'team_alerts',
+  'build/lead-capture.mdx': 'lead_capture',
+  'build/send-otp.mdx': 'send_otp',
+  'build/booking-confirmation.mdx': 'booking_confirmation',
+  'build/support-bot.mdx': 'support_bot',
+  'build/whatsapp-bot-python.mdx': 'python_bot',
+  'build/send-whatsapp-message-php.mdx': 'php_message',
+  'build/sound-sticker-reply.mdx': 'sticker_reply',
+  'build/send-voice-note.mdx': 'voice_note',
+  'build/community-admins.mdx': 'community_admins',
+  'build/group-mentions.mdx': 'group_mentions',
+  'compare/index.mdx': 'compare',
+  'compare/baileys.mdx': 'compare_baileys',
+  'compare/cloud-api.mdx': 'compare_cloud_api',
+  'compare/evolution-api.mdx': 'compare_evolution_api',
+  'compare/hosted-gateways.mdx': 'compare_hosted_gateways',
+  'compare/waha.mdx': 'compare_waha',
+  'compare/wppconnect.mdx': 'compare_wppconnect',
+  'compare/wwebjs.mdx': 'compare_wwebjs',
+} as const;
+const recipeAndComparisonIds = Object.values(recipeAndComparisonPages);
+
 const guide = z.enum([
   'mcp', 'webhooks', 'n8n', 'api_comparison', 'sound_studio', 'voice_converter',
   'media', 'communities', 'messages', 'socket_client', 'session_login',
-  'sticker_reply', 'voice_note', 'community_admins', 'group_mentions', 'pricing',
+  'pricing', ...recipeAndComparisonIds,
 ]);
 
 export const growthEventSchema = z.discriminatedUnion('event', [
@@ -23,7 +49,7 @@ export const growthEventSchema = z.discriminatedUnion('event', [
     event: z.literal('guide_next_step_click'),
     source: guide,
     locale: locale.optional(),
-    target: z.enum(['quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'sticker_reply', 'voice_note', 'community_admins', 'group_mentions', 'media', 'socket_client']),
+    target: z.enum(['quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'media', 'socket_client', ...recipeAndComparisonIds]),
   }),
 ]);
 
@@ -51,20 +77,19 @@ export function recordGrowthEvent(event: GrowthEvent): void {
   }).catch(() => {});
 }
 
-const guideDestinations = {
-  '/docs/licensing/pricing': 'pricing',
-  '/docs/build/sound-sticker-reply': 'sticker_reply',
-  '/docs/build/send-voice-note': 'voice_note',
-  '/docs/build/community-admins': 'community_admins',
-  '/docs/build/group-mentions': 'group_mentions',
-  '/docs/guides/media': 'media',
-  '/docs/guides/socket-client': 'socket_client',
-  '/docs/getting-started/quickstart': 'quickstart',
-  '/docs/getting-started/easy-api': 'easy_api',
-  '/docs/getting-started/custom-code': 'sdk',
-  '/docs/getting-started/docker': 'docker',
-  '/downloads/openwa-n8n-whatsapp.json': 'workflow',
-} as const;
+const guideDestinations = new Map<string, Extract<GrowthEvent, { event: 'guide_next_step_click' }>['target']>([
+  ...Object.entries(recipeAndComparisonPages).map(([file, id]) =>
+    [`/docs/${file.replace(/(\/index)?\.mdx$/, '')}`, id] as const,
+  ),
+  ['/docs/licensing/pricing', 'pricing'],
+  ['/docs/guides/media', 'media'],
+  ['/docs/guides/socket-client', 'socket_client'],
+  ['/docs/getting-started/quickstart', 'quickstart'],
+  ['/docs/getting-started/easy-api', 'easy_api'],
+  ['/docs/getting-started/custom-code', 'sdk'],
+  ['/docs/getting-started/docker', 'docker'],
+  ['/downloads/openwa-n8n-whatsapp.json', 'workflow'],
+]);
 
 export type GrowthGuide = Extract<GrowthEvent, { event: 'guide_next_step_click' }>['source'];
 
@@ -77,19 +102,21 @@ export const trackedGuides = new Map<string, GrowthGuide>([
   ['guides/socket-client.mdx', 'socket_client'],
   ['sessions/authentication.mdx', 'session_login'],
   ['licensing/pricing.mdx', 'pricing'],
-  ['build/sound-sticker-reply.mdx', 'sticker_reply'],
-  ['build/send-voice-note.mdx', 'voice_note'],
-  ['build/community-admins.mdx', 'community_admins'],
-  ['build/group-mentions.mdx', 'group_mentions'],
+  ...Object.entries(recipeAndComparisonPages),
   ['guides/mcp.mdx', 'mcp'],
   ['guides/receive-webhooks.mdx', 'webhooks'],
   ['guides/n8n-whatsapp.mdx', 'n8n'],
 ]);
 
+function guideKey(path: string) {
+  const slug = delocalizePath(path).replace(/^\/docs\//, '').replace(/\/$/, '');
+  return (slug === 'build' || slug === 'compare' ? slug + '/index' : slug) + '.mdx';
+}
+
 // Send only a known page category. Checkout URLs and form values are private.
 export function recordCheckoutContinue(): void {
   const path = window.location.pathname;
-  const key = delocalizePath(path).replace(/^\/docs\//, '').replace(/\/$/, '') + '.mdx';
+  const key = guideKey(path);
   recordGrowthEvent({
     event: 'checkout_continue',
     source: trackedGuides.get(key) ?? 'other',
@@ -102,11 +129,12 @@ export function recordGuideLink(source: GrowthGuide, locale: Locale, clicked: Ev
   const link = clicked.closest('a[href]');
   if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return;
   const path = delocalizePath(link.pathname).replace(/\/$/, '');
-  if (!Object.hasOwn(guideDestinations, path)) return;
+  const target = guideDestinations.get(path);
+  if (!target) return;
   recordGrowthEvent({
     event: 'guide_next_step_click',
     source,
     locale,
-    target: guideDestinations[path as keyof typeof guideDestinations],
+    target,
   });
 }

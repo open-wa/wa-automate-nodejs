@@ -1,3 +1,4 @@
+import { mediaCopy } from './media-copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
@@ -14,8 +15,8 @@ const imageFormats = 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/
 const audioFormats = 'audio/*,.ogg,.opus,.m4a,.mp3,.wav,.flac,.aac';
 const maxUploadBytes = 20 * 1024 * 1024;
 
-function checkFile(file: File) {
-  if (!file.size || file.size > maxUploadBytes) throw new Error('Choose a file between 1 byte and 20 MB.');
+function checkFile(file: File, message = mediaCopy.en.sizeError) {
+  if (!file.size || file.size > maxUploadBytes) throw new Error(message);
 }
 
 function frameDurations(bytes: Uint8Array) {
@@ -36,7 +37,7 @@ type PreviewDecoder = {
 };
 
 function StickerPlayback({ result, audioUrl, imageUrl }: { result: StickerResult; audioUrl: string; imageUrl: string }) {
-  const ar = useLocale() === 'ar';
+  const copy = mediaCopy[useLocale()];
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLAudioElement>(null);
   const [showFrames, setShowFrames] = useState(false);
@@ -101,10 +102,10 @@ function StickerPlayback({ result, audioUrl, imageUrl }: { result: StickerResult
 
   return <>
     <div className="tool-preview">
-      <canvas ref={canvas} width={result.width} height={result.height} hidden={!showFrames} aria-label={ar ? 'معاينة الملصق المتحرك' : 'Rendered sticker animation'} />
-      {!showFrames && imageUrl && <img src={imageUrl} alt={ar ? 'معاينة ملصق واتساب' : 'Rendered WhatsApp sticker'} />}
+      <canvas ref={canvas} width={result.width} height={result.height} hidden={!showFrames} aria-label={copy.animationAlt} />
+      {!showFrames && imageUrl && <img src={imageUrl} alt={copy.imageAlt} />}
     </div>
-    {audioUrl && <audio ref={player} src={audioUrl} controls preload="metadata" aria-label={ar ? 'معاينة صوت الملصق' : 'Sticker sound preview'} />}
+    {audioUrl && <audio ref={player} src={audioUrl} controls preload="metadata" aria-label={copy.previewAlt} />}
   </>;
 }
 
@@ -126,7 +127,7 @@ try {
 
 function SoundResult({ result }: { result: StickerResult }) {
   const locale = useLocale();
-  const ar = locale === 'ar';
+  const copy = mediaCopy[locale];
   const t = useUiStrings().tools;
   const audio = result.audio;
   const audioName = audio?.mime === 'audio/mp4' ? 'sound.m4a' : 'sound.ogg';
@@ -164,23 +165,23 @@ function SoundResult({ result }: { result: StickerResult }) {
   return <>
     <StickerPlayback result={result} audioUrl={audioUrl} imageUrl={imageUrl} />
     <Facts values={[
-      [ar ? 'الأبعاد' : 'Size', `${result.width} × ${result.height}`],
-      [ar ? 'حجم الملف' : 'File size', sizeLabel(result.bytes.length)],
-      [ar ? 'عدد الإطارات' : 'Frames', String(result.frames)],
-      [ar ? 'مدة الحركة' : 'Animation', result.animated ? `${result.durationMs / 1000} s` : ar ? 'صورة ثابتة' : 'Still image'],
+      [copy.size, `${result.width} × ${result.height}`],
+      [copy.fileSize, sizeLabel(result.bytes.length)],
+      [copy.frames, String(result.frames)],
+      [copy.animation, result.animated ? `${result.durationMs / 1000} s` : copy.still],
     ]} />
     <div className="tool-actions">
-      {imageUrl && <DownloadButton href={imageUrl} filename="sticker.webp" label={ar ? 'الملصق' : 'Sticker'} />}
-      {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label={ar ? 'الصوت' : 'Audio'} />}
-      <CopyButton value={soundExample(audioName)} label={ar ? 'نسخ مثال Bun' : 'Copy Bun example'} />
-      {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={ar ? 'تنزيل ملف ZIP' : 'Download ZIP'} />}
-      {zip && <a className="tool-button" onClick={recordExample} href={localizePath(ar ? '/docs/build/sound-sticker-reply' : '/docs/guides/media#send-a-sound-sticker', locale)}>{ar ? 'برمجة الرد التلقائي' : t.sendSticker}</a>}
+      {imageUrl && <DownloadButton href={imageUrl} filename="sticker.webp" label={copy.sticker} />}
+      {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label={copy.audio} />}
+      <CopyButton value={soundExample(audioName)} label={copy.copyExample} />
+      {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={copy.downloadZip} />}
+      {zip && <a className="tool-button" onClick={recordExample} href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
     </div>
   </>;
 }
 
 export function SoundStickerStudio() {
-  const ar = useLocale() === 'ar';
+  const copy = mediaCopy[useLocale()];
   const [image, setImage] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [fps, setFps] = useState('');
@@ -188,13 +189,13 @@ export function SoundStickerStudio() {
 
   return (
     <Workspace>
-      <Panel title={ar ? 'أضف ملفاتك' : 'Add your media'}>
+      <Panel title={copy.addMedia}>
         <form className="tool-form" onSubmit={(event) => {
           event.preventDefault();
           if (!image || !audio) return;
           void job.run(async (signal) => {
-            checkFile(image);
-            checkFile(audio);
+            checkFile(image, copy.sizeError);
+            checkFile(audio, copy.sizeError);
             const { createBrowserStickerRuntime } = await import('@open-wa/stickers/browser');
             const runtime = createBrowserStickerRuntime();
             try {
@@ -202,20 +203,18 @@ export function SoundStickerStudio() {
             } finally { await runtime.dispose(); }
           });
         }}>
-          <FileField label={ar ? 'صورة أو ملف GIF أو WebP أو فيديو' : 'Image, GIF, WebP, or video'} accept={imageFormats} value={image} onChange={(value) => { setImage(value); job.reset(); }} />
-          <FileField label={ar ? 'مقطع صوتي' : 'Sound clip'} accept={audioFormats} value={audio} onChange={(value) => { setAudio(value); job.reset(); }} />
-          <label className="tool-field">{ar ? 'عدد الإطارات في الثانية (اختياري)' : 'Frame rate (optional)'}
-            <input type="number" min="1" max="30" placeholder={ar ? 'الاحتفاظ بالتوقيت الأصلي' : 'Keep source timing'} value={fps} onChange={(event) => { setFps(event.target.value); job.reset(); }} />
+          <FileField label={copy.image} accept={imageFormats} value={image} onChange={(value) => { setImage(value); job.reset(); }} />
+          <FileField label={copy.sound} accept={audioFormats} value={audio} onChange={(value) => { setAudio(value); job.reset(); }} />
+          <label className="tool-field">{copy.frameRate}
+            <input type="number" min="1" max="30" placeholder={copy.keepTiming} value={fps} onChange={(event) => { setFps(event.target.value); job.reset(); }} />
           </label>
-          <RunButton label={ar ? 'إنشاء ملصق بصوت' : 'Make sound sticker'} running={job.running} disabled={!image || !audio} />
+          <RunButton label={copy.makeSticker} running={job.running} disabled={!image || !audio} />
           <ToolError error={job.error} />
         </form>
       </Panel>
-      <Panel title={ar ? 'المعاينة والتنزيل' : 'Preview and export'}>
+      <Panel title={copy.exportMedia}>
         {job.result ? <SoundResult key={job.result.elapsedMs} result={job.result} /> :
-          <p className="tools-empty" role="status">{ar
-            ? (job.running ? 'جارٍ تجهيز الملصق والصوت…' : 'اختر صورة ومقطعًا صوتيًا لمعاينة الملصق.')
-            : job.running ? 'Rendering the sticker and preparing its audio…' : 'Choose an image and a sound clip to preview your sticker.'}</p>}
+          <p className="tools-empty" role="status">{job.running ? copy.rendering : copy.emptySticker}</p>}
       </Panel>
     </Workspace>
   );
@@ -275,48 +274,40 @@ export function WebpInspector() {
 
 export function VoiceNoteConverter() {
   const locale = useLocale();
-  const ar = locale === 'ar';
+  const copy = mediaCopy[locale];
   const [file, setFile] = useState<File | null>(null);
   const job = useToolJob<StickerAudio>();
   const blob = useMemo(() => job.result && new Blob([new Uint8Array(job.result.bytes)], { type: job.result.mime }), [job.result]);
   const url = useBlobUrl(blob);
   return (
     <Workspace>
-      <Panel title={ar ? 'اختر ملفًا صوتيًا' : 'Choose an audio file'}>
+      <Panel title={copy.chooseAudio}>
         <form className="tool-form" onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
           void job.run(async (signal) => {
-            checkFile(file);
+            checkFile(file, copy.sizeError);
             const { createBrowserStickerRuntime } = await import('@open-wa/stickers/browser');
             const runtime = createBrowserStickerRuntime();
             try { return await runtime.convertAudio(file, { maxSeconds: 600, maxBytes: 4_000_000, bitrate: 48_000, signal }); }
             finally { await runtime.dispose(); }
           });
         }}>
-          <FileField label={ar ? 'ملف صوتي' : 'Audio file'} accept={audioFormats} value={file} onChange={(value) => { setFile(value); job.reset(); }} />
-          <RunButton label={ar ? 'تحويل إلى Ogg Opus' : 'Convert to Ogg Opus'} disabled={!file} running={job.running} />
+          <FileField label={copy.audioFile} accept={audioFormats} value={file} onChange={(value) => { setFile(value); job.reset(); }} />
+          <RunButton label={copy.convert} disabled={!file} running={job.running} />
           <ToolError error={job.error} />
         </form>
       </Panel>
-      <Panel title={ar ? 'رسالة صوتية' : 'Voice note'}>
+      <Panel title={copy.voiceNote}>
         {job.result && url ? <>
-          <audio controls src={url} preload="metadata" aria-label={ar ? 'الرسالة الصوتية بعد التحويل' : 'Converted voice note'} />
-          <Facts values={ [[ar ? 'الصيغة' : 'Format', 'Mono Ogg Opus · 48 kHz'], [ar ? 'حجم الملف' : 'File size', sizeLabel(job.result.bytes.length)]] } />
-          <div><DownloadButton href={url} filename="voice-note.ogg" label={ar ? 'تنزيل الرسالة الصوتية' : 'Download voice note'} /></div>
+          <audio controls src={url} preload="metadata" aria-label={copy.converted} />
+          <Facts values={ [[copy.format, 'Mono Ogg Opus · 48 kHz'], [copy.fileSize, sizeLabel(job.result.bytes.length)]] } />
+          <div><DownloadButton href={url} filename="voice-note.ogg" label={copy.downloadVoice} /></div>
           <p><a
             href={localizePath('/docs/build/send-voice-note', locale)}
             onClick={() => recordGrowthEvent({ event: 'guide_next_step_click', source: 'voice_converter', target: 'voice_note', locale })}
-          >{{
-            en: 'Send a voice note with open-wa',
-            ar: 'إرسال رسالة صوتية باستخدام open-wa',
-            id: 'Kirim pesan suara dengan open-wa',
-            es: 'Envía una nota de voz con open-wa',
-            'pt-br': 'Envie uma mensagem de voz com open-wa',
-          }[locale]}</a></p>
-        </> : <p className="tools-empty" role="status">{ar
-          ? (job.running ? 'جارٍ تحويل الصوت…' : 'سيظهر الملف هنا للاستماع إليه وتنزيله.')
-          : job.running ? 'Converting your audio…' : 'Your converted audio and download will appear here.'}</p>}
+          >{copy.sendVoice}</a></p>
+        </> : <p className="tools-empty" role="status">{job.running ? copy.converting : copy.emptyVoice}</p>}
       </Panel>
     </Workspace>
   );

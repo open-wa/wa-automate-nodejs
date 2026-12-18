@@ -205,7 +205,7 @@ const clientLoader = browserCollections.docs.createClientLoader<{
     const isToolsPage = !!tool || isToolsIndex;
     const fullWidth = isCompactClientReference || isToolsPage;
     const pageClass = isToolsPage ? 'docs-tools-page' : isCompactClientReference ? 'docs-reference-page' : 'docs-guide-page';
-    const growthGuide = trackedGuides.get(pageKey);
+    const growthGuide = translated ? trackedGuides.get(pageKey) : undefined;
     const isQuickstart = pageKey === QUICKSTART_PAGE;
 
     return (

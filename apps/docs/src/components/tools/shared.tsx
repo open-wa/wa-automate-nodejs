@@ -1,3 +1,4 @@
+import { mediaCopy } from './media-copy';
 import { useLocale } from '@/lib/ui-strings';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ClipboardCopy, Download, LoaderCircle, Upload } from 'lucide-react';
@@ -16,11 +17,11 @@ export function FileField({ label, accept, value, onChange }: {
   value: File | null;
   onChange: (file: File | null) => void;
 }) {
-  const ar = useLocale() === 'ar';
+  const copy = mediaCopy[useLocale()];
   return (
     <label className="tool-file">
       <span className="tool-file-icon"><Upload aria-hidden size={20} /></span>
-      <span><strong>{label}</strong><small>{value?.name ?? (ar ? 'اختر ملفًا' : 'Choose a file')}</small></span>
+      <span><strong>{label}</strong><small>{value?.name ?? copy.chooseFile}</small></span>
       <input type="file" accept={accept} onChange={(event) => {
         if (event.target.files?.[0]) onChange(event.target.files[0]);
         event.target.value = '';
@@ -30,10 +31,10 @@ export function FileField({ label, accept, value, onChange }: {
 }
 
 export function RunButton({ label, running, disabled }: { label: string; running?: boolean; disabled?: boolean }) {
-  const ar = useLocale() === 'ar';
+  const copy = mediaCopy[useLocale()];
   return <button type="submit" className="tool-button tool-primary" disabled={disabled || running}>
     {running && <LoaderCircle className="animate-spin" aria-hidden size={17} />}
-    {running ? (ar ? 'جارٍ التنفيذ…' : 'Working…') : label}
+    {running ? copy.working : label}
   </button>;
 }
 
@@ -42,7 +43,7 @@ export function ToolError({ error }: { error?: string }) {
 }
 
 export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
-  const ar = useLocale() === 'ar';
+  const copy = mediaCopy[useLocale()];
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   useEffect(() => setStatus('idle'), [value]);
   return (
@@ -52,9 +53,9 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
         catch { setStatus('error'); }
       }}>
         {status === 'copied' ? <Check aria-hidden size={16} /> : <ClipboardCopy aria-hidden size={16} />}
-        {status === 'copied' ? (ar ? 'تم النسخ' : 'Copied') : label}
+        {status === 'copied' ? copy.copied : label}
       </button>
-      {status === 'error' && <p role="status">{ar ? 'تعذّر النسخ. حدّد النص لنسخه يدويًا.' : 'Clipboard unavailable. Select the output to copy it.'}</p>}
+      {status === 'error' && <p role="status">{copy.copyFailed}</p>}
     </div>
   );
 }
