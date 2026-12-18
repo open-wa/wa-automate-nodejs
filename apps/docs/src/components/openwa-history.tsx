@@ -1,14 +1,14 @@
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { ArrowRight } from 'lucide-react';
 import { baseOptions } from '@/lib/layout.shared';
-import { localizePath, type Locale } from '@/lib/i18n';
+import { localizePath } from '@/lib/i18n';
 import { DOCS_PATHS, REPO_URL } from '@/lib/site';
-import { NAMESAKE_REPO_URL, NAMESAKE_URL, OPENWA_HISTORY, TIMELINE_DATES, TODAY_LINKS } from '@/lib/openwa-history';
+import { type HistoryLocale, NAMESAKE_REPO_URL, NAMESAKE_URL, OPENWA_HISTORY, TIMELINE_DATES, TODAY_LINKS } from '@/lib/openwa-history';
 
 const linkStyle = 'font-medium text-fd-primary underline underline-offset-4';
 
 /** /openwa and its translations: the history of the open-wa name and how it differs from the open-wa.org gateway. */
-export function OpenWaHistory({ locale }: { locale: Locale }) {
+export function OpenWaHistory({ locale }: { locale: HistoryLocale }) {
   const copy = OPENWA_HISTORY[locale];
   const link = (path: string) => (path.startsWith('/') ? localizePath(path, locale) : path);
 

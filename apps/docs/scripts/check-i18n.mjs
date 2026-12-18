@@ -14,7 +14,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const LANGUAGES = ['id', 'pt-br', 'es'];
+const LANGUAGES = ['id', 'pt-br', 'es', 'ar'];
 // Links a translation may carry before its English page does. English
 // send-message-api is frozen for search measurement until 2026-12-20; add the
 // PHP link there after that date and remove this entry.

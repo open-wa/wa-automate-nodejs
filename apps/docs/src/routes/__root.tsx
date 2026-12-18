@@ -18,7 +18,7 @@ import { getLegacyDocsRedirect } from '@/lib/legacy-docs';
 import { LicenseCheckoutProvider } from '@/components/license-checkout';
 import { LOCALE_TAGS, delocalizePath, i18nUI, localeFromPath, localizePath, type Locale } from '@/lib/i18n';
 
-const DOCS_PATH = /^\/(?:(?:id|pt-br|es)\/)?docs(?:\/|$)/;
+const DOCS_PATH = /^\/(?:(?:id|pt-br|es|ar)\/)?docs(?:\/|$)/;
 
 export const Route = createRootRoute({
   beforeLoad: ({ location }) => {
@@ -78,7 +78,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   }, [locale, isDocs, pathname, router]);
 
   return (
-    <html lang={LOCALE_TAGS[locale]} suppressHydrationWarning>
+    <html dir={locale === 'ar' ? 'rtl' : 'ltr'} lang={LOCALE_TAGS[locale]} suppressHydrationWarning>
       <head>
         <HeadContent />
         <script

@@ -1,0 +1,52 @@
+---
+title: "Count admins in each linked group"
+seoTitle: "Count WhatsApp Community admins by group with Bun | open-wa"
+description: "Find linked groups that rely on one admin. This read-only report prints each group name and admin count without listing phone numbers."
+---
+
+# Count admins in each linked group
+
+Find linked groups that rely on one admin. This read-only report prints each group name and admin count without listing phone numbers.
+
+## Before you start
+
+Use Bun and open-wa 5.15.0 or later. Set `WA_LICENSE_KEY` to an [Insiders or Restricted key](/docs/licensing/pricing) for the linked number. Choose an account that can see the [Communities](/docs/guides/communities).
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Run the script
+
+Save this as `admins.mjs`.
+
+```js title="admins.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const licenseKey = Bun.env.WA_LICENSE_KEY;
+if (!licenseKey) throw new Error('Set WA_LICENSE_KEY');
+const client = await create({ sessionId: 'community', licenseKey });
+try {
+  const ids = await client.getAllCommunities();
+  if (!ids.length) console.log('No visible communities');
+  for (const id of ids) {
+    const info = await client.getCommunityInfo(id);
+    const rows = await client.getCommunityAdminIds(id);
+    const counts = new Map(rows.filter(row => row.subgroup)
+      .map(row => [row.id, new Set(row.admins).size]));
+    console.log(info.subject);
+    console.table(info.subGroups.map(group => ({
+      group: group.subject,
+      admins: counts.get(group.id) ?? 'unknown',
+    })));
+  }
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun admins.mjs
+```
+
+[Link your account](/docs/getting-started/custom-code) if prompted. Review rows with one admin. An `unknown` count means no matching subgroup record came back. Check that group in WhatsApp before changing any roles. Keep the report private.

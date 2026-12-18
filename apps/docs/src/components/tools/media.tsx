@@ -36,6 +36,7 @@ type PreviewDecoder = {
 };
 
 function StickerPlayback({ result, audioUrl, imageUrl }: { result: StickerResult; audioUrl: string; imageUrl: string }) {
+  const ar = useLocale() === 'ar';
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLAudioElement>(null);
   const [showFrames, setShowFrames] = useState(false);
@@ -100,10 +101,10 @@ function StickerPlayback({ result, audioUrl, imageUrl }: { result: StickerResult
 
   return <>
     <div className="tool-preview">
-      <canvas ref={canvas} width={result.width} height={result.height} hidden={!showFrames} aria-label="Rendered sticker animation" />
-      {!showFrames && imageUrl && <img src={imageUrl} alt="Rendered WhatsApp sticker" />}
+      <canvas ref={canvas} width={result.width} height={result.height} hidden={!showFrames} aria-label={ar ? 'معاينة الملصق المتحرك' : 'Rendered sticker animation'} />
+      {!showFrames && imageUrl && <img src={imageUrl} alt={ar ? 'معاينة ملصق واتساب' : 'Rendered WhatsApp sticker'} />}
     </div>
-    {audioUrl && <audio ref={player} src={audioUrl} controls preload="metadata" aria-label="Sticker sound preview" />}
+    {audioUrl && <audio ref={player} src={audioUrl} controls preload="metadata" aria-label={ar ? 'معاينة صوت الملصق' : 'Sticker sound preview'} />}
   </>;
 }
 
@@ -125,6 +126,7 @@ try {
 
 function SoundResult({ result }: { result: StickerResult }) {
   const locale = useLocale();
+  const ar = locale === 'ar';
   const t = useUiStrings().tools;
   const audio = result.audio;
   const audioName = audio?.mime === 'audio/mp4' ? 'sound.m4a' : 'sound.ogg';
@@ -162,22 +164,23 @@ function SoundResult({ result }: { result: StickerResult }) {
   return <>
     <StickerPlayback result={result} audioUrl={audioUrl} imageUrl={imageUrl} />
     <Facts values={[
-      ['Size', `${result.width} × ${result.height}`],
-      ['File size', sizeLabel(result.bytes.length)],
-      ['Frames', String(result.frames)],
-      ['Animation', result.animated ? `${result.durationMs / 1000} s` : 'Still image'],
+      [ar ? 'الأبعاد' : 'Size', `${result.width} × ${result.height}`],
+      [ar ? 'حجم الملف' : 'File size', sizeLabel(result.bytes.length)],
+      [ar ? 'عدد الإطارات' : 'Frames', String(result.frames)],
+      [ar ? 'مدة الحركة' : 'Animation', result.animated ? `${result.durationMs / 1000} s` : ar ? 'صورة ثابتة' : 'Still image'],
     ]} />
     <div className="tool-actions">
-      {imageUrl && <DownloadButton href={imageUrl} filename="sticker.webp" label="Sticker" />}
-      {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label="Audio" />}
-      <CopyButton value={soundExample(audioName)} label="Copy Bun example" />
-      {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label="Download ZIP" />}
-      {zip && <a className="tool-button" onClick={recordExample} href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
+      {imageUrl && <DownloadButton href={imageUrl} filename="sticker.webp" label={ar ? 'الملصق' : 'Sticker'} />}
+      {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label={ar ? 'الصوت' : 'Audio'} />}
+      <CopyButton value={soundExample(audioName)} label={ar ? 'نسخ مثال Bun' : 'Copy Bun example'} />
+      {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={ar ? 'تنزيل ملف ZIP' : 'Download ZIP'} />}
+      {zip && <a className="tool-button" onClick={recordExample} href={localizePath(ar ? '/docs/build/sound-sticker-reply' : '/docs/guides/media#send-a-sound-sticker', locale)}>{ar ? 'برمجة الرد التلقائي' : t.sendSticker}</a>}
     </div>
   </>;
 }
 
 export function SoundStickerStudio() {
+  const ar = useLocale() === 'ar';
   const [image, setImage] = useState<File | null>(null);
   const [audio, setAudio] = useState<File | null>(null);
   const [fps, setFps] = useState('');
@@ -185,7 +188,7 @@ export function SoundStickerStudio() {
 
   return (
     <Workspace>
-      <Panel title="Add your media">
+      <Panel title={ar ? 'أضف ملفاتك' : 'Add your media'}>
         <form className="tool-form" onSubmit={(event) => {
           event.preventDefault();
           if (!image || !audio) return;
@@ -199,18 +202,20 @@ export function SoundStickerStudio() {
             } finally { await runtime.dispose(); }
           });
         }}>
-          <FileField label="Image, GIF, WebP, or video" accept={imageFormats} value={image} onChange={(value) => { setImage(value); job.reset(); }} />
-          <FileField label="Sound clip" accept={audioFormats} value={audio} onChange={(value) => { setAudio(value); job.reset(); }} />
-          <label className="tool-field">Frame rate (optional)
-            <input type="number" min="1" max="30" placeholder="Keep source timing" value={fps} onChange={(event) => { setFps(event.target.value); job.reset(); }} />
+          <FileField label={ar ? 'صورة أو ملف GIF أو WebP أو فيديو' : 'Image, GIF, WebP, or video'} accept={imageFormats} value={image} onChange={(value) => { setImage(value); job.reset(); }} />
+          <FileField label={ar ? 'مقطع صوتي' : 'Sound clip'} accept={audioFormats} value={audio} onChange={(value) => { setAudio(value); job.reset(); }} />
+          <label className="tool-field">{ar ? 'عدد الإطارات في الثانية (اختياري)' : 'Frame rate (optional)'}
+            <input type="number" min="1" max="30" placeholder={ar ? 'الاحتفاظ بالتوقيت الأصلي' : 'Keep source timing'} value={fps} onChange={(event) => { setFps(event.target.value); job.reset(); }} />
           </label>
-          <RunButton label="Make sound sticker" running={job.running} disabled={!image || !audio} />
+          <RunButton label={ar ? 'إنشاء ملصق بصوت' : 'Make sound sticker'} running={job.running} disabled={!image || !audio} />
           <ToolError error={job.error} />
         </form>
       </Panel>
-      <Panel title="Preview and export">
+      <Panel title={ar ? 'المعاينة والتنزيل' : 'Preview and export'}>
         {job.result ? <SoundResult key={job.result.elapsedMs} result={job.result} /> :
-          <p className="tools-empty" role="status">{job.running ? 'Rendering the sticker and preparing its audio…' : 'Choose an image and a sound clip to preview your sticker.'}</p>}
+          <p className="tools-empty" role="status">{ar
+            ? (job.running ? 'جارٍ تجهيز الملصق والصوت…' : 'اختر صورة ومقطعًا صوتيًا لمعاينة الملصق.')
+            : job.running ? 'Rendering the sticker and preparing its audio…' : 'Choose an image and a sound clip to preview your sticker.'}</p>}
       </Panel>
     </Workspace>
   );
@@ -269,13 +274,15 @@ export function WebpInspector() {
 }
 
 export function VoiceNoteConverter() {
+  const locale = useLocale();
+  const ar = locale === 'ar';
   const [file, setFile] = useState<File | null>(null);
   const job = useToolJob<StickerAudio>();
   const blob = useMemo(() => job.result && new Blob([new Uint8Array(job.result.bytes)], { type: job.result.mime }), [job.result]);
   const url = useBlobUrl(blob);
   return (
     <Workspace>
-      <Panel title="Choose an audio file">
+      <Panel title={ar ? 'اختر ملفًا صوتيًا' : 'Choose an audio file'}>
         <form className="tool-form" onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
@@ -287,18 +294,29 @@ export function VoiceNoteConverter() {
             finally { await runtime.dispose(); }
           });
         }}>
-          <FileField label="Audio file" accept={audioFormats} value={file} onChange={(value) => { setFile(value); job.reset(); }} />
-          <RunButton label="Convert to Ogg Opus" disabled={!file} running={job.running} />
+          <FileField label={ar ? 'ملف صوتي' : 'Audio file'} accept={audioFormats} value={file} onChange={(value) => { setFile(value); job.reset(); }} />
+          <RunButton label={ar ? 'تحويل إلى Ogg Opus' : 'Convert to Ogg Opus'} disabled={!file} running={job.running} />
           <ToolError error={job.error} />
         </form>
       </Panel>
-      <Panel title="Voice note">
+      <Panel title={ar ? 'رسالة صوتية' : 'Voice note'}>
         {job.result && url ? <>
-          <audio controls src={url} preload="metadata" aria-label="Converted voice note" />
-          <Facts values={ [['Format', 'Mono Ogg Opus · 48 kHz'], ['File size', sizeLabel(job.result.bytes.length)]] } />
-          <div><DownloadButton href={url} filename="voice-note.ogg" label="Download voice note" /></div>
-          <p>To send it in a chat, use <a href="/docs/guides/media#voice-notes">open-wa’s voice note method</a>.</p>
-        </> : <p className="tools-empty" role="status">{job.running ? 'Converting your audio…' : 'Your converted audio and download will appear here.'}</p>}
+          <audio controls src={url} preload="metadata" aria-label={ar ? 'الرسالة الصوتية بعد التحويل' : 'Converted voice note'} />
+          <Facts values={ [[ar ? 'الصيغة' : 'Format', 'Mono Ogg Opus · 48 kHz'], [ar ? 'حجم الملف' : 'File size', sizeLabel(job.result.bytes.length)]] } />
+          <div><DownloadButton href={url} filename="voice-note.ogg" label={ar ? 'تنزيل الرسالة الصوتية' : 'Download voice note'} /></div>
+          <p><a
+            href={localizePath('/docs/build/send-voice-note', locale)}
+            onClick={() => recordGrowthEvent({ event: 'guide_next_step_click', source: 'voice_converter', target: 'voice_note', locale })}
+          >{{
+            en: 'Send a voice note with open-wa',
+            ar: 'إرسال رسالة صوتية باستخدام open-wa',
+            id: 'Kirim pesan suara dengan open-wa',
+            es: 'Envía una nota de voz con open-wa',
+            'pt-br': 'Envie uma mensagem de voz com open-wa',
+          }[locale]}</a></p>
+        </> : <p className="tools-empty" role="status">{ar
+          ? (job.running ? 'جارٍ تحويل الصوت…' : 'سيظهر الملف هنا للاستماع إليه وتنزيله.')
+          : job.running ? 'Converting your audio…' : 'Your converted audio and download will appear here.'}</p>}
       </Panel>
     </Workspace>
   );

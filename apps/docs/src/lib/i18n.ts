@@ -7,7 +7,7 @@ import { defineI18nUI } from 'fumadocs-ui/i18n';
  * `meta.<code>.json` (the fumadocs dot parser). See apps/docs/I18N.md.
  */
 export const i18n = defineI18n({
-  languages: ['en', 'id', 'pt-br', 'es'],
+  languages: ['en', 'id', 'pt-br', 'es', 'ar'],
   defaultLanguage: 'en',
   hideLocale: 'default-locale',
   parser: 'dot',
@@ -21,6 +21,7 @@ export const TRANSLATED_LOCALES = i18n.languages.filter((lang) => lang !== DEFAU
 /** BCP 47 tags for `<html lang>` and `hreflang`. */
 export const LOCALE_TAGS: Record<Locale, string> = {
   en: 'en',
+  ar: 'ar',
   id: 'id',
   'pt-br': 'pt-BR',
   es: 'es',
@@ -29,6 +30,7 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 /** Open Graph locale codes. */
 export const OG_LOCALES: Record<Locale, string> = {
   en: 'en_US',
+  ar: 'ar_EG',
   id: 'id_ID',
   'pt-br': 'pt_BR',
   es: 'es_LA',
@@ -64,6 +66,7 @@ export function isTranslatedPagePath(path: string, locale: string): boolean {
 
 /** Labels for our own UI outside fumadocs (switcher notice, page header). */
 export const SITE_STRINGS: Record<Locale, { untranslated: string; docs: string }> = {
+  ar: { untranslated: 'هذه الصفحة متاحة بالإنجليزية فقط حتى الآن.', docs: 'التوثيق' },
   en: { untranslated: '', docs: 'Docs' },
   id: { untranslated: 'Halaman ini belum diterjemahkan, jadi ditampilkan dalam bahasa Inggris.', docs: 'Dokumentasi' },
   'pt-br': { untranslated: 'Esta página ainda não foi traduzida, então aparece em inglês.', docs: 'Documentação' },
@@ -72,6 +75,49 @@ export const SITE_STRINGS: Record<Locale, { untranslated: string; docs: string }
 
 export const i18nUI = defineI18nUI(i18n, {
   en: { displayName: 'English' },
+  ar: {
+    displayName: 'العربية',
+    'Ask AI(AI chat button)': 'اسأل الذكاء الاصطناعي',
+    'Close Sidebar(aria-label)': 'إغلاق القائمة',
+    'Collapse Sidebar(sidebar)(aria-label)': 'طي القائمة',
+    'Copied Anchor Link(heading anchor)(aria-label)': 'تم نسخ الرابط',
+    'Copied Markdown(page actions)': 'تم نسخ نص Markdown',
+    'Copied Text(code block)(aria-label)': 'تم نسخ النص',
+    'Copy Anchor Link(heading anchor)(aria-label)': 'نسخ رابط القسم',
+    'Copy Markdown(page actions)': 'نسخ بصيغة Markdown',
+    'Dark(theme switcher)(aria-label)': 'داكن',
+    'Default(type table)': 'القيمة الافتراضية',
+    'Edit on GitHub(edit page)': 'تعديل على GitHub',
+    'Hide Sidebar(sidebar)': 'إخفاء القائمة',
+    'Last updated on(page footer)': 'آخر تحديث',
+    'Light(theme switcher)(aria-label)': 'فاتح',
+    'No Headings(table of contents)': 'لا توجد عناوين',
+    'Open(page actions)': 'فتح',
+    'Page Not Found(404 not found page)': 'تعذّر العثور على الصفحة',
+    'Parameters(type table)': 'المعاملات',
+    'Returns(type table)': 'القيمة المُعادة',
+    'Search failed(search dialog)': 'تعذّر البحث',
+    'Show Sidebar(sidebar)': 'إظهار القائمة',
+    'Skip to Content(skip link)': 'الانتقال إلى المحتوى',
+    'System(theme switcher)(aria-label)': 'النظام',
+    'Table of Contents(inline table of contents)': 'المحتويات',
+    'Toggle Theme(theme switcher)(aria-label)': 'تغيير المظهر',
+    'Type(type table)': 'النوع',
+    'View as Markdown(page actions)': 'عرض بصيغة Markdown',
+    'Choose a language(language switcher)': 'اختر اللغة',
+    'On this page(table of contents)': 'في هذه الصفحة',
+    'Search(search dialog)': 'بحث',
+    'Search(search trigger)': 'بحث',
+    'Open Search(search trigger)(aria-label)': 'فتح البحث',
+    'Close Search(search dialog)(aria-label)': 'إغلاق البحث',
+    'Open Sidebar(sidebar)(aria-label)': 'فتح القائمة',
+    'Close Sidebar(sidebar)(aria-label)': 'إغلاق القائمة',
+    'Previous Page(pagination)': 'الصفحة السابقة',
+    'Next Page(pagination)': 'الصفحة التالية',
+    'Copy Text(code block)(aria-label)': 'نسخ النص',
+    'No results found(search dialog)': 'لا توجد نتائج',
+    'Back to Home(404 not found page)': 'العودة إلى الرئيسية',
+  },
   id: {
     displayName: 'Bahasa Indonesia',
     'Ask AI(AI chat button)': 'Tanya AI',

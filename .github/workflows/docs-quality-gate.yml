@@ -67,7 +67,7 @@ jobs:
           # Translations (page.<lang>.mdx) mirror their English page, which these
           # checks cover; their wording can't match the English allow-list, and
           # `pnpm --filter docs i18n:check` keeps their code identical to English.
-          translations=(--exclude='*.id.mdx' --exclude='*.pt-br.mdx' --exclude='*.es.mdx')
+          translations=(--exclude='*.id.mdx' --exclude='*.pt-br.mdx' --exclude='*.es.mdx' --exclude='*.ar.mdx')
 
           # 2. (Retired) --mcp used to be rejected here because the CLI ignored it.
           #    packages/wa-automate/src/cli-runtime.ts parses it into mcp.enabled

@@ -27,6 +27,15 @@ const jobs = [
   { href: DOCS_PATHS.goToProduction, icon: Rocket },
 ] as const;
 
+const arabicJobs = [
+  { href: '/docs/tools/sound-sticker-studio', icon: BellRing },
+  { href: '/docs/build/sound-sticker-reply', icon: Inbox },
+  { href: '/docs/build/send-voice-note', icon: Headset },
+  { href: '/docs/build/community-admins', icon: ShieldCheck },
+  { href: '/docs/build/group-mentions', icon: Terminal },
+  { href: '/docs/tools/voice-note-converter', icon: Rocket },
+];
+
 const lookups = [
   DOCS_PATHS.referenceClient,
   DOCS_PATHS.sendMessage,
@@ -81,6 +90,27 @@ const COPY: Record<Locale, HubCopy> = {
     licenseText:
       'Interactive messages and some other methods need a Restricted or Insiders key. See which features require a key.',
     licenseLink: 'See license options',
+  },
+  ar: {
+    title: 'دليل واجهة واتساب للمطورين',
+    intro: 'شغّل open-wa على خادمك واربط حسابك بواتساب. اختر أحد الأمثلة لتبدأ.',
+    quickstart: 'دليل البدء السريع',
+    source: 'الكود على GitHub',
+    jobsTitle: 'ماذا تريد أن تبني؟',
+    jobs: [
+      ['إنشاء ملصق بصوت', 'اجمع صورة أو فيديو مع تسجيل قصير في المتصفح.'],
+      ['الرد التلقائي بملصق', 'أرسل ملصقًا عندما يطلبه العميل في محادثة خاصة.'],
+      ['إرسال رسالة صوتية', 'حوّل تسجيل MP3 إلى رسالة صوتية في واتساب.'],
+      ['مراجعة مشرفي المجتمع', 'اعرف عدد المشرفين في كل مجموعة مرتبطة.'],
+      ['الإشارة إلى عضو', 'اقتبس رسالة عضو وأشر إليه في الرد.'],
+      ['تحويل تسجيل صوتي', 'جهّز ملف Ogg Opus في المتصفح.'],
+    ],
+    choice: (easyApi, sdk) => <>استخدم <a href={easyApi}>Easy API</a> عبر HTTP أو <a href={sdk}>مكتبة Node.js</a> داخل تطبيقك.</>,
+    lookupsLabel: 'المراجع',
+    lookups: ['مرجع API', 'إرسال الرسائل', 'استقبال Webhooks', 'الجلسات وتسجيل الدخول', 'التكاملات', 'الإعدادات وسطر الأوامر'],
+    licenseTitle: 'متى تحتاج إلى ترخيص؟',
+    licenseText: 'يمكنك الرد بنص في محادثة قائمة مجانًا. تحتاج إلى ترخيص لبدء محادثة جديدة أو إرسال أزرار تفاعلية.',
+    licenseLink: 'الأسعار والتراخيص',
   },
   'pt-br': {
     title: 'Documentação da API de mensagens',
@@ -228,7 +258,7 @@ export function DocsHomepage() {
       <section className="docs-hub-jobs" aria-labelledby="docs-hub-jobs-title">
         <h2 id="docs-hub-jobs-title">{copy.jobsTitle}</h2>
         <div className="docs-hub-job-grid">
-          {jobs.map((job, index) => {
+          {(locale === 'ar' ? arabicJobs : jobs).map((job, index) => {
             const [title, description] = copy.jobs[index];
             return (
               <a href={link(job.href)} key={job.href}>

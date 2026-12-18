@@ -1,0 +1,51 @@
+---
+title: "Tandai anggota dalam balasan grup"
+seoTitle: "Cara tag orang di grup WA dengan SocketClient | open-wa"
+description: "Kutip pesan !help dari anggota grup WhatsApp dan tandai pengirimnya. Skrip Bun ini terhubung ke sesi Easy API yang sudah berjalan."
+sourceHash: 58754325162c8e4a2e3b873a8744e2c42f000c6f
+---
+
+# Tandai anggota dalam balasan grup
+
+Kutip pesan !help dari anggota grup WhatsApp dan tandai pengirimnya. Skrip Bun ini terhubung ke sesi Easy API yang sudah berjalan.
+
+## Sebelum memulai [#before-you-start]
+
+Jalankan [Easy API](/docs/getting-started/easy-api) dengan open-wa 5.14.2 atau yang lebih baru. Gunakan [SocketClient](/docs/guides/socket-client) 5.15.1 atau yang lebih baru. Isi `WA_GROUP_ID` dengan [ID grup](/docs/guides/chatid-primer), `EASY_API_URL` dengan URL server, dan `WA_API_KEY` dengan kuncinya.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+## Jalankan skrip [#run-the-script]
+
+Simpan kode ini sebagai `mention.mjs`.
+
+```js title="mention.mjs"
+import { SocketClient } from '@open-wa/socket-client';
+
+const { WA_GROUP_ID, WA_API_KEY, EASY_API_URL } = Bun.env;
+if (!WA_GROUP_ID?.endsWith('@g.us')) throw new Error('Set WA_GROUP_ID');
+
+const client = await SocketClient.connect(EASY_API_URL ?? 'http://localhost:8080', WA_API_KEY);
+await client.onMessage(async (message) => {
+  if (message.fromMe || !message.isGroupMsg || message.chatId !== WA_GROUP_ID) return;
+  if (message.type !== 'chat' || message.body.trim() !== '!help' || !message.author) return;
+  try {
+    await client.sendReplyWithMentions({
+      to: message.chatId,
+      content: 'Thanks, the team will follow up.',
+      replyMessageId: message.id,
+      mentions: [message.author],
+    });
+  } catch {
+    console.error('Check the group before retrying.');
+  }
+});
+```
+
+```bash
+bun mention.mjs
+```
+
+Kirim `!help` dari akun anggota lain. Balasan dikirim ke `chatId`. Masukkan ID kontak pengirim di array `mentions`. Bot tidak membalas jika pengirim tidak diketahui. Lihat [tag dan sebutan](/docs/guides/messages#mentions).

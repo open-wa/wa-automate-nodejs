@@ -1,0 +1,33 @@
+---
+title: صانع الملصقات الصوتية
+sidebarTitle: ملصقات بصوت
+seoTitle: "صانع ملصقات واتساب بصوت من الصور والفيديو | open-wa"
+description: اصنع ملصق واتساب بصوت من صورة أو فيديو وتسجيل قصير. عاين النتيجة في متصفحك ونزّل الملفات ومثال الإرسال.
+sourceHash: d320b2243e532ad4a69f10dc509a8d905bbd9602
+---
+
+# صانع ملصقات واتساب بصوت
+
+## كيف أصنع ملصق واتساب بصوت؟ [#how-do-i-make-a-whatsapp-sticker-with-sound]
+
+اختر صورة أو رسمًا متحركًا أو فيديو، ثم أضف مقطعًا صوتيًا قصيرًا. اضغط على **إنشاء ملصق بصوت** لمعاينة النتيجة. نزّل ملفي الصورة والصوت أو اختر ملف ZIP للحصول على مثال يعمل مع Bun.
+
+قد تختلف مدة كل إطار في ملف WebP المتحرك. راجع التوقيت في [أداة فحص WebP](/docs/tools/webp-inspector).
+
+## كيف أرسل الملصق؟ [#how-do-i-send-the-sticker]
+
+تجهز الأداة الملفات داخل المتصفح. فك الضغط عن الملف، ثم نفّذ `bun add @open-wa/wa-automate` داخل المجلد. ضع معرّف محادثة قائمة تتحكم فيها في `WA_CHAT_ID` ثم نفّذ `bun send.ts` واربط الحساب عند الطلب.
+
+للإرسال من Node.js، ثبّت المكتبة ثم [اربط حسابك](/docs/getting-started/custom-code). استخدم الكود التالي داخل التطبيق مع الجلسة المرتبطة `client` ومعرّف المحادثة `chatId` من مجلد الملفات.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+إذا كان اسم الملف `sound.m4a` فاستخدم هذا الاسم في `audio`. راجع [دليل الملصقات](/docs/guides/media#send-a-sound-sticker) لأمثلة الفيديو وHTTP.
+
+[برمجة الرد التلقائي بملصق صوتي](/docs/build/sound-sticker-reply)

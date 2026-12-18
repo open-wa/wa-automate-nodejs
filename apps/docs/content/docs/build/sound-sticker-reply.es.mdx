@@ -1,0 +1,47 @@
+---
+title: "Responder con un sticker con sonido"
+seoTitle: "Respuesta automática con stickers de WhatsApp con sonido en Bun | open-wa"
+description: "Envía un sticker con sonido cuando un cliente escribe STICKER en un chat privado de WhatsApp. El bot ignora los grupos y los demás mensajes."
+sourceHash: 9f6c22ced6b38ad9e2e9cf127e7307f1a66fe204
+---
+
+# Responder con un sticker con sonido
+
+Envía un sticker con sonido cuando un cliente escribe STICKER en un chat privado de WhatsApp. El bot ignora los grupos y los demás mensajes.
+
+## Antes de empezar [#before-you-start]
+
+Descarga el ZIP de [Sound Sticker Studio](/docs/tools/sound-sticker-studio) y descomprímelo. Usa Bun en esa carpeta. Si contiene `sound.m4a`, sustituye `sound.ogg` en el script. La respuesta es gratuita porque el cliente inicia el chat.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Ejecuta el script [#run-the-script]
+
+Guarda el código en `sticker.mjs`.
+
+```js title="sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'shop' });
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg || message.type !== 'chat') return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.body.trim().toUpperCase() !== 'STICKER') return;
+  try {
+    await client.sendSticker(message.from, './sticker.webp', {
+      audio: './sound.ogg',
+      quotedMsgId: message.id,
+    });
+  } catch {
+    console.error('Check the chat before sending again.');
+  }
+});
+```
+
+```bash
+bun sticker.mjs
+```
+
+[Vincula la cuenta de la tienda](/docs/getting-started/custom-code). Envía `STICKER` desde otra cuenta. La respuesta cita tu mensaje. Toca el sticker para escuchar el sonido. Si la cuenta emisora no admite esta función, `sendSticker` devuelve un error. Consulta las [opciones y los límites de audio](/docs/guides/media#send-a-sound-sticker).

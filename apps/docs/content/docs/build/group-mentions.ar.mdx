@@ -1,0 +1,51 @@
+---
+title: "الإشارة إلى عضو عند الرد في مجموعة"
+seoTitle: "طريقة عمل منشن في مجموعة واتساب باستخدام SocketClient | open-wa"
+description: "اقتبس رسالة المساعدة التي تحتوي على الأمر !help وأشر إلى مرسلها في الرد. يتصل البرنامج بجلسة Easy API قائمة عبر Bun."
+sourceHash: 58754325162c8e4a2e3b873a8744e2c42f000c6f
+---
+
+# الإشارة إلى عضو عند الرد في مجموعة
+
+اقتبس رسالة المساعدة التي تحتوي على الأمر !help وأشر إلى مرسلها في الرد. يتصل البرنامج بجلسة Easy API قائمة عبر Bun.
+
+## قبل البدء [#before-you-start]
+
+شغّل [Easy API](/docs/getting-started/easy-api) بالإصدار 5.14.2 أو أحدث من open-wa. استخدم [SocketClient](/docs/guides/socket-client) بالإصدار 5.15.1 أو أحدث. ضع [معرّف المجموعة](/docs/guides/chatid-primer) في `WA_GROUP_ID` وعنوان الخادم في `EASY_API_URL` ومفتاحه في `WA_API_KEY`.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+## تشغيل البرنامج [#run-the-script]
+
+احفظ الكود باسم `mention.mjs`.
+
+```js title="mention.mjs"
+import { SocketClient } from '@open-wa/socket-client';
+
+const { WA_GROUP_ID, WA_API_KEY, EASY_API_URL } = Bun.env;
+if (!WA_GROUP_ID?.endsWith('@g.us')) throw new Error('Set WA_GROUP_ID');
+
+const client = await SocketClient.connect(EASY_API_URL ?? 'http://localhost:8080', WA_API_KEY);
+await client.onMessage(async (message) => {
+  if (message.fromMe || !message.isGroupMsg || message.chatId !== WA_GROUP_ID) return;
+  if (message.type !== 'chat' || message.body.trim() !== '!help' || !message.author) return;
+  try {
+    await client.sendReplyWithMentions({
+      to: message.chatId,
+      content: 'Thanks, the team will follow up.',
+      replyMessageId: message.id,
+      mentions: [message.author],
+    });
+  } catch {
+    console.error('Check the group before retrying.');
+  }
+});
+```
+
+```bash
+bun mention.mjs
+```
+
+أرسل `!help` من حساب عضو آخر. يذهب الرد إلى `chatId` وتحتوي قائمة `mentions` على معرّف المرسل. يتجاهل البوت الرسالة إذا غاب معرّف المرسل. راجع [الإشارات داخل الرسائل](/docs/guides/messages#mentions).

@@ -62,6 +62,8 @@ A video note shows as a circle. Supply a square MP4 of 60 seconds or less; video
 
 Use the [voice note converter](/docs/tools/voice-note-converter) to prepare a mono Ogg Opus file in your browser.
 
+[Send an MP3 as a WhatsApp voice note](/docs/build/send-voice-note)
+
 ```ts
 await client.sendPtt(chatId, './reply.mp3');
 await client.sendPtt(chatId, './voice.ogg', { quotedMsgId: messageId });
@@ -176,6 +178,8 @@ H.264 MP4 and WebM videos work everywhere. The session's browser usually can't r
 ### Send a sound sticker
 
 Use [Sound Sticker Studio](/docs/tools/sound-sticker-studio) to prepare a WebP and audio clip, or check an existing animation in the [Animated WebP inspector](/docs/tools/webp-inspector).
+
+[Reply automatically with a sound sticker](/docs/build/sound-sticker-reply)
 
 To send a sound sticker from a Node.js app, install the open-wa SDK.
 

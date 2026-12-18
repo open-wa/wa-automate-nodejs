@@ -2,7 +2,7 @@
 title: Tipos de mensaje y eventos
 seoTitle: "Tipos de mensaje de WhatsApp y eventos de entrega | open-wa"
 description: "Conoce los campos de un mensaje de WhatsApp, los tipos que puedes enviar (respuestas, menciones, adjuntos, álbumes, encuestas y ubicaciones) y los eventos de seguimiento de entrega en Node.js."
-sourceHash: 2091421e0368da3700dbbec06b75c0350f745d31
+sourceHash: 046a97224ffdaf1a8e95c059ede18338446606c3
 ---
 
 # Tipos de mensaje y eventos
@@ -84,6 +84,8 @@ await client.sendText(chatId, '~cancelled~ ```monospace```');
 ```
 
 ## Menciones [#mentions]
+
+[Responde a un mensaje de grupo y menciona a su autor](/docs/build/group-mentions)
 
 [`sendTextWithMentions`](/docs/reference/client/messages#sendtextwithmentions) menciona a todas las personas que etiquetas en el texto. Escribe cada etiqueta con `@` seguido del número de la persona. WhatsApp la muestra con el nombre de esa persona:
 

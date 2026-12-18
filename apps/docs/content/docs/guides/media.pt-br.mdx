@@ -2,7 +2,7 @@
 title: "Enviar e receber mídia"
 seoTitle: "Enviar imagens, áudios e figurinhas com som no WhatsApp | open-wa"
 description: "Envie imagens, vídeos, áudios, documentos, figurinhas com som, mídia de visualização única e mensagens de vídeo pela API do WhatsApp. Salve também a mídia que você recebe."
-sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
+sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
 ---
 
 # Enviar e receber mídia
@@ -62,6 +62,8 @@ A mensagem de vídeo aparece em um círculo. Use um MP4 quadrado de até 60 segu
 ## Mensagens de voz [#voice-notes]
 
 Use o [conversor de mensagens de voz](/docs/tools/voice-note-converter) para preparar um arquivo Ogg Opus mono no navegador.
+
+[Envie um MP3 como mensagem de voz no WhatsApp](/docs/build/send-voice-note)
 
 ```ts
 await client.sendPtt(chatId, './reply.mp3');
@@ -177,6 +179,8 @@ Vídeos MP4 com H.264 e vídeos WebM funcionam em todos os ambientes. O navegado
 ### Envie uma figurinha com som [#send-a-sound-sticker]
 
 Use o [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para preparar um WebP e um trecho de áudio ou confira uma animação pronta no [inspetor de WebP animado](/docs/tools/webp-inspector).
+
+[Responda automaticamente com uma figurinha com som](/docs/build/sound-sticker-reply)
 
 Para enviar uma figurinha com som de um aplicativo Node.js, instale o SDK do open-wa.
 

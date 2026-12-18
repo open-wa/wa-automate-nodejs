@@ -214,7 +214,7 @@ function remarkBracketLinks() {
     };
 }
 
-const TRANSLATION_FILE = /\.(id|pt-br|es)\.mdx$/;
+const TRANSLATION_FILE = /\.(id|pt-br|es|ar)\.mdx$/;
 
 /**
  * In a translation (`page.<lang>.mdx`), point internal docs links at the same

@@ -1,7 +1,7 @@
 ---
 title: Inicia sesión y mantenla activa
 description: Vincula una cuenta de WhatsApp, conserva el inicio de sesión tras reiniciar y comprueba que la sesión esté lista antes de enviar mensajes.
-sourceHash: 67dca255e781863bad954ef32d586120a85bb3b4
+sourceHash: eb13a9cd8db58597e664aeee72e636dd592243c7
 ---
 
 # Inicia sesión y mantenla activa
@@ -47,6 +47,8 @@ curl -sS http://localhost:8080/health
 `/health` es público y puede contener el QR code actual. Mantén el servidor en localhost o en una red privada. Vuelve a comprobar el estado tras cada reinicio. El proceso puede estar en ejecución mientras WhatsApp sigue desconectado.
 
 ## Recupera una sesión [#recover-a-session]
+
+Si al reiniciar vuelve a aparecer un código QR y se repite el aviso `session_checkpoint_save_failed`, actualiza open-wa a la versión 5.15.2 o posterior antes de volver a vincular la cuenta. Revisa el paso que indica el aviso. Usa el mismo `sessionId` y asegúrate de que el proceso pueda escribir en una carpeta persistente en `sessionDataPath` (Easy API: `WA_SESSION_DATA_PATH`). No compartas el contenido del archivo.
 
 Si se cierra el navegador o termina el proceso de Node.js, vuelve a iniciar con el mismo ID de sesión desde el mismo directorio. open-wa restaura el inicio de sesión desde el archivo de sesión. Vuelve a vincular la cuenta si desvinculaste el dispositivo desde el teléfono, si falta el archivo o si se agota el tiempo de espera del inicio de sesión.
 

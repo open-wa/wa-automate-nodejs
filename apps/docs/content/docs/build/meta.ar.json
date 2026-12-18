@@ -1,0 +1,23 @@
+{
+  "title": "وصفات برمجية",
+  "icon": "Hammer",
+  "pages": [
+    "send-otp",
+    "booking-confirmation",
+    "support-bot",
+    "whatsapp-bot-python",
+    "send-whatsapp-message-php",
+    "order-notifications",
+    "lead-capture",
+    "group-moderation",
+    "team-alerts",
+    "sound-sticker-reply",
+    "send-voice-note",
+    "community-admins",
+    "group-mentions",
+    "sound-sticker-reply",
+    "send-voice-note",
+    "community-admins",
+    "group-mentions"
+  ]
+}

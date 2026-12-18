@@ -232,6 +232,8 @@ const clientLoader = browserCollections.docs.createClientLoader<{
         {tool?.id === 'message-studio' && <MessageStudioFrame />}
         {tool && tool.id !== 'message-studio' && <ToolWorkbench id={tool.id} />}
         <DocsBody
+          lang={translated ? locale : 'en'}
+          dir={translated && locale === 'ar' ? 'rtl' : 'ltr'}
           className="pb-20 sm:pb-0"
           onClickCapture={growthGuide ? (event) => recordGuideLink(growthGuide, locale, event.target) : undefined}
         >

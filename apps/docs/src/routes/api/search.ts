@@ -20,6 +20,7 @@ const server = createFromSource(searchSource, {
     id: 'indonesian',
     'pt-br': 'portuguese',
     es: 'spanish',
+    ar: 'arabic',
   },
 });
 

@@ -67,6 +67,8 @@ running process doesn't mean WhatsApp reconnected.
 
 ## Recover a session
 
+If a QR code returns after a restart and you see repeated `session_checkpoint_save_failed` warnings, update open-wa to 5.15.2 or later before you link again. Check the step in the warning. Use the same `sessionId` and make sure the process can write to a persistent folder at `sessionDataPath` (Easy API: `WA_SESSION_DATA_PATH`). Keep the file contents private.
+
 If the browser or the Node.js process exits, start again with the same session
 ID from the same directory. open-wa restores the login from the session file. If the phone
 unlinked the device, the session file is missing, or login times out, link the

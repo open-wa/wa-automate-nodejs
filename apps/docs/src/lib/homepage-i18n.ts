@@ -416,6 +416,7 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   'pt-br': 'Português',
   id: 'Bahasa Indonesia',
   es: 'Español',
+  ar: 'العربية',
 };
 
 /** The other homepages, for the footer: English plus every translated one except `current`. */

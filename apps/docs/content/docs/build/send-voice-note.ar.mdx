@@ -1,0 +1,43 @@
+---
+title: "إرسال ملف MP3 كرسالة صوتية"
+seoTitle: "تحويل MP3 إلى رسالة صوتية في واتساب وإرسالها عبر sendPtt | open-wa"
+description: "أرسل تسجيلًا كرسالة صوتية في واتساب عبر Bun. يحوّل متصفح الجلسة ملفات MP3 وM4A وWAV إلى Ogg Opus أحادي القناة."
+sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+---
+
+# إرسال ملف MP3 كرسالة صوتية
+
+أرسل تسجيلًا كرسالة صوتية في واتساب عبر Bun. يحوّل متصفح الجلسة ملفات MP3 وM4A وWAV إلى Ogg Opus أحادي القناة.
+
+## قبل البدء [#before-you-start]
+
+استخدم Chrome مع الإصدار 5.14.2 أو أحدث من open-wa. ضع `reply.mp3` في مجلد المشروع. اضبط `WA_CHAT_ID` على [المعرّف الكامل](/docs/guides/chatid-primer) لمحادثة قائمة تتحكم فيها. حد التحويل 20 ميغابايت و10 دقائق.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## تشغيل البرنامج [#run-the-script]
+
+احفظ الكود باسم `voice.mjs`.
+
+```js title="voice.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = Bun.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid|g\.us)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'voice' });
+try {
+  await client.sendPtt(to, './reply.mp3');
+  console.log('Voice note submitted');
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun voice.mjs
+```
+
+[اربط حسابك](/docs/getting-started/custom-code) عند الطلب. يرسل البرنامج تسجيلًا واحدًا في كل تشغيل. إذا كان المتصفح لا يدعم الترميز، استخدم [محوّل الرسائل الصوتية](/docs/tools/voice-note-converter) أولًا وعدّل المسار ليشير إلى ملف `.ogg` الذي نزّلته. لإرسال مرفق صوتي عادي استخدم [sendAudio](/docs/guides/media#voice-notes).

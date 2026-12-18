@@ -1,0 +1,53 @@
+---
+title: "Contar administradores por grupo"
+seoTitle: "Ver administradores por grupo em uma comunidade do WhatsApp | open-wa"
+description: "Identifique grupos vinculados com um único administrador. O relatório mostra nomes de grupos e contagens sem exibir números de telefone ou alterar os grupos."
+sourceHash: 7309d98fb17aa51daea317360f8499fb7bdb4a65
+---
+
+# Contar administradores por grupo
+
+Identifique grupos vinculados com um único administrador. O relatório mostra nomes de grupos e contagens sem exibir números de telefone ou alterar os grupos.
+
+## Antes de começar [#before-you-start]
+
+Use o Bun e o open-wa 5.15.0 ou posterior. Defina `WA_LICENSE_KEY` com uma [chave Insiders ou Restricted](/docs/licensing/pricing) do número vinculado. Escolha uma conta com acesso às [comunidades](/docs/guides/communities).
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Execute o script [#run-the-script]
+
+Salve o código em `admins.mjs`.
+
+```js title="admins.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const licenseKey = Bun.env.WA_LICENSE_KEY;
+if (!licenseKey) throw new Error('Set WA_LICENSE_KEY');
+const client = await create({ sessionId: 'community', licenseKey });
+try {
+  const ids = await client.getAllCommunities();
+  if (!ids.length) console.log('No visible communities');
+  for (const id of ids) {
+    const info = await client.getCommunityInfo(id);
+    const rows = await client.getCommunityAdminIds(id);
+    const counts = new Map(rows.filter(row => row.subgroup)
+      .map(row => [row.id, new Set(row.admins).size]));
+    console.log(info.subject);
+    console.table(info.subGroups.map(group => ({
+      group: group.subject,
+      admins: counts.get(group.id) ?? 'unknown',
+    })));
+  }
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun admins.mjs
+```
+
+[Vincule sua conta](/docs/getting-started/custom-code) se necessário. Confira os grupos com um só administrador. O valor `unknown` indica que faltam dados do subgrupo. Confira o grupo no WhatsApp antes de alterar funções. Mantenha o relatório privado.

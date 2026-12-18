@@ -2,7 +2,7 @@
 title: Kirim dan terima media
 seoTitle: "Kirim gambar, video, dokumen, dan stiker WhatsApp | open-wa"
 description: "Kirim gambar, video, audio, dokumen, stiker bersuara, media sekali lihat, dan pesan video lewat API WhatsApp, lalu simpan media yang Anda terima."
-sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
+sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
 ---
 
 # Kirim dan terima media
@@ -62,6 +62,8 @@ Pesan video tampil dalam lingkaran. Gunakan MP4 persegi dengan durasi paling lam
 ## Pesan suara [#voice-notes]
 
 Gunakan [konverter pesan suara](/docs/tools/voice-note-converter) untuk menyiapkan file Ogg Opus mono di browser.
+
+[Kirim MP3 sebagai pesan suara WhatsApp](/docs/build/send-voice-note)
 
 ```ts
 await client.sendPtt(chatId, './reply.mp3');
@@ -177,6 +179,8 @@ Video MP4 H.264 dan WebM berfungsi di semua browser. Browser sesi biasanya tidak
 ### Kirim stiker bersuara [#send-a-sound-sticker]
 
 Gunakan [Sound Sticker Studio](/docs/tools/sound-sticker-studio) untuk menyiapkan WebP dan klip audio. Gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector) untuk memeriksa animasi yang sudah ada.
+
+[Balas otomatis dengan stiker bersuara](/docs/build/sound-sticker-reply)
 
 Untuk mengirim stiker bersuara dari aplikasi Node.js, instal SDK open-wa.
 

@@ -1,7 +1,7 @@
 ---
 title: "Login dan pertahankan sesi"
 description: "Tautkan akun WhatsApp, simpan data login saat proses dimulai ulang, dan pastikan sesi siap sebelum mengirim pesan."
-sourceHash: 67dca255e781863bad954ef32d586120a85bb3b4
+sourceHash: eb13a9cd8db58597e664aeee72e636dd592243c7
 ---
 
 # Login dan pertahankan sesi
@@ -47,6 +47,8 @@ curl -sS http://localhost:8080/health
 Endpoint `/health` bisa diakses tanpa autentikasi dan dapat memuat QR code saat ini. Jalankan server di localhost atau jaringan privat. Periksa lagi kesiapan sesi setiap kali proses dimulai ulang. Proses bisa berjalan sebelum WhatsApp tersambung kembali.
 
 ## Pulihkan sesi [#recover-a-session]
+
+Jika kode QR muncul lagi setelah proses dimulai ulang dan peringatan `session_checkpoint_save_failed` terus muncul, perbarui open-wa ke versi 5.15.2 atau lebih baru sebelum menautkan ulang akun. Periksa langkah yang disebutkan dalam peringatan. Gunakan `sessionId` yang sama dan pastikan proses dapat menulis ke folder persisten di `sessionDataPath` (Easy API: `WA_SESSION_DATA_PATH`). Rahasiakan isi file.
 
 Jika browser atau proses Node.js berhenti, jalankan lagi dari direktori yang sama dengan ID sesi yang sama. open-wa memulihkan data login dari file sesi. Tautkan ulang akun jika perangkat telah dilepas dari ponsel, file sesi hilang, atau waktu login habis.
 

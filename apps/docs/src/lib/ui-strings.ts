@@ -84,6 +84,45 @@ export type UiStrings = typeof en;
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {
   en,
+  ar: {
+    nav: {
+      createProject: 'إنشاء مشروع', docs: 'التوثيق', apiReference: 'مرجع API', tools: 'الأدوات',
+      integrations: 'التكاملات', blog: 'المدونة', resources: 'المصادر', apiExplorer: 'مستكشف API',
+      pricing: 'الأسعار', releases: 'الإصدارات', getLicense: 'الحصول على ترخيص',
+      manageLicenses: 'إدارة التراخيص', docsNavigation: 'تصفح التوثيق',
+    },
+    askAi: {
+      button: 'اسأل المساعد', title: 'اسأل عن open-wa', disclaimer: 'قد يخطئ المساعد. راجع الإجابة.',
+      close: 'إغلاق', placeholder: 'اكتب سؤالك', answering: 'جارٍ إعداد الإجابة…', abort: 'إيقاف الإجابة',
+      searching: 'جارٍ البحث…', results: (count) => `عدد النتائج: ${count}`, searchFailed: 'تعذّر البحث',
+      checking: 'جارٍ التحقق من توفر المساعد…', unavailableLabel: 'المساعد غير متاح',
+      unavailable: 'المساعد غير متاح حاليًا. استخدم البحث في التوثيق.', tryAgain: 'حاول مجددًا',
+      retry: 'إعادة المحاولة', openSearch: 'فتح البحث', openQuickstart: 'البدء السريع',
+      browseDocs: 'تصفح التوثيق', empty: 'اسأل عن هذه الصفحة أو طريقة تشغيل البرنامج.',
+    },
+    page: {
+      breadcrumb: 'مسار الصفحة', options: 'خيارات الصفحة', copyMarkdown: 'نسخ Markdown',
+      edit: 'تعديل الصفحة', viewMarkdown: 'عرض Markdown', openIn: (name) => `فتح في ${name}`,
+      askAbout: (url) => `اقرأ ${url} للإجابة عن أسئلتي.`,
+    },
+    feedback: {
+      label: 'تقييم التوثيق', question: 'هل أفادتك الصفحة؟', note: 'نرفق مسار الصفحة وإصدار التوثيق بإجابتك.',
+      submitted: (helpful) => helpful ? 'شكرًا، سجلنا أن الصفحة مفيدة.' : 'شكرًا، سجلنا أن الصفحة لم تفدك.',
+      report: 'أخبرنا بما ينقص الصفحة', yes: 'نعم', no: 'لا', sending: 'جارٍ الإرسال…',
+      tooLong: 'استغرق الحفظ وقتًا طويلًا. حاول مجددًا.', failed: 'تعذّر الحفظ. حاول مجددًا.', openIssue: 'فتح بلاغ',
+    },
+    metrics: {
+      label: 'مشاركة إحصاءات الاستخدام المجهولة',
+      note: 'نحسب فتح الأدلة ونسخ الأوامر والنقرات والملصقات المُنشأة وإرسال نموذج الشراء حسب لغة الصفحة. لا نرسل الملفات أو المحادثات أو محتوى النموذج. ينطبق اختيارك على هذا المتصفح.',
+      failed: 'تعذّر حفظ اختيارك في المتصفح.',
+    },
+    tools: {
+      categories: { All: 'الكل', Media: 'الوسائط', Messaging: 'الرسائل', Developer: 'المطورون' },
+      filter: 'تصفية حسب الفئة', find: 'البحث عن أداة', open: 'فتح الأداة',
+      sendSticker: 'إرسال الملصق عبر Node.js', empty: 'لم نجد أدوات مطابقة.',
+    },
+    copy: { copy: 'نسخ', copied: 'تم النسخ', copyCommand: 'نسخ الأمر' },
+  },
   'pt-br': {
     nav: {
       createProject: 'Criar um projeto',

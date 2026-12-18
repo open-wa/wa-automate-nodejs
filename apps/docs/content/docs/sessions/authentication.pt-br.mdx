@@ -1,7 +1,7 @@
 ---
 title: "Faça login e preserve a sessão"
 description: "Vincule uma conta do WhatsApp, preserve o login entre reinicializações e confira se a sessão está pronta antes de enviar mensagens."
-sourceHash: 67dca255e781863bad954ef32d586120a85bb3b4
+sourceHash: eb13a9cd8db58597e664aeee72e636dd592243c7
 ---
 
 # Faça login e preserve a sessão
@@ -47,6 +47,8 @@ curl -sS http://localhost:8080/health
 A rota `/health` é pública e pode conter o QR code atual. Mantenha o servidor em localhost ou em uma rede privada. Confira o estado da sessão depois de cada reinicialização, pois o processo pode estar em execução enquanto o WhatsApp ainda está desconectado.
 
 ## Recupere uma sessão [#recover-a-session]
+
+Se o código QR aparecer de novo após a reinicialização e o aviso `session_checkpoint_save_failed` se repetir, atualize o open-wa para a versão 5.15.2 ou posterior antes de vincular a conta novamente. Confira a etapa indicada no aviso. Use o mesmo `sessionId` e garanta que o processo possa gravar em uma pasta persistente em `sessionDataPath` (Easy API: `WA_SESSION_DATA_PATH`). Não compartilhe o conteúdo do arquivo.
 
 Se o navegador ou o processo Node.js encerrar, inicie-o novamente no mesmo diretório e com o mesmo ID de sessão. O open-wa restaura o login do arquivo da sessão. Vincule a conta de novo se o aparelho tiver sido desconectado pelo celular, se o arquivo da sessão estiver ausente ou se o tempo limite do login expirar.
 

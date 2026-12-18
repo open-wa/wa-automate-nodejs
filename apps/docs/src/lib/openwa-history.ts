@@ -43,7 +43,8 @@ export type OpenWaHistoryCopy = {
 
 const sourceRow = (label: string): [string, string, string] => [label, 'github.com/open-wa/wa-automate-nodejs', 'github.com/rmyndharis/OpenWA'];
 
-export const OPENWA_HISTORY: Record<Locale, OpenWaHistoryCopy> = {
+export type HistoryLocale = Exclude<Locale, 'ar'>;
+export const OPENWA_HISTORY: Record<HistoryLocale, OpenWaHistoryCopy> = {
   en: {
     title: 'OpenWA (open-wa): the original, since 2019 | open-wa',
     description:
@@ -309,7 +310,7 @@ export const OPENWA_HISTORY: Record<Locale, OpenWaHistoryCopy> = {
 /** hreflang alternates shared by /openwa and its translations. */
 export function openWaAlternates(): Array<{ hreflang: string; path: string }> {
   return [
-    ...i18n.languages.map((locale) => ({ hreflang: LOCALE_TAGS[locale], path: localizePath(OPENWA_PATH, locale) })),
+    ...i18n.languages.filter((locale) => locale !== 'ar').map((locale) => ({ hreflang: LOCALE_TAGS[locale], path: localizePath(OPENWA_PATH, locale) })),
     { hreflang: 'x-default', path: OPENWA_PATH },
   ];
 }
@@ -319,7 +320,7 @@ export function openWaAlternateLinks() {
 }
 
 /** AboutPage and FAQPage JSON-LD, with the shared project entities. */
-export function openWaSchema(locale: Locale) {
+export function openWaSchema(locale: HistoryLocale) {
   const copy = OPENWA_HISTORY[locale];
   const url = `${SITE_ORIGIN}${localizePath(OPENWA_PATH, locale)}`;
   return {

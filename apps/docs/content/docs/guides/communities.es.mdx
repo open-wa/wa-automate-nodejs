@@ -2,7 +2,7 @@
 title: "Administra comunidades con open-wa"
 seoTitle: "Administrar comunidades de WhatsApp con Node.js | open-wa"
 description: "Administra comunidades de WhatsApp con el SDK de open-wa para Node.js: lista comunidades, consulta miembros y administradores, gestiona grupos vinculados y envía stickers con sonido."
-sourceHash: cd966d69cc72f49c52aaefa4944f2fba6144b3c6
+sourceHash: d9b0bc4624bb8890589274ca83f01fdbcf81b1c5
 ---
 
 # Administra comunidades con open-wa
@@ -78,3 +78,5 @@ const messageId = await client.sendSticker(announcementGroupId, './announcement.
 ```
 
 En una comunidad con solo su propietario, con la versión 5.14.2, WhatsApp confirmó la recepción de un sticker con un clip Ogg Opus mono de dos segundos. La sesión que lo envió marcó el audio como reproducible. Queda pendiente comprobar la reproducción en el dispositivo de otro miembro.
+
+Prueba la receta → [Contar administradores por grupo](/docs/build/community-admins)

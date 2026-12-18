@@ -259,3 +259,13 @@ figure.shiki button {opacity:1;}
   .blog-index-cover {display:block;margin-top:24px;max-width:380px;}
   .prose [role="tab"] {font-size:11px;padding-inline:8px;}
 }
+
+/* Keep code and commands in execution order inside right-to-left prose. */
+html[lang="ar"] :is(pre, code, kbd, .docs-hub-command, .shiki) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+html[lang="ar"] pre {
+  text-align: left;
+}

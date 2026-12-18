@@ -1,0 +1,47 @@
+---
+title: "Balas otomatis dengan stiker bersuara"
+seoTitle: "Cara membalas chat WhatsApp dengan stiker WA bersuara di Bun | open-wa"
+description: "Kirim stiker bersuara saat pelanggan mengetik STICKER di chat pribadi WhatsApp. Bot mengabaikan grup dan pesan lain."
+sourceHash: 9f6c22ced6b38ad9e2e9cf127e7307f1a66fe204
+---
+
+# Balas otomatis dengan stiker bersuara
+
+Kirim stiker bersuara saat pelanggan mengetik STICKER di chat pribadi WhatsApp. Bot mengabaikan grup dan pesan lain.
+
+## Sebelum memulai [#before-you-start]
+
+Unduh ZIP dari [Sound Sticker Studio](/docs/tools/sound-sticker-studio) dan ekstrak isinya. Gunakan Bun di folder itu. Jika ada `sound.m4a`, ganti `sound.ogg` di skrip dengan nama tersebut. Balasan ini gratis karena pelanggan memulai chat.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Jalankan skrip [#run-the-script]
+
+Simpan kode ini sebagai `sticker.mjs`.
+
+```js title="sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'shop' });
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg || message.type !== 'chat') return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.body.trim().toUpperCase() !== 'STICKER') return;
+  try {
+    await client.sendSticker(message.from, './sticker.webp', {
+      audio: './sound.ogg',
+      quotedMsgId: message.id,
+    });
+  } catch {
+    console.error('Check the chat before sending again.');
+  }
+});
+```
+
+```bash
+bun sticker.mjs
+```
+
+[Tautkan akun toko](/docs/getting-started/custom-code). Kirim `STICKER` ke toko dari akun lain. Balasan mengutip pesan Anda. Ketuk stiker untuk memutar suara. Jika akun pengirim belum mendukung fitur ini, `sendSticker` menghasilkan error. Lihat [opsi dan batas audio](/docs/guides/media#send-a-sound-sticker).

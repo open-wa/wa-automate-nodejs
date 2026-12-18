@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { delocalizePath, localeFromPath, type Locale } from '@/lib/i18n';
 
-const locale = z.enum(['en', 'es', 'pt-br', 'id']);
+const locale = z.enum(['en', 'es', 'pt-br', 'id', 'ar']);
 const guide = z.enum([
   'mcp', 'webhooks', 'n8n', 'api_comparison', 'sound_studio', 'voice_converter',
   'media', 'communities', 'messages', 'socket_client', 'session_login',

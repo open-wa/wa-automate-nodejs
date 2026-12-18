@@ -1,0 +1,43 @@
+---
+title: "Enviar un MP3 como nota de voz"
+seoTitle: "Enviar un MP3 como nota de voz de WhatsApp con sendPtt | open-wa"
+description: "Envía una grabación como nota de voz de WhatsApp desde un script de Bun. El navegador de la sesión convierte MP3, M4A o WAV a Ogg Opus mono."
+sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+---
+
+# Enviar un MP3 como nota de voz
+
+Envía una grabación como nota de voz de WhatsApp desde un script de Bun. El navegador de la sesión convierte MP3, M4A o WAV a Ogg Opus mono.
+
+## Antes de empezar [#before-you-start]
+
+Usa open-wa 5.14.2 o posterior con Chrome. Guarda `reply.mp3` en la carpeta del proyecto. Asigna a `WA_CHAT_ID` el [ID completo](/docs/guides/chatid-primer) de un chat existente que controles. La conversión admite hasta 20 MB y 10 minutos.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Ejecuta el script [#run-the-script]
+
+Guarda el código en `voice.mjs`.
+
+```js title="voice.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = Bun.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid|g\.us)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'voice' });
+try {
+  await client.sendPtt(to, './reply.mp3');
+  console.log('Voice note submitted');
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun voice.mjs
+```
+
+[Vincula la cuenta](/docs/getting-started/custom-code) cuando se te solicite. Cada ejecución envía una grabación. Si el navegador no tiene codificador, usa primero el [conversor de notas de voz](/docs/tools/voice-note-converter). Cambia la ruta al archivo `.ogg` descargado. Para adjuntar audio, usa [sendAudio](/docs/guides/media#voice-notes).

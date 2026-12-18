@@ -1,0 +1,47 @@
+---
+title: "Responder com uma figurinha com som"
+seoTitle: "Resposta automática com figurinha com som no WhatsApp em Bun | open-wa"
+description: "Envie uma figurinha com som quando um cliente digitar STICKER em uma conversa privada do WhatsApp. O bot ignora grupos e outras mensagens."
+sourceHash: 9f6c22ced6b38ad9e2e9cf127e7307f1a66fe204
+---
+
+# Responder com uma figurinha com som
+
+Envie uma figurinha com som quando um cliente digitar STICKER em uma conversa privada do WhatsApp. O bot ignora grupos e outras mensagens.
+
+## Antes de começar [#before-you-start]
+
+Baixe o ZIP do [Sound Sticker Studio](/docs/tools/sound-sticker-studio) e extraia os arquivos. Use o Bun nessa pasta. Se houver um arquivo `sound.m4a`, substitua `sound.ogg` no script. A resposta é gratuita porque o cliente inicia a conversa.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Execute o script [#run-the-script]
+
+Salve o código em `sticker.mjs`.
+
+```js title="sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'shop' });
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg || message.type !== 'chat') return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.body.trim().toUpperCase() !== 'STICKER') return;
+  try {
+    await client.sendSticker(message.from, './sticker.webp', {
+      audio: './sound.ogg',
+      quotedMsgId: message.id,
+    });
+  } catch {
+    console.error('Check the chat before sending again.');
+  }
+});
+```
+
+```bash
+bun sticker.mjs
+```
+
+[Vincule a conta da loja](/docs/getting-started/custom-code). Envie `STICKER` para a loja de outra conta. A resposta cita sua mensagem. Toque na figurinha para ouvir o som. Se a conta remetente ainda não tiver acesso ao recurso, `sendSticker` gera um erro. Confira as [opções e os limites de áudio](/docs/guides/media#send-a-sound-sticker).

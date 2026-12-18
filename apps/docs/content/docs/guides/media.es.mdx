@@ -2,7 +2,7 @@
 title: Enviar y recibir archivos multimedia
 seoTitle: "Enviar imágenes, audios y stickers por WhatsApp | open-wa"
 description: "Envía imágenes, videos, audio, documentos, stickers con sonido, archivos de visualización única y notas de video con la API de WhatsApp. Guarda también los archivos que recibes."
-sourceHash: 404cf7a46e8fccbb21ba909dca834777ecbad832
+sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
 ---
 
 # Enviar y recibir archivos multimedia
@@ -62,6 +62,8 @@ Una nota de video se muestra en un círculo. Proporciona un MP4 cuadrado de 60 s
 ## Notas de voz [#voice-notes]
 
 Usa el [convertidor de notas de voz](/docs/tools/voice-note-converter) para preparar un archivo Ogg Opus mono en tu navegador.
+
+[Envía un MP3 como nota de voz en WhatsApp](/docs/build/send-voice-note)
 
 ```ts
 await client.sendPtt(chatId, './reply.mp3');
@@ -177,6 +179,8 @@ Los videos MP4 con H.264 y los videos WebM funcionan en todos los entornos. El n
 ### Enviar un sticker con sonido [#send-a-sound-sticker]
 
 Usa [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para preparar un WebP y un clip de audio. Para revisar una animación existente, usa el [inspector de WebP animado](/docs/tools/webp-inspector).
+
+[Responde automáticamente con un sticker con sonido](/docs/build/sound-sticker-reply)
 
 Para enviar un sticker con sonido desde una aplicación de Node.js, instala el SDK de open-wa.
 

@@ -10,6 +10,10 @@
     "order-notifications",
     "lead-capture",
     "group-moderation",
-    "team-alerts"
+    "team-alerts",
+    "sound-sticker-reply",
+    "send-voice-note",
+    "community-admins",
+    "group-mentions"
   ]
 }

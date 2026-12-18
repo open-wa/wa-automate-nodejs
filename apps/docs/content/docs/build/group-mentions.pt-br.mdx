@@ -1,0 +1,51 @@
+---
+title: "Marcar um membro na resposta do grupo"
+seoTitle: "Como marcar alguém ao responder em um grupo do WhatsApp | open-wa"
+description: "Cite a mensagem !help de um membro do grupo e marque o remetente. Este script do Bun se conecta a uma sessão ativa da Easy API."
+sourceHash: 58754325162c8e4a2e3b873a8744e2c42f000c6f
+---
+
+# Marcar um membro na resposta do grupo
+
+Cite a mensagem !help de um membro do grupo e marque o remetente. Este script do Bun se conecta a uma sessão ativa da Easy API.
+
+## Antes de começar [#before-you-start]
+
+Execute a [Easy API](/docs/getting-started/easy-api) com o open-wa 5.14.2 ou posterior. Use o [SocketClient](/docs/guides/socket-client) 5.15.1 ou posterior. Defina `WA_GROUP_ID` com o [ID do grupo](/docs/guides/chatid-primer), `EASY_API_URL` com a URL do servidor e `WA_API_KEY` com a chave.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+## Execute o script [#run-the-script]
+
+Salve o código em `mention.mjs`.
+
+```js title="mention.mjs"
+import { SocketClient } from '@open-wa/socket-client';
+
+const { WA_GROUP_ID, WA_API_KEY, EASY_API_URL } = Bun.env;
+if (!WA_GROUP_ID?.endsWith('@g.us')) throw new Error('Set WA_GROUP_ID');
+
+const client = await SocketClient.connect(EASY_API_URL ?? 'http://localhost:8080', WA_API_KEY);
+await client.onMessage(async (message) => {
+  if (message.fromMe || !message.isGroupMsg || message.chatId !== WA_GROUP_ID) return;
+  if (message.type !== 'chat' || message.body.trim() !== '!help' || !message.author) return;
+  try {
+    await client.sendReplyWithMentions({
+      to: message.chatId,
+      content: 'Thanks, the team will follow up.',
+      replyMessageId: message.id,
+      mentions: [message.author],
+    });
+  } catch {
+    console.error('Check the group before retrying.');
+  }
+});
+```
+
+```bash
+bun mention.mjs
+```
+
+Envie `!help` pela conta de outro membro. A resposta vai para `chatId`. A lista `mentions` recebe o ID de contato do autor. Se faltar o autor, o bot não responde. Consulte [marcações e menções](/docs/guides/messages#mentions).

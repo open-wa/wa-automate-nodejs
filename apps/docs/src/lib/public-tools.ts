@@ -16,7 +16,17 @@ export const toolUrl = (id: ToolId) => `/docs/tools/${id}`;
 export const findPublicTool = (path: string) => publicTools.find(({ id }) => path === `tools/${id}`);
 
 /** Card title and description per tool in the translated docs. English uses `publicTools`. */
-export const publicToolText: Record<'id' | 'pt-br' | 'es', Record<ToolId, [title: string, description: string]>> = {
+export const publicToolText: Record<'id' | 'pt-br' | 'es' | 'ar', Record<ToolId, [title: string, description: string]>> = {
+  ar: {
+    'sound-sticker-studio': ['استوديو الملصقات الصوتية', 'حوّل صورة أو مقطع فيديو إلى ملصق واتساب بصوت.'],
+    'message-studio': ['استوديو الرسائل', 'أنشئ أزرارًا وقوائم وبطاقات وعاين الرسالة.'],
+    'webp-inspector': ['فحص ملفات WebP', 'راجع توقيت الإطارات وحجم الملف.'],
+    'voice-note-converter': ['محوّل الرسائل الصوتية', 'حوّل تسجيلًا إلى Ogg Opus أحادي القناة.'],
+    'whatsapp-link-builder': ['روابط واتساب', 'أنشئ رابط محادثة ورمز QR مع رسالة جاهزة.'],
+    'message-templates': ['قوالب الرسائل', 'جرّب قوالب الحجوزات والطلبات والدعم.'],
+    'webhook-inspector': ['فحص Webhook', 'حدّد نوع الحدث وافحص بياناته.'],
+    'config-checker': ['فحص الإعدادات', 'راجع ملف JSON ومتغيرات البيئة.'],
+  },
   'pt-br': {
     'sound-sticker-studio': ['Sound Sticker Studio', 'Transforme uma imagem ou animação e um áudio em uma figurinha com som para WhatsApp.'],
     'message-studio': ['Message Studio', 'Monte botões de resposta, listas, formulários e cards. Teste tudo em uma prévia de chat.'],

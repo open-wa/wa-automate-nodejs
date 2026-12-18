@@ -1,0 +1,47 @@
+---
+title: "الرد التلقائي بملصق صوتي"
+seoTitle: "بوت واتساب للرد بملصقات واتساب بصوت في Bun | open-wa"
+description: "أرسل ملصقًا بصوت عندما يكتب العميل STICKER في محادثة واتساب خاصة. يتجاهل البوت رسائل المجموعات وأي نص آخر."
+sourceHash: 9f6c22ced6b38ad9e2e9cf127e7307f1a66fe204
+---
+
+# الرد التلقائي بملصق صوتي
+
+أرسل ملصقًا بصوت عندما يكتب العميل STICKER في محادثة واتساب خاصة. يتجاهل البوت رسائل المجموعات وأي نص آخر.
+
+## قبل البدء [#before-you-start]
+
+نزّل ملف ZIP من [استوديو الملصقات الصوتية](/docs/tools/sound-sticker-studio) وفك الضغط عنه. شغّل أوامر Bun في المجلد نفسه. إذا كان اسم ملف الصوت `sound.m4a` فاستخدمه بدلًا من `sound.ogg` في الكود. الرد مجاني لأن العميل بدأ المحادثة.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## تشغيل البرنامج [#run-the-script]
+
+احفظ الكود باسم `sticker.mjs`.
+
+```js title="sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'shop' });
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg || message.type !== 'chat') return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.body.trim().toUpperCase() !== 'STICKER') return;
+  try {
+    await client.sendSticker(message.from, './sticker.webp', {
+      audio: './sound.ogg',
+      quotedMsgId: message.id,
+    });
+  } catch {
+    console.error('Check the chat before sending again.');
+  }
+});
+```
+
+```bash
+bun sticker.mjs
+```
+
+[اربط حساب المتجر](/docs/getting-started/custom-code) ثم أرسل إليه `STICKER` من حساب آخر. يقتبس الرد رسالتك. اضغط على الملصق لسماع الصوت. إذا لم يدعم حساب الإرسال هذه الميزة، تُرجع `sendSticker` خطأ. راجع [خيارات الصوت وحدوده](/docs/guides/media#send-a-sound-sticker).

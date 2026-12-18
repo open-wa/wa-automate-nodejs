@@ -1,0 +1,43 @@
+---
+title: "Kirim MP3 sebagai pesan suara"
+seoTitle: "Cara mengubah MP3 menjadi pesan suara WhatsApp dengan sendPtt | open-wa"
+description: "Kirim rekaman sebagai pesan suara WhatsApp dengan skrip Bun. Browser sesi mengonversi MP3, M4A, atau WAV ke Ogg Opus mono."
+sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+---
+
+# Kirim MP3 sebagai pesan suara
+
+Kirim rekaman sebagai pesan suara WhatsApp dengan skrip Bun. Browser sesi mengonversi MP3, M4A, atau WAV ke Ogg Opus mono.
+
+## Sebelum memulai [#before-you-start]
+
+Gunakan open-wa 5.14.2 atau yang lebih baru dengan Chrome. Simpan `reply.mp3` di folder proyek. Isi `WA_CHAT_ID` dengan [ID lengkap](/docs/guides/chatid-primer) chat yang Anda kelola dan sudah ada. Batas konversi adalah 20 MB dan 10 menit.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## Jalankan skrip [#run-the-script]
+
+Simpan kode ini sebagai `voice.mjs`.
+
+```js title="voice.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = Bun.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid|g\.us)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'voice' });
+try {
+  await client.sendPtt(to, './reply.mp3');
+  console.log('Voice note submitted');
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun voice.mjs
+```
+
+[Tautkan akun](/docs/getting-started/custom-code) saat diminta. Skrip mengirim satu rekaman setiap kali dijalankan. Jika browser tidak memiliki encoder, gunakan [konverter pesan suara](/docs/tools/voice-note-converter) dahulu. Ganti lokasi file dengan jalur file `.ogg` hasil unduhan. Untuk lampiran audio biasa, gunakan [sendAudio](/docs/guides/media#voice-notes).

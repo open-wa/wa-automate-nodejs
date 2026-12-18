@@ -1,0 +1,42 @@
+---
+title: نظرة عامة
+seoTitle: "توثيق واجهة واتساب للمطورين باستخدام Node.js | open-wa"
+description: اربط حساب واتساب بتطبيقك وأرسل رسائل عبر HTTP أو Node.js. تعلّم إنشاء الملصقات الصوتية والرد التلقائي وإدارة المجموعات.
+sourceHash: f8dc00ea4a83cb449cfea998d890afae265a37c6
+---
+
+# open-wa
+
+شغّل واجهة واتساب على خادمك باستخدام حزمة [`@open-wa/wa-automate`](https://www.npmjs.com/package/@open-wa/wa-automate). راجع [موقع المشروع](https://openwa.dev) أو [الكود على GitHub](https://github.com/open-wa/wa-automate-nodejs).
+
+```bash
+npm init @open-wa@latest my-bot
+```
+
+اختر **Easy API** لإرسال طلبات HTTP أو **SDK** لتشغيل البوت داخل تطبيق Node.js. يشرح [دليل البدء السريع](/docs/getting-started/quickstart) طريقة ربط الحساب. تحتاج إلى Node.js 22.21.1 أو أحدث وهاتف عليه واتساب.
+
+## أمثلة عملية [#what-you-can-build]
+
+- [إرسال رمز تحقق](/docs/build/send-otp) لعميل طلبه.
+- [تأكيد حجز بالأزرار](/docs/build/booking-confirmation) وإرسال تذكير بالموعد.
+- [إنشاء بوت للدعم](/docs/build/support-bot) يحوّل المحادثة إلى موظف عند الحاجة.
+- [الرد من تطبيق Python](/docs/build/whatsapp-bot-python) عبر Flask.
+- [تمرير الرسائل](/docs/guides/receive-webhooks) إلى خادمك أو نظام خدمة العملاء.
+
+## أقسام التوثيق [#how-these-docs-are-organised]
+
+ابدأ بقسم [الوصفات البرمجية](/docs/build) للأمثلة الكاملة. راجع أدلة الإعداد والجلسات والتكاملات ومرجع الدوال، ثم راجع [ملاحظات الإصدارات](https://github.com/open-wa/wa-automate-nodejs/releases) عند الترقية.
+
+للاتصال بجلسة على جهاز آخر استخدم [SocketClient](/docs/guides/socket-client) أو [وكيل جلسات Cloudflare](/docs/guides/cf-proxy).
+
+## قبل البدء [#before-you-start]
+
+<Callout type="danger">
+المشروع غير رسمي ولا يتبع واتساب أو Meta. قد تؤدي الأتمتة إلى تقييد حسابك أو حظره. أنت تتحمل هذه المخاطر.
+</Callout>
+
+يخضع المشروع [لرخصة Hippocratic + Do Not Harm](https://github.com/open-wa/wa-automate-nodejs/blob/master/LICENSE.md). راجع القوانين المحلية المتعلقة باستخدام برامج التشفير.
+
+## المساعدة [#help]
+
+اطرح أسئلتك على [Discord](https://discord.gg/dnpp72a) وراجع [الأسعار](/docs/licensing/pricing) للميزات المدفوعة.

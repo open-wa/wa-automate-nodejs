@@ -7,10 +7,10 @@ import { OPENWA_HISTORY, OPENWA_PATH, openWaAlternateLinks, openWaSchema } from 
 /** /pt-br/openwa, /id/openwa and /es/openwa. English lives at /openwa. */
 export const Route = createFileRoute('/$lang/openwa')({
   beforeLoad: ({ params }) => {
-    if (!isLocale(params.lang) || params.lang === DEFAULT_LOCALE) throw notFound();
+    if (!isLocale(params.lang) || params.lang === DEFAULT_LOCALE || params.lang === 'ar') throw notFound();
   },
   head: ({ params }) => {
-    if (!isLocale(params.lang) || params.lang === DEFAULT_LOCALE) return {};
+    if (!isLocale(params.lang) || params.lang === DEFAULT_LOCALE || params.lang === 'ar') return {};
     const copy = OPENWA_HISTORY[params.lang];
     const url = getAbsoluteDocsUrl(localizePath(OPENWA_PATH, params.lang));
     return {
@@ -32,5 +32,5 @@ export const Route = createFileRoute('/$lang/openwa')({
 
 function LocalOpenWa() {
   const { lang } = Route.useParams();
-  return isLocale(lang) ? <OpenWaHistory locale={lang} /> : null;
+  return isLocale(lang) && lang !== 'ar' ? <OpenWaHistory locale={lang} /> : null;
 }

@@ -1,0 +1,50 @@
+---
+title: "Mention a member in a group reply"
+seoTitle: "How to mention someone in a WhatsApp group reply with SocketClient | open-wa"
+description: "Quote a group member’s !help message and mention the sender. This Bun listener connects to an existing Easy API session."
+---
+
+# Mention a member in a group reply
+
+Quote a group member’s !help message and mention the sender. This Bun listener connects to an existing Easy API session.
+
+## Before you start
+
+Run the [Easy API](/docs/getting-started/easy-api) with open-wa 5.14.2 or later. Use [SocketClient](/docs/guides/socket-client) 5.15.1 or later. Set `WA_GROUP_ID` to one [group ID](/docs/guides/chatid-primer), `EASY_API_URL` to the server URL and `WA_API_KEY` to its key.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+## Run the script
+
+Save this as `mention.mjs`.
+
+```js title="mention.mjs"
+import { SocketClient } from '@open-wa/socket-client';
+
+const { WA_GROUP_ID, WA_API_KEY, EASY_API_URL } = Bun.env;
+if (!WA_GROUP_ID?.endsWith('@g.us')) throw new Error('Set WA_GROUP_ID');
+
+const client = await SocketClient.connect(EASY_API_URL ?? 'http://localhost:8080', WA_API_KEY);
+await client.onMessage(async (message) => {
+  if (message.fromMe || !message.isGroupMsg || message.chatId !== WA_GROUP_ID) return;
+  if (message.type !== 'chat' || message.body.trim() !== '!help' || !message.author) return;
+  try {
+    await client.sendReplyWithMentions({
+      to: message.chatId,
+      content: 'Thanks, the team will follow up.',
+      replyMessageId: message.id,
+      mentions: [message.author],
+    });
+  } catch {
+    console.error('Check the group before retrying.');
+  }
+});
+```
+
+```bash
+bun mention.mjs
+```
+
+Send `!help` from another member’s account. The reply goes to `chatId`. The `mentions` array takes the author’s contact ID. If the author is missing, the bot skips the reply. See [visible tags and mentions](/docs/guides/messages#mentions).

@@ -1,0 +1,53 @@
+---
+title: "حساب عدد المشرفين في كل مجموعة"
+seoTitle: "معرفة عدد مشرفي المجموعات في مجتمعات واتساب | open-wa"
+description: "حدّد المجموعات المرتبطة التي تعتمد على مشرف واحد. يعرض التقرير اسم كل مجموعة وعدد المشرفين دون عرض أرقام الهواتف أو تعديل المجموعات."
+sourceHash: 7309d98fb17aa51daea317360f8499fb7bdb4a65
+---
+
+# حساب عدد المشرفين في كل مجموعة
+
+حدّد المجموعات المرتبطة التي تعتمد على مشرف واحد. يعرض التقرير اسم كل مجموعة وعدد المشرفين دون عرض أرقام الهواتف أو تعديل المجموعات.
+
+## قبل البدء [#before-you-start]
+
+استخدم Bun والإصدار 5.15.0 أو أحدث من open-wa. اضبط `WA_LICENSE_KEY` على [مفتاح Insiders أو Restricted](/docs/licensing/pricing) للرقم المرتبط. اختر حسابًا يمكنه رؤية [المجتمعات](/docs/guides/communities).
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+## تشغيل البرنامج [#run-the-script]
+
+احفظ الكود باسم `admins.mjs`.
+
+```js title="admins.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const licenseKey = Bun.env.WA_LICENSE_KEY;
+if (!licenseKey) throw new Error('Set WA_LICENSE_KEY');
+const client = await create({ sessionId: 'community', licenseKey });
+try {
+  const ids = await client.getAllCommunities();
+  if (!ids.length) console.log('No visible communities');
+  for (const id of ids) {
+    const info = await client.getCommunityInfo(id);
+    const rows = await client.getCommunityAdminIds(id);
+    const counts = new Map(rows.filter(row => row.subgroup)
+      .map(row => [row.id, new Set(row.admins).size]));
+    console.log(info.subject);
+    console.table(info.subGroups.map(group => ({
+      group: group.subject,
+      admins: counts.get(group.id) ?? 'unknown',
+    })));
+  }
+} finally {
+  await client.stop();
+}
+```
+
+```bash
+bun admins.mjs
+```
+
+[اربط الحساب](/docs/getting-started/custom-code) عند الطلب. راجع المجموعات التي لها مشرف واحد. تعني `unknown` أن الاستجابة لم تتضمن سجلًا مطابقًا للمجموعة. راجع المجموعة في واتساب قبل تغيير الصلاحيات واحتفظ بالتقرير لنفسك.
