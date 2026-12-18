@@ -66,7 +66,7 @@ const en = {
   },
   metrics: {
     label: 'Share anonymous setup metrics',
-    note: 'Counts quick-start opens, setup command copies and guide clicks. Your choice applies to this browser.',
+    note: 'Count guide opens, setup copies, link clicks, sticker results and checkout submissions. Includes page language. No files, chat or form data. Applies to this browser.',
     failed: 'This browser couldn’t save your preference.',
   },
   tools: {
@@ -145,7 +145,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     },
     metrics: {
       label: 'Compartilhar métricas anônimas de configuração',
-      note: 'Conta aberturas do guia rápido, cópias do comando de configuração e cliques em guias. Sua escolha vale para este navegador.',
+      note: 'Conta aberturas de guias, comandos copiados, cliques, figurinhas geradas e envios do formulário de compra. Inclui o idioma da página. Sem arquivos, conversas ou dados do formulário. Vale para este navegador.',
       failed: 'Este navegador não conseguiu salvar sua preferência.',
     },
     tools: {
@@ -219,7 +219,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     },
     metrics: {
       label: 'Bagikan metrik setup anonim',
-      note: 'Menghitung berapa kali panduan cepat dibuka, perintah setup disalin, dan panduan diklik. Pilihan Anda berlaku di browser ini.',
+      note: 'Menghitung panduan yang dibuka, perintah yang disalin, klik tautan, stiker yang dibuat, dan pengiriman formulir pembelian. Termasuk bahasa halaman. Tanpa file, chat, atau isi formulir. Berlaku di browser ini.',
       failed: 'Browser ini tidak bisa menyimpan pilihan Anda.',
     },
     tools: {
@@ -293,7 +293,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     },
     metrics: {
       label: 'Compartir métricas anónimas de configuración',
-      note: 'Cuenta aperturas del inicio rápido, copias del comando de configuración y clics en guías. Tu elección se aplica a este navegador.',
+      note: 'Cuenta guías abiertas, comandos copiados, clics, stickers generados y envíos del formulario de compra. Incluye el idioma de la página. Sin archivos, chats ni datos del formulario. Se aplica a este navegador.',
       failed: 'Este navegador no pudo guardar tu preferencia.',
     },
     tools: {

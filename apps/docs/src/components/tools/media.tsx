@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
 import { parseWebp } from '@open-wa/stickers/webp';
+import { useGrowthMetricsEnabled } from '@/components/growth-metrics-preference';
+import { recordGrowthEvent } from '@/lib/growth-metrics';
 import { localizePath } from '@/lib/i18n';
 import { useLocale, useUiStrings } from '@/lib/ui-strings';
 import {
@@ -141,6 +143,21 @@ function SoundResult({ result }: { result: StickerResult }) {
     return new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
   }, [audio, audioName, result.bytes]);
   const zip = useBlobUrl(archive);
+  const enabled = useGrowthMetricsEnabled();
+  const shown = useRef(false);
+  const opened = useRef(false);
+
+  useEffect(() => {
+    if (!enabled || !zip || shown.current) return;
+    shown.current = true;
+    recordGrowthEvent({ event: 'studio_result', source: 'sound_studio', locale });
+  }, [enabled, zip, locale]);
+
+  function recordExample() {
+    if (!enabled || !shown.current || opened.current) return;
+    opened.current = true;
+    recordGrowthEvent({ event: 'studio_example_click', source: 'sound_studio', locale });
+  }
 
   return <>
     <StickerPlayback result={result} audioUrl={audioUrl} imageUrl={imageUrl} />
@@ -155,7 +172,7 @@ function SoundResult({ result }: { result: StickerResult }) {
       {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label="Audio" />}
       <CopyButton value={soundExample(audioName)} label="Copy Bun example" />
       {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label="Download ZIP" />}
-      {zip && <a className="tool-button" href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
+      {zip && <a className="tool-button" onClick={recordExample} href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
     </div>
   </>;
 }

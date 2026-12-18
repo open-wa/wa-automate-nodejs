@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ArrowUpRight, Ticket } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@open-wa/ui-components/dialog';
+import { recordCheckoutContinue } from '@/lib/growth-metrics';
 import { WallyPicture } from '@/components/wally-picture';
 import { buildLicenseCheckoutUrl, LICENSE_DASHBOARD_URL, emptyLicenseDetails, type LicenseCheckoutDetails } from '@/lib/license-checkout';
 
@@ -32,7 +33,9 @@ export function LicenseCheckoutForm({ details, onChange }: {
       event.currentTarget.querySelector<HTMLInputElement>('[name="phone"]')?.focus();
       return;
     }
-    window.location.assign(buildLicenseCheckoutUrl(details));
+    const url = buildLicenseCheckoutUrl(details);
+    recordCheckoutContinue();
+    window.location.assign(url);
   }}>
     <label htmlFor={`${id}-tier`}>License</label>
     <select id={`${id}-tier`} value={details.tier} required onChange={(event) => update('tier', event.target.value)}>

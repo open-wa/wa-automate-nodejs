@@ -50,7 +50,8 @@ export const Route = createFileRoute('/api/growth-metrics')({
           `).bind(
             CURRENT_VERSION,
             data.event,
-            data.source,
+            // Keep the language on the source dimension of the daily aggregate.
+            'locale' in data && data.locale ? `${data.source}:${data.locale}` : data.source,
             'setup' in data ? data.setup : '',
             'target' in data ? data.target : '',
           ).run();

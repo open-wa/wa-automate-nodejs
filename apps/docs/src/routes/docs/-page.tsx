@@ -10,7 +10,7 @@ import { DocsHomepage } from '@/components/docs-homepage';
 import { FeedbackCard } from '@/components/feedback-card';
 import { QuickstartPre } from '@/components/quickstart-command';
 import { GrowthMetricsPreference } from '@/components/growth-metrics-preference';
-import { recordGuideLink, type GrowthGuide } from '@/lib/growth-metrics';
+import { recordGuideLink, trackedGuides } from '@/lib/growth-metrics';
 import { DocsPageHeader } from '@/components/docs-page-header';
 import { MessageStudioFrame } from '@/components/message-studio-frame';
 import { ToolsCatalog } from '@/components/tools/catalog';
@@ -43,12 +43,6 @@ import { DocsShell } from './-shell';
 /** Guides that live in a folder's index file but aren't lists of pages. */
 const QUICKSTART_PAGE = 'getting-started/quickstart/index.mdx';
 const GUIDE_INDEX_PAGES = new Set([QUICKSTART_PAGE]);
-const trackedGuides = new Map<string, GrowthGuide>([
-  ['guides/mcp.mdx', 'mcp'],
-  ['guides/receive-webhooks.mdx', 'webhooks'],
-  ['guides/n8n-whatsapp.mdx', 'n8n'],
-]);
-
 /** The docs home and section index pages list other pages. */
 function isCollectionPage(path: string): boolean {
   return (path === 'index.mdx' || path.endsWith('/index.mdx')) && !GUIDE_INDEX_PAGES.has(path);
@@ -234,11 +228,12 @@ const clientLoader = browserCollections.docs.createClientLoader<{
         />
         {!translated && <p className="docs-untranslated-note">{SITE_STRINGS[locale].untranslated}</p>}
         {isToolsIndex && <ToolsCatalog />}
+        {tool && growthGuide && <GrowthMetricsPreference key={pagePath} guide={growthGuide} />}
         {tool?.id === 'message-studio' && <MessageStudioFrame />}
         {tool && tool.id !== 'message-studio' && <ToolWorkbench id={tool.id} />}
         <DocsBody
           className="pb-20 sm:pb-0"
-          onClickCapture={growthGuide ? (event) => recordGuideLink(growthGuide, event.target) : undefined}
+          onClickCapture={growthGuide ? (event) => recordGuideLink(growthGuide, locale, event.target) : undefined}
         >
           <MDX
             components={{
@@ -248,8 +243,8 @@ const clientLoader = browserCollections.docs.createClientLoader<{
               ...(isQuickstart ? { pre: locale !== DEFAULT_LOCALE && translated ? TranslatedQuickstartPre : QuickstartPre } : {}),
             }}
           />
-          {(isQuickstart || growthGuide) && (
-            <GrowthMetricsPreference key={pageKey} quickstart={isQuickstart} />
+          {(isQuickstart || (growthGuide && !tool)) && (
+            <GrowthMetricsPreference key={pagePath} quickstart={isQuickstart} guide={growthGuide} />
           )}
           <FeedbackCard />
         </DocsBody>
