@@ -316,7 +316,7 @@ export function LandingPage() {
               <div className="plans flip">
                 <div>
                   <h2 id="pricing-title">Free to run</h2>
-                  <p>Send and receive messages in existing chats for free. A license unlocks features such as interactive messages and calls for one number.</p>
+                  <p>Receive messages and reply with plain text for free. Starting new chats, sending interactive messages and making calls require a license for the sending number.</p>
                 </div>
                 <a className="btn solid" href={pricing}>View pricing</a>
               </div>

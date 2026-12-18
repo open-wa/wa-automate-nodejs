@@ -31,7 +31,7 @@ const openWaOptions = [
     name: 'Easy API',
     setup: <>Generate an Easy API project, set an API key and scan the QR code. Run the HTTP server on your own Node.js host and call it from any language. <a href={DOCS_PATHS.easyApi}>Easy API quick start</a></>,
     events: <>Read <code>message.received</code> over Server-Sent Events or configure the webhook plugin to receive HTTP POSTs. <a href={DOCS_PATHS.receiveMessages}>Receive messages</a> · <a href={DOCS_PATHS.webhooks}>Webhook setup</a> · <a href={`${release}/packages/api/src/createApiServer.ts#L436`}>Released event endpoint</a></>,
-    license: <>Receive messages and send text in existing chats without a feature key. Starting a chat with a new number requires a Restricted or Premium feature key for the linked number. <a href={DOCS_PATHS.licensedFeatures}>Licensed features</a> · <a href={`${release}/packages/client/src/methods/messaging.ts#L110`}>Released send code</a></>,
+    license: <>Receive messages and send text in existing chats without a feature key. To start a new chat, use <a href={DOCS_PATHS.pricing}>dashboard Restricted (£10 a month for one sending number)</a> or a Gumroad Restricted or Premium key. <a href={DOCS_PATHS.licensedFeatures}>Licensed features</a> · <a href={`${release}/packages/client/src/methods/messaging.ts#L110`}>Released send code</a></>,
   },
   {
     name: 'Node.js SDK',
