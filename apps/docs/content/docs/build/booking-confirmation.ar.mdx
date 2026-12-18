@@ -1,0 +1,156 @@
+---
+title: تأكيد الحجوزات والتذكير بالمواعيد
+seoTitle: "تأكيد الحجوزات عبر WhatsApp باستخدام الأزرار وإرسال تذكيرات بالمواعيد | open-wa"
+description: أرسل بطاقة حجز عبر WhatsApp مع زرّين لتأكيد الموعد وتغييره، وحدّث نظام الحجز عندما يضغط العميل على أحدهما، ثم أرسل تذكيرًا قبل الموعد.
+sourceHash: 64b0a1ad0627dbc84b57de8bb151cae166a8c943
+---
+
+# تأكيد الحجوزات والتذكير بالمواعيد
+
+في هذا المثال، سترسل إلى العميل بطاقة حجز بتنسيق WhatsApp المدمج لعرض تفاصيل موعده، ثم ترسل زرّي **Confirm** لتأكيد الموعد و**Reschedule** لتغييره. يحدّث التطبيق نظام الحجز عندما يضغط العميل على أحد الزرّين، ويرسل تذكيرًا قبل الموعد بيوم. تستخدم البطاقة والأزرار الدالة [`sendInteractive`](/docs/reference/client/messages#sendinteractive)، التي تتطلّب تفعيل [ترخيص](/docs/licensing/pricing) على الرقم المُرسِل. عند نجاح العملية، يرى العميل تفاصيل الموعد وخيار إضافته إلى التقويم. وعندما يضغط على **Confirm**، يتلقّى الردّ `Thanks, you are confirmed. See you then.`.
+
+## قبل البدء [#before-you-start]
+
+- جهّز مشروع Bun وثبّت فيه `@open-wa/wa-automate` باستخدام الأمر `bun add @open-wa/wa-automate`.
+- ضع مفتاح ترخيص الرقم المُرسِل في `WA_LICENSE_KEY`.
+- جهّز سجل حجز يتضمّن معرّف الحجز ووقتَي البدء والانتهاء والمكان ورقم هاتف العميل.
+
+## إرسال البطاقة والزرّين [#send-the-card-and-the-buttons]
+
+تعرض بطاقة الحجز التاريخ والوقت والمكان في شاشة التفاصيل المدمجة في WhatsApp، وتتيح إضافة الموعد إلى التقويم. لا تدعم البطاقة نفسها أزرار الردّ، لذا أرسلها في رسالة ثانية. ضمّن معرّف الحجز في الحقل `id` لكل زر. تصلك قيمة هذا الحقل عندما يضغط العميل على الزر، فلا تحتاج إلى تتبّع معرّفات الرسائل.
+
+```ts title="bookings.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bookings', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+type Booking = {
+  id: string; phone: string; service: string;
+  startAt: string; endAt: string; location: string; manageUrl: string;
+};
+
+export async function sendConfirmation(booking: Booking) {
+  const to = `${booking.phone}@c.us`;
+
+  await client.sendInteractive(to, {
+    type: 'booking',
+    title: booking.service,
+    body: 'Here are your appointment details.',
+    booking: {
+      startAt: booking.startAt, // for example '2026-12-03T10:00:00+00:00'
+      endAt: booking.endAt,
+      location: booking.location,
+      managementUrl: booking.manageUrl,
+    },
+  });
+
+  await client.sendInteractive(to, {
+    type: 'buttons',
+    body: 'Can you make it?',
+    actions: [
+      { type: 'reply', id: `confirm:${booking.id}`, label: 'Confirm' },
+      { type: 'reply', id: `reschedule:${booking.id}`, label: 'Reschedule' },
+    ],
+  });
+}
+```
+
+تتحقّق `sendInteractive` من صحة بيانات الرسالة قبل إرسالها. يتطلّب الحجز تحديد أحد الحقول `location` أو `url` أو `phoneNumber`. ويجب أن يأتي وقت `endAt` بعد `startAt`. توحّد الدالة صيغة الأوقات التي تتضمّن فرق التوقيت تلقائيًا. يُرجع كل استدعاء معرّف الرسالة المرسلة، وهو يؤكّد إرسالها فقط، ولا يعني أن العميل رآها.
+
+## معالجة الضغط على الزر [#handle-the-tap]
+
+سجّل معالجًا للحدث [`onInteractiveResponse`](/docs/reference/client/events#interactiveresponse) مرة واحدة عند بدء تشغيل التطبيق.
+
+```ts title="bookings.mts"
+const handled = new Set<string>();
+
+client.onInteractiveResponse(async (response) => {
+  if (response.type !== 'reply') return;
+  if (handled.has(response.messageId)) return; // the same tap can arrive twice
+  handled.add(response.messageId);
+
+  const [action, bookingId] = response.id.split(':');
+  if (action === 'confirm') {
+    await markConfirmed(bookingId); // your booking system
+    await client.sendText(response.chatId, 'Thanks, you are confirmed. See you then.');
+  } else if (action === 'reschedule') {
+    await client.sendText(response.chatId, `No problem. Pick a new time here: ${await rescheduleLink(bookingId)}`);
+  }
+});
+```
+
+يحدّد `response.chatId` محادثة العميل، ويحمل `response.id` معرّف الزر الذي اخترته. إذا كان من الممكن إعادة تشغيل العملية، فاحفظ `response.messageId` في قاعدة البيانات بدلًا من `Set` حتى لا يتكرّر تأكيد الحجز إذا وصل الحدث نفسه مرتين.
+
+## إرسال تذكير بالموعد [#send-an-appointment-reminder]
+
+يكفي لإرسال التذكير استدعاء [`sendText`](/docs/reference/client/messages#sendtext) في الوقت المناسب. يتولّى تطبيقك حفظ موعد إرسال كل تذكير، ويتحقّق من أن الحجز ما زال قائمًا قبل الإرسال مباشرةً، ثم يسجّل النتيجة. جدْوِل التذكير عند إرسال تأكيد الحجز، وألغِه عند إلغاء الحجز أو تغيير موعده.
+
+```ts title="bookings.mts"
+import { SendTextError } from '@open-wa/wa-automate';
+
+const REMINDER_LEAD_MS = 24 * 60 * 60_000; // one day before the appointment
+
+type Reminder = { bookingId: string; remindAt: number; status: 'scheduled' | 'sent' | 'cancelled' | 'failed' | 'unknown' };
+
+// Use your database in production, so reminders survive a restart.
+const reminders = new Map<string, Reminder>();
+
+export function scheduleReminder(booking: Booking) {
+  // Calling it again for a moved booking replaces the old reminder.
+  reminders.set(booking.id, { bookingId: booking.id, remindAt: Date.parse(booking.startAt) - REMINDER_LEAD_MS, status: 'scheduled' });
+}
+
+export function cancelReminder(bookingId: string) {
+  const reminder = reminders.get(bookingId);
+  if (reminder?.status === 'scheduled') reminder.status = 'cancelled';
+}
+
+async function sendDueReminders() {
+  for (const reminder of reminders.values()) {
+    if (reminder.status !== 'scheduled' || reminder.remindAt > Date.now()) continue;
+
+    const booking = await findBooking(reminder.bookingId); // your booking system; null once cancelled
+    if (!booking) {
+      reminder.status = 'cancelled';
+      continue;
+    }
+
+    reminder.status = 'sent'; // mark it first, so an overlapping run can't send it twice
+    const when = new Date(booking.startAt).toLocaleString('en-GB', {
+      dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/London',
+    });
+    try {
+      await client.sendText(`${booking.phone}@c.us`, `Reminder: ${booking.service} on ${when} at ${booking.location}. Reply here if you need to change it.`);
+    } catch (error) {
+      if (!(error instanceof SendTextError)) throw error;
+      // not_sent: nothing reached the chat. unknown: it may have, so check the chat before resending.
+      reminder.status = error.outcome === 'not_sent' ? 'failed' : 'unknown';
+      console.error(`Reminder for ${booking.id} ${reminder.status}: ${error.code}`);
+    }
+  }
+}
+
+setInterval(() => void sendDueReminders().catch(console.error), 60_000);
+```
+
+استدعِ `scheduleReminder(booking)` بعد `sendConfirmation(booking)`. واستدعِ `cancelReminder(bookingId)` عند إلغاء الحجز وفي فرع **Reschedule** من معالج الضغط على الزر أعلاه. جدْوِل تذكيرًا جديدًا عندما يختار العميل موعدًا آخر. يظهر نص التذكير في المحادثة التي تضم بطاقة الحجز. يؤكّد معرّف الرسالة الذي تُرجعه الدالة إرسال التذكير فقط، ولا يعني أن العميل قرأه. وإذا ردّ العميل على التذكير برسالة نصية، يصلك الردّ عبر [`onMessage`](/docs/reference/client/events#message) مثل أي رسالة أخرى.
+
+## استخدام Easy API [#from-the-easy-api]
+
+يمكنك تنفيذ الخطوات نفسها عبر HTTP بأي لغة برمجة. أرسل كل رسالة إلى `POST /api/messages/sendInteractive` بالصيغة `{ "to": "447700900123@c.us", "content": { ... } }`، واستخدم بيانات الرسائل نفسها الواردة أعلاه.
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendInteractive \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":{"type":"buttons","body":"Can you make it?","actions":[{"type":"reply","id":"confirm:bk_123","label":"Confirm"},{"type":"reply","id":"reschedule:bk_123","label":"Reschedule"}]}}'
+```
+
+تصلك ضغطات الأزرار على شكل أحداث `interactive.response`، وتجد الردّ في `payload.response`. اقرأ الأحداث من تدفّق الأحداث عبر `GET /api/events?topics=interactive.response`، أو أرسلها إلى خادم تطبيقك باستخدام [إشعار ويب](/docs/guides/receive-webhooks) بإضافة `interactive.response` إلى قائمة `events` في إعداداته.
+
+## الخطوات التالية [#next-steps]
+
+- يشرح دليل [الرسائل التفاعلية](/docs/guides/interactive-messages) القوائم والنماذج وشرائح العرض وجميع حقول الحجز.
+- يسرد [مرجع الرسائل الخاص بالدالة `sendInteractive`](/docs/reference/client/messages#sendinteractive) معاملاتها ومسارات HTTP المتاحة لها.
+- يوضّح دليل [إرسال رسالة عبر WhatsApp](/docs/guides/send-message-api) ما يؤكّده معرّف الرسالة الذي تُرجعه `sendText`.
+- راجع [أحداث التقويم والردّ على الدعوات](/docs/guides/whatsapp-events) إذا أردت إنشاء حدث على WhatsApp يتيح للمشاركين تأكيد الحضور أو الاعتذار عنه.
+- راجع خطوات [النشر في بيئة الإنتاج](/docs/operations/go-to-production) قبل أن يعتمد العملاء على هذه الخدمة.

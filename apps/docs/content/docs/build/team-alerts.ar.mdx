@@ -1,0 +1,163 @@
+---
+title: إرسال تنبيهات إلى مجموعة الفريق
+seoTitle: "إرسال تنبيهات التكامل المستمر والنشر وتوفّر الخدمات إلى مجموعة واتساب | open-wa"
+description: أرسل تنبيهات GitHub Actions والنشر وتوفّر الخدمات إلى مجموعة واتساب قائمة باستخدام Easy API من open-wa.
+sourceHash: 26c3ab38d2b4352e8dad423a04127918b16813bc
+---
+
+# إرسال تنبيهات إلى مجموعة الفريق
+
+يرسل هذا المثال تنبيهات التكامل المستمر (CI) والنشر وتوفّر الخدمات إلى مجموعة WhatsApp. لكل تنبيه، يرسل التطبيق طلبًا إلى `POST /api/messages/sendText` في Easy API من open-wa. إرسال الرسائل النصية إلى مجموعة قائمة [مجاني](/docs/licensing/licensed-features). يجب أن يكون الحساب المرتبط عضوًا في المجموعة مسبقًا.
+
+## قبل البدء [#before-you-start]
+
+- شغّل [Easy API](/docs/getting-started/easy-api) واربط حسابك على WhatsApp. انتظر حتى يُظهر المسار `/health` القيمة `true` لكل من `connected` و`session.ready`.
+- ضع المفتاح الذي أعددته لـ Easy API في `WA_API_KEY`. واحفظه في مخزن للأسرار.
+- ضع معرّف المجموعة الكامل المنتهي بـ `@g.us` في `TEAM_GROUP_ID`. انسخه من بيانات المجموعة أو من رسالة واردة فيها. راجع [معرّفات المجموعات](/docs/guides/chatid-primer#group-ids).
+- أبقِ Easy API على شبكة خاصة. شغّل منفّذ مهام التكامل المستمر وخادم استقبال أحداث المراقبة في بيئة تتيح لهما الوصول إليها.
+
+ضع عنوان Easy API في `OPENWA_URL` من دون شرطة مائلة في نهايته. استخدم `http://127.0.0.1:8080` إذا كان التطبيق الذي يرسل الطلب يعمل على الجهاز نفسه.
+
+## إرسال تنبيه من GitHub Actions [#send-an-alert-from-github-actions]
+
+أضف `WA_API_KEY` إلى أسرار المستودع. واضبط `OPENWA_URL` و`TEAM_GROUP_ID` ضمن متغيّرات المستودع. أضف الخطوة التالية بعد خطوات البناء أو النشر في مهمة تعمل على منفّذ موثوق تتوفّر عليه الأداتان `curl` و`jq`.
+
+```yaml
+- name: Send job result to WhatsApp
+  if: ${{ !cancelled() }}
+  shell: bash
+  env:
+    WA_API_KEY: ${{ secrets.WA_API_KEY }}
+    OPENWA_URL: ${{ vars.OPENWA_URL }}
+    TEAM_GROUP_ID: ${{ vars.TEAM_GROUP_ID }}
+    JOB_STATUS: ${{ job.status }}
+  run: |
+    : "${WA_API_KEY:?Set the WA_API_KEY repository secret}"
+    : "${OPENWA_URL:?Set the OPENWA_URL repository variable}"
+    : "${TEAM_GROUP_ID:?Set the TEAM_GROUP_ID repository variable}"
+
+    run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    # Let jq quote the workflow fields as JSON.
+    payload=$(jq -nc --arg to "$TEAM_GROUP_ID" \
+      --arg content "$GITHUB_WORKFLOW / $GITHUB_JOB: $JOB_STATUS. $run_url" \
+      '{to: $to, content: $content}')
+
+    response=$(curl --fail-with-body --silent --show-error --max-time 30 \
+      "$OPENWA_URL/api/messages/sendText" \
+      -H "X-API-Key: $WA_API_KEY" \
+      -H 'Content-Type: application/json' \
+      --data "$payload")
+    jq -er 'select(.success == true) | .data | strings' <<< "$response"
+```
+
+استخدم لهذه الخطوة منفّذًا يعمل بنظام Linux ويدعم Bash. تعمل الخطوة سواء نجحت الخطوات السابقة أم فشلت، وتتخطّى المهام الملغاة. يرى أعضاء المجموعة اسم سير العمل ونتيجة المهمة ورابطًا لتفاصيل التشغيل. وتطبع الخطوة معرّف الرسالة الذي تعيده Easy API. راجع [سياق المهمة في GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context).
+
+## تمرير أحداث المراقبة عبر webhook [#forward-a-monitoring-webhook]
+
+عند تغيّر حالة إحدى الخدمات، يمكن لأداة المراقبة إرسال حدث إلى خادم صغير يعمل باستخدام Bun. خصّص لكل تغيير معرّفًا ثابتًا في `id` واستخدمه مجددًا عند إعادة محاولة تسليم الحدث. يضيف الخادم معرّف المجموعة ويرسل الطلب إلى Easy API.
+
+احفظ الكود التالي في ملف `monitor.mjs`. ضع في `MONITOR_WEBHOOK_TOKEN` قيمة عشوائية مستقلة يمكن لأداة المراقبة إرسالها كرمز Bearer.
+
+```js title="monitor.mjs"
+const {
+  OPENWA_URL = 'http://127.0.0.1:8080',
+  WA_API_KEY,
+  TEAM_GROUP_ID,
+  MONITOR_WEBHOOK_TOKEN,
+} = Bun.env;
+if (!WA_API_KEY || !TEAM_GROUP_ID?.endsWith('@g.us') || !MONITOR_WEBHOOK_TOKEN) {
+  throw new Error('Set WA_API_KEY, TEAM_GROUP_ID and MONITOR_WEBHOOK_TOKEN');
+}
+
+const results = new Map();
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: 4001,
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/monitor') {
+      return new Response(null, { status: 404 });
+    }
+    if (request.headers.get('Authorization') !== `Bearer ${MONITOR_WEBHOOK_TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => null);
+    const { id, service, status } = body ?? {};
+    if (
+      typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) ||
+      typeof service !== 'string' || !service.trim() || service.length > 100 ||
+      !['up', 'down'].includes(status)
+    ) return new Response('Invalid monitoring event', { status: 400 });
+
+    const previous = results.get(id);
+    if (previous?.messageId) return Response.json(previous);
+    if (previous) return new Response('Alert pending or outcome unknown', { status: 409 });
+
+    // Reserve this event before calling Easy API, including during a retry.
+    results.set(id, {});
+    try {
+      const response = await fetch(`${OPENWA_URL}/api/messages/sendText`, {
+        method: 'POST',
+        headers: { 'X-API-Key': WA_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: TEAM_GROUP_ID, content: `${service}: ${status} (event ${id})` }),
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      // A wrong key won't fix itself, so report it as a configuration error.
+      if (response.status === 401) {
+        results.delete(id);
+        return new Response('Easy API rejected WA_API_KEY. Fix it and restart the receiver.', { status: 500 });
+      }
+
+      // Rate-limit and readiness rejections happen before sendText runs,
+      // so the same event ID can safely be retried later.
+      if (response.status === 429 || response.status === 503) {
+        results.delete(id);
+        const retryAfter = response.headers.get('Retry-After') ?? '60';
+        return new Response('Easy API rejected the request', { status: 503, headers: { 'Retry-After': retryAfter } });
+      }
+
+      const result = await response.json();
+      if (!response.ok || result.success !== true || typeof result.data !== 'string') {
+        throw new Error(`Easy API returned ${response.status}`);
+      }
+      const sent = { messageId: result.data };
+      results.set(id, sent);
+      return Response.json(sent);
+    } catch (error) {
+      console.error('Check the group for monitoring event', id, error);
+      return new Response('Alert outcome unknown', { status: 502 });
+    }
+  },
+});
+
+console.log('Monitoring receiver is listening on port 4001.');
+```
+
+نفّذ `bun monitor.mjs`. من الجهاز نفسه، أرسل الطلب التالي بعد ضبط `MONITOR_WEBHOOK_TOKEN` في بيئة سطر الأوامر.
+
+```bash
+curl --fail-with-body http://127.0.0.1:4001/monitor \
+  -H "Authorization: Bearer $MONITOR_WEBHOOK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"id":"checkout-incident-42","service":"Checkout","status":"down"}'
+```
+
+يرى أعضاء المجموعة الرسالة `Checkout: down (event checkout-incident-42)` ويعيد الخادم معرّف الرسالة. عندما تعود الخدمة للعمل، أرسل `up` مع معرّف حدث جديد. إذا كانت أداة المراقبة تعمل على جهاز آخر، فضع خادم الاستقبال خلف وكيل HTTPS. أعطِ أداة المراقبة رمز خادم الاستقبال واحتفظ بمفتاح Easy API لديك.
+
+## قراءة نتيجة الإرسال [#read-the-send-result]
+
+إذا حصلت على معرّف الرسالة، فهذا يعني أن WhatsApp قبل التنبيه. راجع المجموعة أو [إشعارات الاستلام](/docs/guides/messages#acknowledgements) للتأكد من وصوله. تعني الاستجابة `503` مع الترويسة `Retry-After` أن Easy API رفضت الطلب قبل الإرسال، مثلًا بسبب تجاوز الحدّ البالغ 100 طلب في الدقيقة. انتظر المدّة المحدّدة في الترويسة ثم أعد المحاولة بمعرّف الحدث نفسه. تعني الاستجابة `500` أن Easy API رفضت المفتاح `WA_API_KEY`. صحّح المفتاح وأعد تشغيل خادم الاستقبال قبل إعادة المحاولة.
+
+تعني الاستجابة `502` أن نتيجة الإرسال غير معروفة. يُبقي الخادم معرّف الحدث محجوزًا ويردّ على محاولات الإرسال بالمعرّف نفسه بالرمز `409`. راجع المجموعة. إذا لم تجد التنبيه، فأعد إرسال الحدث بمعرّف جديد مثل `checkout-incident-42-retry`. لا ترفع الحجز تلقائيًا، فقد يسلّم WhatsApp الرسالة الأولى لاحقًا فيرى أعضاء المجموعة التنبيه مرتين.
+
+يحتفظ هذا المثال بمعرّفات الأحداث في الذاكرة. خزّنها في قاعدة بيانات إذا أردت منع تكرار التنبيهات بعد إعادة التشغيل.
+
+قد يفرض WhatsApp قيودًا على رقمك إذا أرسلت رسائل لم يطلبها المستلمون.
+
+## الخطوات التالية [#next-steps]
+
+- يشرح [دليل إرسال رسالة عبر WhatsApp](/docs/guides/send-message-api) أخطاء الإرسال في Easy API.
+- يشرح [دليل الأمان والنشر](/docs/operations/security-and-deployment) كيفية الوصول عبر شبكة خاصة.
+- يوضّح [دليل حدود معدّل الإرسال](/docs/operations/rate-limits) كيفية الحفاظ على معدّل إرسال ثابت.

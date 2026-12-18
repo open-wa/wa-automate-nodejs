@@ -1,0 +1,82 @@
+---
+title: "إدارة المجتمعات باستخدام open-wa"
+seoTitle: "دليل إدارة مجتمعات واتساب | open-wa"
+description: "اعرض مجتمعات واتساب وتعرّف على الأعضاء والمشرفين وأدِر المجموعات المرتبطة وأرسل ملصقات بصوت باستخدام مكتبة open-wa لتطبيقات Node.js."
+sourceHash: d9b0bc4624bb8890589274ca83f01fdbcf81b1c5
+---
+
+# إدارة مجتمعات واتساب باستخدام open-wa
+
+يتيح لك الإصدار 5.15.0 من open-wa مع ترخيص Insiders عرض مجتمعات واتساب التي تظهر لحسابك المرتبط، والاطّلاع على تفاصيلها والمجموعات المرتبطة بها وأعضائها والمشرفين عليها. استخدم واجهة المجموعات لتعديل مجموعة مرتبطة بعينها، واستخدم `sendSticker` لنشر ملصق بصوت في مجموعة إعلانات المجتمع.
+
+## عرض المجتمعات والاطّلاع على تفاصيلها [#list-communities-and-read-their-details]
+
+اربط حساب واتساب باستخدام مكتبة Node.js، وضع مفتاح Insiders الخاص بالحساب في `licenseKey`. تستخدم الأمثلة الكائن `client` الذي تُعيده الدالة `create()`. [البدء السريع مع open-wa](/docs/getting-started/quickstart) · [إعداد الترخيص](/docs/guides/configuration-and-cli) · [ترخيص Insiders](/docs/licensing/pricing)
+
+```ts
+const communityIds = await client.getAllCommunities();
+
+for (const communityId of communityIds) {
+  const community = await client.getCommunityInfo(communityId);
+  console.log(community.subject, community.id);
+  console.table(community.subGroups.map((group) => ({
+    title: group.subject,
+    id: group.id,
+  })));
+}
+```
+
+مرّر معرّف المجتمع إلى `getCommunityParticipantIds` أو `getCommunityAdminIds` للحصول على المعرّفات مصنّفة حسب المجتمع ومجموعاته الفرعية. استخدم `getCommunityParticipants` أو `getCommunityAdmins` للحصول على سجلات جهات الاتصال. تتوفر العمليات نفسها عبر Easy API وSocketClient. [مرجع واجهة المجتمعات](/docs/reference/client/communities)
+
+لا تتيح واجهة القراءة إنشاء مجتمعات أو ربط مجموعات أو تعديل العضوية على مستوى المجتمع كله.
+
+## أي معرّف واتساب تستخدم؟ [#which-whatsapp-id-should-you-use]
+
+يضمّ مجتمع واتساب مجموعات ذات صلة. لكلّ من المجتمع ومجموعة الإعلانات وكل مجموعة مرتبطة معرّف مستقل. قد تنتهي جميع هذه المعرّفات باللاحقة `@g.us`، لذا تأكّد من المحادثة التي ينتمي إليها المعرّف قبل استخدامه. [نبذة عن مجتمعات واتساب](https://faq.whatsapp.com/495856382464992) · [معرّفات المحادثات في open-wa](/docs/guides/chatid-primer)
+
+| الوجهة | وظيفتها | طريقة استخدامها في open-wa |
+| --- | --- | --- |
+| المجتمع | ينظّم المجموعات وعضوية المجتمع وأدوار المشرفين | استخدم معرّف المجتمع مع دوال قراءة بيانات المجتمع. |
+| مجموعة إعلانات المجتمع | تتيح لمشرفي المجتمع نشر تحديث لجميع الأعضاء | استخدم معرّف مجموعة الإعلانات نفسها مع `sendSticker`. |
+| مجموعة نقاش مرتبطة | لها محادثاتها وأعضاؤها وإعداداتها الخاصة | استخدم معرّف مجموعة النقاش مع دوال المجموعات في open-wa. |
+| قناة واتساب | تنشر المستجدات للمتابعين في علامة تبويب «المستجدات» | تعامل مع المعرّف المنتهي باللاحقة `@newsletter` على أنه معرّف قناة. في اختبار القناة، رفض الإصدار 5.14.2 من open-wa إرسال الملصقات الصوتية. |
+
+## العثور على معرّف مجموعة الإعلانات أو مجموعة مرتبطة [#find-the-id-for-announcements-or-a-linked-group]
+
+استخدم `getAllChats` للعثور على معرّف مجموعة الإعلانات أو مجموعة النقاش من خلال محادثة تعرفها.
+
+```ts
+const chats = await client.getAllChats();
+console.table(
+  chats.filter((chat) => chat.isGroup).map((chat) => ({
+    title: chat.formattedTitle ?? chat.name,
+    id: chat.id,
+  })),
+);
+```
+
+إذا تشابهت أسماء عدة محادثات، فاستخدم `onAnyMessage` لقراءة `message.chatId` من رسالة يمكنك تمييزها في المحادثة المطلوبة. احتفظ بالمعرّف كاملًا كما يُعيده open-wa. [جلب جميع المحادثات](/docs/reference/client/chats#getallchats) · [الاستماع إلى رسائل واتساب](/docs/guides/messages#receive-messages)
+
+## كيف تدير مجموعة واتساب مرتبطة؟ [#how-do-you-manage-a-linked-whatsapp-group]
+
+استخدم واجهة المجموعات في open-wa مع معرّف مجموعة النقاش الموجودة. مثلًا، تعرض `getGroupMembersId` قائمة أعضاء المجموعة. لإضافة عضو أو إزالته أو تعيينه مشرفًا أو إلغاء إشرافه، يجب أن يكون الحساب المرتبط مشرفًا في المجموعة. تؤثر هذه العمليات في عضوية تلك المجموعة وأدوار أعضائها فقط. [مرجع واجهة المجموعات](/docs/reference/client/groups)
+
+```ts
+const groupId = '120363000000000000@g.us'; // Replace with the discussion group's ID.
+const memberIds = await client.getGroupMembersId(groupId);
+```
+
+## هل يمكنك إرسال ملصق بصوت إلى مجموعة إعلانات المجتمع؟ [#can-you-send-a-sound-sticker-to-community-announcements]
+
+نعم. يمكن لمشرف المجتمع الذي تتوفر ميزة الملصقات الصوتية في حسابه على واتساب استدعاء `sendSticker` وتمرير معرّف مجموعة الإعلانات وصورة الملصق وملف صوتي قصير. ابدأ بمجتمع تديره بنفسك لأن الإعلان يصل إلى جميع أعضاء المجتمع. [إعلانات مجتمعات واتساب للمشرفين](https://faq.whatsapp.com/742237357891080) · [صيغ الملصقات الصوتية ومثال باستخدام HTTP](/docs/guides/media#send-a-sound-sticker)
+
+```ts
+const announcementGroupId = '120363000000000001@g.us'; // Replace with your Announcements ID.
+const messageId = await client.sendSticker(announcementGroupId, './announcement.webp', {
+  audio: './chime.ogg',
+});
+```
+
+في اختبار على الإصدار 5.14.2 داخل مجتمع لم يضمّ سوى مالكه، أكّد واتساب استلام ملصق يتضمن مقطعًا صوتيًا أحادي القناة بصيغة Ogg Opus مدته ثانيتان. وأشارت جلسة الإرسال إلى إمكانية تشغيل الصوت. لم نتحقّق بعد من تشغيله على جهاز عضو آخر.
+
+جرّب المثال ← [حساب عدد المشرفين في كل مجموعة مرتبطة](/docs/build/community-admins)

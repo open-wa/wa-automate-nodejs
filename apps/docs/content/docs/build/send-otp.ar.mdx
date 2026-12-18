@@ -1,0 +1,186 @@
+---
+title: إرسال رمز تحقّق لمرة واحدة
+seoTitle: "إرسال رمز تحقّق OTP عبر WhatsApp من تطبيقك | open-wa"
+description: أرسل رموز تحقّق لمرة واحدة عبر WhatsApp من خادم تطبيقك. تحقّق من صلاحيتها، وحدّد عدد المحاولات ومتى يُسمح بإعادة الإرسال، وتعامل مع حالات الفشل من دون تكرار الرسائل.
+sourceHash: 1c611dbe4a71d69162cc662d610ce3a6d366c2dc
+---
+
+# إرسال رمز تحقّق لمرة واحدة
+
+في هذا المثال، سترسل رمزًا من ستة أرقام عبر WhatsApp لتسجيل الدخول أو إنشاء حساب، ثم تتحقّق منه عندما يُدخله المستخدم. **تطبيقك هو المسؤول عن التحقّق.** ينشئ الخادم الرمز ويحفظ قيمة التجزئة الخاصة به مع وقت انتهاء صلاحيته، ويحسب عدد المحاولات ويحدّد متى يمكن طلب رمز جديد. يقتصر دور open-wa على إرسال النص باستخدام [`sendText`](/docs/reference/client/messages#sendtext). يمكنك استخدام Easy API مع أي لغة برمجة، وستجد في نهاية الدليل مثالًا يستخدم مكتبة SDK.
+
+## قبل البدء [#before-you-start]
+
+- جهّز جلسة Easy API مرتبطة بالحساب وجاهزة للإرسال. اتبع [دليل البدء السريع](/docs/getting-started/quickstart). يُفترض أن يُرجع المسار `/health` القيمة `"connected": true`.
+- فعّل ترخيصًا على الرقم المُرسِل. لم يسبق لمعظم مستلمي رموز التحقّق التحدث مع حسابك، وبدء محادثة مع رقم جديد [ميزة تتطلّب ترخيصًا](/docs/licensing/licensed-features). من دونه، يفشل الإرسال وتظهر رسالة خطأ تتعلق بالترخيص.
+- جهّز رقم هاتف المستخدم مع رمز الدولة، مثل `447700900123` لرقم بريطاني.
+
+## إرسال الرمز [#send-the-code]
+
+أنشئ الرمز باستخدام مولّد آمن للأرقام العشوائية. احفظ قيمة التجزئة فقط مع وقت انتهاء الصلاحية، ثم أرسل الرمز عبر `sendText`. يتكوّن معرّف المحادثة من أرقام الهاتف متبوعةً بـ `@c.us`. يحلّ الرمز الجديد محل أي رمز سابق للرقم نفسه، لكن لا يمكنك طلبه إلا بعد مرور 60 ثانية.
+
+```js title="otp.mjs"
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+
+const OPEN_WA = 'http://127.0.0.1:8080';
+const CODE_TTL_MS = 5 * 60_000;
+const RESEND_AFTER_MS = 60_000;
+const MAX_ATTEMPTS = 5;
+
+// Use your database or Redis in production; a Map is enough to try it.
+const pending = new Map();
+
+const hash = (code) => createHash('sha256').update(code).digest();
+
+export async function sendOtp(rawPhone) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const previous = pending.get(phone);
+  const wait = previous ? previous.sentAt + RESEND_AFTER_MS - Date.now() : 0;
+  if (wait > 0) {
+    throw Object.assign(new Error('Wait before requesting another code'), {
+      code: 'RESEND_TOO_SOON',
+      retryAfterSeconds: Math.ceil(wait / 1000),
+    });
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  pending.set(phone, { hash: hash(code), expiresAt: Date.now() + CODE_TTL_MS, sentAt: Date.now(), attempts: 0 });
+
+  const response = await fetch(`${OPEN_WA}/api/messages/sendText`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+    body: JSON.stringify({
+      to: `${phone}@c.us`,
+      content: `${code} is your verification code. It expires in 5 minutes. Don't share it with anyone.`,
+    }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error ?? `open-wa returned ${response.status}`);
+  return body.data; // the submitted message ID
+}
+```
+
+عند نجاح الإرسال، تتلقّى معرّف الرسالة.
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C7D5E4A1B2" }
+```
+
+يعني المعرّف أن WhatsApp قبِل الرسالة، ولا يعني أن المستخدم قرأها. إذا أردت عرض حالة «تم التسليم» في واجهتك، فاستخدم [إشعارات حالة الرسالة](/docs/guides/messages#acknowledgements).
+
+## التحقّق من الرمز [#check-the-code]
+
+```js title="otp.mjs"
+export function verifyOtp(rawPhone, code) {
+  const phone = rawPhone.replace(/\D/g, '');
+  const entry = pending.get(phone);
+  if (!entry || Date.now() > entry.expiresAt) return false;
+  if (++entry.attempts > MAX_ATTEMPTS) {
+    pending.delete(phone);
+    return false;
+  }
+  const ok = timingSafeEqual(entry.hash, hash(String(code).trim()));
+  if (ok) pending.delete(phone);
+  return ok;
+}
+```
+
+يضمن حذف السجل بعد نجاح التحقّق استخدام الرمز مرة واحدة فقط. ويمنع الحد الأقصى للمحاولات الاستمرار في تخمين الرمز.
+
+## إرسال الرمز والتحقّق منه على خادم التطبيق [#send-and-verify-a-code-in-your-backend]
+
+يتيح تطبيقك مسارَين، أحدهما لإرسال الرمز والآخر للتحقّق منه. يستخدم مثال Express التالي الدالتين السابقتين لتنفيذ هذين المسارين.
+
+```js title="server.mjs"
+import express from 'express';
+import { sendOtp, verifyOtp } from './otp.mjs';
+
+const app = express();
+app.use(express.json());
+
+app.post('/otp/request', async (req, res) => {
+  try {
+    await sendOtp(String(req.body.phone ?? ''));
+    res.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 60 });
+  } catch (error) {
+    if (error instanceof Error && error.code === 'RESEND_TOO_SOON') {
+      return res.status(429).json({ error: error.message, retryAfterSeconds: error.retryAfterSeconds });
+    }
+    console.error(error);
+    res.status(502).json({ error: 'We could not send the code. Try again shortly.' });
+  }
+});
+
+app.post('/otp/verify', (req, res) => {
+  if (!verifyOtp(String(req.body.phone ?? ''), String(req.body.code ?? ''))) {
+    return res.status(401).json({ verified: false });
+  }
+  // The number is verified: sign the user in or mark the number confirmed here.
+  res.json({ verified: true });
+});
+
+app.listen(4000, () => console.log('OTP service on http://localhost:4000'));
+```
+
+يطبّق الخادم القواعد التالية.
+
+- **مدة الصلاحية.** يظل الرمز صالحًا لخمس دقائق. بعدها تُرجع `verifyOtp` القيمة `false`، وعلى المستخدم طلب رمز جديد.
+- **عدد المحاولات.** يُحذف الرمز بعد خمس محاولات خاطئة. لذلك تفشل المحاولة السادسة حتى لو أدخل المستخدم الرمز الصحيح.
+- **إعادة الإرسال.** أرسِل رمزًا جديدًا فقط عندما يضغط المستخدم على زر «إرسال رمز جديد». فعّل الزر بعد انقضاء المدة المحدّدة في `resendAfterSeconds`. يحلّ الرمز الجديد محل القديم. إذا فشل الإرسال أو تعذّر تأكيد النتيجة، فلا تُعِد الإرسال تلقائيًا، فقد تكون الرسالة الأولى وصلت إلى المحادثة بالفعل.
+- **نجاح التحقّق.** يُرجع `/otp/verify` النتيجة `{ "verified": true }` مرة واحدة، ولا يمكن استخدام الرمز مرة أخرى.
+
+في بيئة الإنتاج، خزّن `pending` في قاعدة بياناتك أو في Redis حتى تبقى الرموز متاحة بعد إعادة التشغيل وعند تشغيل عدة نُسخ من التطبيق. ضع حدًا لمعدّل الطلبات على `/otp/request` لكل عنوان IP ولكل رقم هاتف.
+
+## التعامل مع فشل الإرسال [#handle-failed-sends]
+
+| الاستجابة | ما الذي حدث؟ | ما الذي تفعله؟ |
+| --- | --- | --- |
+| `503` مع `API not available until the session is truly ready` | الجلسة قيد التشغيل أو تعيد الاتصال. | أعد المحاولة بعد بضع ثوانٍ أو اطلب من المستخدم المحاولة بعد قليل. |
+| `500` مع `Starting a chat with a new number requires an applied restricted or premium license.` | لا توجد محادثة سابقة مع هذا الرقم ولا يوجد ترخيص للجلسة. | فعّل [ترخيصًا](/docs/licensing/pricing). |
+| `500` مع `sendText could not confirm the result…` | ربما أُرسلت الرسالة بالفعل. | لا تُعِد الإرسال تلقائيًا. أتِح للمستخدم طلب رمز جديد بعد انقضاء مهلة الانتظار ليحلّ محل الرمز القديم. |
+| `401` | لا تتطابق ترويسة `X-API-Key` مع `WA_API_KEY`. | أرسِل المفتاح نفسه الذي شغّلت به Easy API. |
+
+تحدّ مهلة الانتظار البالغة 60 ثانية وتقييد الطلبات لكل عنوان IP من إساءة الاستخدام وتحافظان على معدّل إرسال طبيعي للحساب. راجع [حدود معدّل الإرسال](/docs/operations/rate-limits).
+
+## إضافة زر لنسخ الرمز [#offer-a-copy-button]
+
+بعد تفعيل الترخيص، يمكنك إرسال الرمز في رسالة تفاعلية تضم زرًا للنسخ حتى لا يضطر المستخدم إلى تحديد الأرقام بنفسه. استخدم [`sendInteractive`](/docs/reference/client/messages#sendinteractive) بدلًا من `sendText`. يشرح دليل [الرسائل التفاعلية](/docs/guides/interactive-messages) الأنواع الأخرى من الأزرار.
+
+```js
+await fetch(`${OPEN_WA}/api/messages/sendInteractive`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': Bun.env.WA_API_KEY },
+  body: JSON.stringify({
+    to: `${phone}@c.us`,
+    content: {
+      type: 'buttons',
+      body: `${code} is your verification code. It expires in 5 minutes.`,
+      actions: [{ type: 'copy', label: 'Copy code', code }],
+    },
+  }),
+});
+```
+
+## استخدام مكتبة SDK [#with-the-sdk]
+
+لتشغيل الجلسة داخل خادم تطبيقك، ابدأها باستخدام `create()` ثم استدعِ `sendText` مباشرة. عند الفشل، تطرح الدالة استثناءً من النوع `SendTextError` يتضمّن الحقلين `code` و`outcome`. إذا كانت قيمة `outcome` هي `unknown`، فقد تكون الرسالة أُرسلت بالفعل.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'otp', licenseKey: Bun.env.WA_LICENSE_KEY });
+
+try {
+  await client.sendText(`${phone}@c.us`, `${code} is your verification code.`);
+} catch (error) {
+  if (error.code === 'LICENSE_REQUIRED') throw new Error('Apply a license to message new numbers');
+  if (error.outcome === 'unknown') return; // don't resend; let the user request a new code
+  throw error;
+}
+```
+
+## الخطوات التالية [#next-steps]
+
+- يشرح دليل [إرسال رسالة عبر WhatsApp](/docs/guides/send-message-api) صيغ معرّفات المحادثات والاستجابة التي تُرجعها `sendText`.
+- يسرد [مرجع الرسائل الخاص بالدالة `sendText`](/docs/reference/client/messages#sendtext) معاملاتها وأخطاءها ومسارات HTTP المتاحة لها.
+- راجع خطوات [النشر في بيئة الإنتاج](/docs/operations/go-to-production) قبل إتاحة رموز التحقّق للمستخدمين الفعليين.

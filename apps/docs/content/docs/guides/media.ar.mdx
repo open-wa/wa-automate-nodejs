@@ -1,0 +1,222 @@
+---
+title: "إرسال الوسائط واستقبالها"
+seoTitle: "إرسال الصور والفيديو والرسائل الصوتية والمستندات والملصقات بصوت عبر واتساب | open-wa"
+description: "أرسل الصور والفيديو والصوت والمستندات والملصقات بصوت والوسائط التي تُعرض مرة واحدة ورسائل الفيديو، واحفظ الوسائط التي تصلك."
+sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
+---
+
+# إرسال الوسائط واستقبالها
+
+تُرسل الدالتان [`sendFile(to, input, filename?, options?)`](/docs/reference/client/messages#sendfile) و[`sendImage`](/docs/reference/client/messages#sendimage) الصور والفيديو والصوت والمستندات من مسار محلي أو عنوان URL أو عنوان بيانات URL أو سلسلة بترميز base64 أو كائن `Buffer`. اسم الملف اختياري لأن open-wa يستنتجه من المسار أو عنوان URL أو نوع MIME. ضع التعليق المرفق ومعرّف الرسالة المقتبسة في `options`.
+
+```ts
+await client.sendImage(chatId, './photo.jpg', 'photo.jpg', { caption: 'Hello' });
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { caption: 'Watch this' });
+await client.sendFile(chatId, './report.pdf', 'report.pdf', { caption: 'Report' });
+await client.sendAudio(chatId, './sound.mp3');
+await client.sendPtt(chatId, './voice.ogg');
+await client.sendVideoAsGif(chatId, './loop.mp4');
+```
+
+يُعيد كل استدعاء معرّف الرسالة المُرسلة. راجع خيارات كل دالة في [`sendAudio`](/docs/reference/client/messages#sendaudio) و[`sendPtt`](/docs/reference/client/messages#sendptt) و[`sendVideoAsGif`](/docs/reference/client/messages#sendvideoasgif).
+
+عند استخدام Easy API، تشير المسارات إلى الملفات الموجودة على الجهاز الذي يشغّل Easy API. إذا كان الملف على جهاز آخر، فأرسل عنوان URL يمكن الوصول إليه أو عنوان بيانات URL كاملًا.
+
+## اختيار طريقة عرض الوسائط [#choose-how-the-media-appears]
+
+يحدّد الخيار `type` طريقة العرض والخيارات الأخرى التي يمكنك استخدامها. يرفض open-wa الحقول غير المعروفة ومجموعات الخيارات غير المتوافقة قبل إرسال أي شيء. يمكنك استيراد النوع `MediaSendOptions` من الحزمة `@open-wa/schema`.
+
+| `type` | الخيارات | طريقة العمل |
+| --- | --- | --- |
+| بدون تحديد أو `auto` | `caption`، `quotedMsgId`، `viewOnce` | يكتشف نوع MIME تلقائيًا. يتطلب العرض لمرة واحدة صورة أو فيديو. |
+| `image` | `caption`، `quotedMsgId`، `viewOnce` | يتطلب صورة. |
+| `video` | `caption`، `quotedMsgId`، `viewOnce`، `isGif`، `videoNote` | يتطلب فيديو. تحتاج صور GIF المتحركة ورسائل الفيديو إلى صيغة MP4. |
+| `audio` | `quotedMsgId`، `ptt`، `viewOnce` | يتطلب ملفًا صوتيًا. للاستماع مرة واحدة، اضبط `ptt: true`. |
+| `document` | `caption`، `quotedMsgId` | يرسل أي ملف كمستند، بما في ذلك الصور والفيديو والصوت. |
+
+يرفع open-wa الوسائط كما تقدّمها من دون إعادة ترميزها أو اقتصاصها أو تقصير مدتها. الاستثناء الوحيد هو [الرسالة الصوتية](#voice-notes) التي يحوّلها عند الحاجة. تظل حدود الحجم التي يفرضها واتساب سارية. يؤكّد الحصول على معرّف الرسالة إرسالها فقط. استخدم `onAck` لمتابعة التسليم، وراجع المحادثة قبل إعادة المحاولة إذا لم تتأكّد من نتيجة الإرسال.
+
+## العرض لمرة واحدة [#view-once]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'photo.jpg', {
+  type: 'image', viewOnce: true, quotedMsgId: messageId,
+});
+await client.sendFile(chatId, './clip.mp4', 'clip.mp4', { type: 'video', viewOnce: true });
+await client.sendPtt(chatId, './voice.ogg', { viewOnce: true });
+```
+
+لإرسال رسالة صوتية يمكن الاستماع إليها مرة واحدة عبر `sendFile`، استخدم `{ type: 'audio', ptt: true, viewOnce: true }`. لا يتوفر هذا الخيار للمستندات وملفات الصوت العادية.
+
+## رسائل الفيديو وصور GIF المتحركة [#video-notes-and-gifs]
+
+```ts
+await client.sendFile(chatId, './square-note.mp4', 'note.mp4', { type: 'video', videoNote: true });
+await client.sendFile(chatId, './loop.mp4', 'loop.mp4', {
+  type: 'video', isGif: true, caption: 'Looping clip',
+});
+```
+
+تظهر رسالة الفيديو داخل دائرة. استخدم ملف MP4 مربّعًا لا تتجاوز مدته 60 ثانية. لا يمكن إرفاق تعليق برسالة فيديو أو عرضها كصورة GIF متحركة. أما صورة GIF المتحركة فهي ملف MP4 يتكرر تشغيله، ولا يمكن عرضها لمرة واحدة.
+
+## الرسائل الصوتية [#voice-notes]
+
+استخدم [محوّل الرسائل الصوتية](/docs/tools/voice-note-converter) لإعداد ملف Ogg Opus أحادي القناة في متصفحك.
+
+[إرسال ملف MP3 كرسالة صوتية في واتساب](/docs/build/send-voice-note)
+
+```ts
+await client.sendPtt(chatId, './reply.mp3');
+await client.sendPtt(chatId, './voice.ogg', { quotedMsgId: messageId });
+```
+
+تُرسل [`sendPtt`](/docs/reference/client/messages#sendptt) رسالة صوتية من أي ملف صوتي يستطيع متصفح الجلسة قراءته، مثل MP3 أو M4A أو WAV أو Ogg. إذا لم يكن الملف بصيغة Ogg Opus أحادية القناة، تحوّله الدالة أولًا إلى هذه الصيغة ليعمل على جميع الهواتف. أما ملف Ogg Opus أحادي القناة فتُرسله كما هو. تعمل `sendFile` بالطريقة نفسها مع `{ type: 'audio', ptt: true }`.
+
+يحوّل open-wa الملفات التي لا يتجاوز حجمها 20 ميغابايت ومدتها 10 دقائق. إذا تجاوز الملف أحد الحدّين، يرفضه open-wa ويعرض خطأ يوضّح الحد الذي تجاوزه، ولا يُرسل شيئًا. حوّل الملف بنفسك إلى صيغة Ogg Opus أحادية القناة ليُرسله كما هو. يتطلب التحويل متصفحًا يدعم ترميز الصوت مثل Chrome. لا يدعم محرّك Lightpanda التجريبي ترميز الصوت، لذا استخدم معه ملف Ogg Opus أحادي القناة.
+
+تُرسل [`sendAudio`](/docs/reference/client/messages#sendaudio) الملف الذي تقدّمه كمرفق صوتي من دون تحويله.
+
+## إرسال الوسائط كمستند [#send-media-as-a-document]
+
+```ts
+await client.sendFile(chatId, './photo.jpg', 'original.jpg', {
+  type: 'document', caption: 'Original file', quotedMsgId: messageId,
+});
+```
+
+يحتفظ المستند بنوع MIME واسم الملف الأصليين، ويظهر التعليق المرفق منفصلًا عن اسم الملف.
+
+## الإرسال من عنوان URL يتطلب مصادقة [#send-from-a-url-that-needs-authentication]
+
+تُنزّل [`sendFileFromUrl(to, url, filename, options, headers)`](/docs/reference/client/messages#sendfilefromurl) الملف باستخدام ترويسات الطلب التي تمرّرها، ثم تُرسله بخيارات العرض نفسها. يجب أن يُعيد عنوان URL الملف نفسه.
+
+```ts
+await client.sendFileFromUrl(
+  chatId,
+  'https://files.example.com/invoices/123.pdf',
+  'invoice-123.pdf',
+  { type: 'document', caption: 'Invoice 123' },
+  { Authorization: `Bearer ${Bun.env.FILE_API_TOKEN}` },
+);
+```
+
+## عناوين بيانات URL وأنواع MIME [#data-urls-and-mime-types]
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const buffer = await readFile('./photo.jpg');
+const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
+```
+
+استخدم نوع MIME الفعلي للملف. إذا كان النوع `application/octet-stream`، يستعين open-wa بامتداد اسم الملف أو بتوقيع الملف لتحديد نوعه. وإذا لم يتعرّف عليه، يُرسله كمستند. يزيد ترميز base64 حجم الملف بنحو الثلث ويحتفظ به في الذاكرة، لذا استخدم عنوان URL لبثّ الملفات الكبيرة.
+
+## حفظ الوسائط الواردة [#save-incoming-media]
+
+تُعيد [`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) الوسائط على هيئة عنوان بيانات URL جاهز لإعادة الإرسال أو فك الترميز.
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+  const dataUrl = await client.decryptMedia(message);
+  const buffer = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64');
+  console.log(message.mimetype, buffer.length);
+});
+```
+
+للحصول على البايتات مباشرة من دون المرور بخطوة عنوان بيانات URL، استخدم الدالة `decryptMedia` من الحزمة `@open-wa/decrypt`. تُعيد الدالة كائن `Buffer`. يحفظ هذا المثال كل ملف بامتداد يطابق نوع MIME الخاص به.
+
+```ts
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import mime from 'mime-types';
+import { decryptMedia } from '@open-wa/decrypt';
+
+client.onMessage(async (message) => {
+  if (!message.mimetype) return;
+
+  const buffer = await decryptMedia(message);
+  const extension = mime.extension(message.mimetype) || 'bin';
+  await mkdir('media', { recursive: true });
+  await writeFile(path.join('media', `${message.id}.${extension}`), buffer);
+});
+```
+
+إذا كنت تستخدم تخزين الكائنات، فارفع البايتات نفسها واحفظ نوع MIME ضمن البيانات الوصفية، أو دع [تكامل الوسائط مع S3](/docs/guides/s3-media) يتولّى ذلك لكل رسالة. لتبادل الرسائل الصوتية في الاتجاهين، راجع [المساعد الصوتي Voxtral](/docs/guides/voxtral).
+
+تنتهي صلاحية روابط الوسائط، لذا احفظ الوسائط فور وصولها. قد يتعذّر استرجاع وسائط الرسائل القديمة إذا لم تُنزّلها عند وصولها.
+
+## إرسال ملصق [#send-a-sticker]
+
+تحوّل [`sendSticker(to, input, job?)`](/docs/reference/client/messages#sendsticker) صورة أو فيديو إلى ملصق وتُرسله. يمكنك تمرير مسار محلي أو عنوان URL أو عنوان بيانات URL أو بايتات.
+
+```ts
+await client.sendSticker(chatId, './muffin.png', {
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+تظهر قيمتا `author` و`pack` للمستخدمين عند فتح تفاصيل الملصق. يتضمن كل ملصق أيضًا رابطًا إلى تطبيق Sticker Maker، الذي يرعى ميزة الملصقات في open-wa. لا يمكن تغيير الرابط أو إزالته. الطريقة الوحيدة لإرسال ملصق هي `sendSticker`. يضبط open-wa أبعاد الصورة لتناسب ملصقًا بمقاس 512 × 512 بكسل. استخدم `fit: 'cover'` لملء المربّع أو `circle: true` لاقتصاص الصورة على شكل دائرة.
+
+### إنشاء ملصقات متحركة من فيديو [#animated-stickers-from-video]
+
+يتحوّل الفيديو إلى ملصق متحرك. حدّد الجزء المطلوب بالملّي ثانية باستخدام `trim`.
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', {
+  trim: [0, 2000],
+  author: 'Muffin',
+  pack: 'Bakery pack',
+});
+```
+
+الحد الأقصى لمدة الملصق 10 ثوانٍ. إذا كان الفيديو أطول ولم تحدّد `trim`، يستخدم open-wa أول 10 ثوانٍ منه. تعطي المقاطع القصيرة أفضل نتيجة لأن حجم الحركة كاملة يجب ألّا يتجاوز نحو 500 كيلوبايت. إذا كثرت التفاصيل بالنسبة إلى مدة المقطع، يفشل الإرسال ويُطلب منك تقصير المقطع باستخدام `trim` أو خفض قيمة `fps`.
+
+تعمل ملفات MP4 بترميز H.264 وملفات WebM في جميع البيئات. لا يستطيع متصفح الجلسة عادةً قراءة الفيديو بترميز HEVC ‏(H.265) الذي تستخدمه هواتف iPhone افتراضيًا. لذلك يحوّله open-wa باستخدام [ffmpeg](https://ffmpeg.org/download.html) إذا كان البرنامج مثبّتًا على الجهاز الذي يشغّل open-wa. لا يأتي ffmpeg مع open-wa. إذا لم يكن مثبّتًا، يفشل الإرسال وتظهر في السجل رسالة تطلب تثبيته. تتحوّل ملفات GIF وWebP المتحركة أيضًا إلى ملصقات متحركة.
+
+### إرسال ملصق بصوت [#send-a-sound-sticker]
+
+استخدم [صانع الملصقات الصوتية](/docs/tools/sound-sticker-studio) لإعداد ملف WebP ومقطع صوتي، أو افحص حركة ملف جاهز باستخدام [أداة فحص ملفات WebP المتحركة](/docs/tools/webp-inspector).
+
+[الرد التلقائي بملصق صوتي](/docs/build/sound-sticker-reply)
+
+لإرسال ملصق بصوت من تطبيق Node.js، ثبّت مكتبة open-wa.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+[اربط حساب واتساب](/docs/getting-started/custom-code) للحصول على كائن `client`. ضع معرّف محادثة قائمة في `chatId`، ثم مرّر ملف WebP إلى `client.sendSticker` وحدّد ملف الصوت في `audio`.
+
+```ts
+await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
+```
+
+إذا احتوى ملف ZIP من أداة إنشاء الملصقات على `sound.m4a`، فاستخدم هذا الاسم بدلًا من الاسم الوارد في المثال. يمكنك أيضًا تمرير عنوان URL أو عنوان بيانات URL أو بايتات للصوت. يحلّ المقطع الصوتي المنفصل محلّ الصوت الأصلي للفيديو.
+
+للاحتفاظ بصوت الفيديو الأصلي، اضبط `audio: true`. يرسل هذا الإعداد أول ثانيتين من الفيديو والصوت معًا.
+
+```ts
+await client.sendSticker(chatId, './clip.mp4', { trim: [0, 2000], audio: true });
+```
+
+تُرسل مقاطع Ogg Opus أحادية القناة ومقاطع M4A كما هي إذا لم يتجاوز حجمها 1 ميغابايت. يحوّل open-wa المقاطع الأخرى تلقائيًا، مثل MP3 وWAV وOgg Opus ثنائي القناة، وكذلك الصوت الأصلي للفيديو. اجعل مدة الصوت بضع ثوانٍ فقط. لإرسال أي ملصق كردّ، مرّر `quotedMsgId`.
+
+للحفاظ على اختلاف مدة الإطارات في ملف WebP متحرك، اترك `fps` من دون تحديد. يستخدم محرّك العرض مدة كل إطار بعد فك الترميز، بحد أدنى قدره 10 ملّي ثوانٍ. يؤدي تعيين `fps` إلى إعادة أخذ عينات الحركة. قد يتغيّر التوقيت أيضًا عند اقتطاع جزء من المقطع أو استخدام تأثيرات مثل `slow` و`freeze`. يُرفق مقطع Opus المنفصل بشكل مستقل، لذا اضبط بدايته ومدته لتتزامنا مع الحركة قبل الإرسال.
+
+الملصقات الصوتية ميزة جديدة في واتساب. يرى مستخدمو إصدارات التطبيق التي لا تدعمها ملصقًا عاديًا. وإذا لم تتوفر الميزة بعد لحساب المُرسِل، تُطلق الدالة خطأ.
+
+عبر HTTP، استخدم عناوين بيانات URL أو عناوين HTTP أو HTTPS في `input` و`audio`.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 2000], "audio": true, "author": "Muffin", "pack": "Bakery pack"}}'
+```
+
+## اختبار الوسائط في بيئة التشغيل المستهدفة [#test-what-youll-run]
+
+يعتمد إرسال الوسائط على عوامل تتجاوز استدعاء الدالة. يجب أن يتمكن الجهاز الذي يشغّل open-wa من الوصول إلى عناوين URL البعيدة. تحتفظ عناوين بيانات URL بالملف كاملًا في الذاكرة. ويعتمد إرسال مقاطع الفيديو وصور GIF والملصقات والرسائل الصوتية على المتصفح المستخدم. قبل الاعتماد على آلية إرسال الوسائط، اختبر أنواع الملفات وأحجامها والمتصفح الذي تنوي استخدامه في بيئة الإنتاج.

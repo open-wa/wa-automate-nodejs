@@ -1,0 +1,105 @@
+---
+title: الإشراف على مجموعة
+seoTitle: "إنشاء بوت لإدارة مجموعات واتساب باستخدام Bun | open-wa"
+description: رحّب بالأعضاء الجدد في مجموعة واتساب، وأنذر من ينشر روابط دعوة أو كلمات محظورة، وأزِل من يكرّر المخالفة.
+sourceHash: 38d034b25e2b8894a231802c6a94a82a36019322
+---
+
+# الإشراف على مجموعة
+
+يرحّب البوت في هذا المثال بالأعضاء الجدد ويُنذر من ينشر رابط دعوة أو كلمة محظورة. وعند المخالفة الثالثة، يزيل العضو من المجموعة. هذه الإجراءات [مجانية](/docs/licensing/licensed-features). يجب أن يكون حساب WhatsApp المرتبط مشرفًا على المجموعة ليتمكّن من إزالة الأعضاء.
+
+لا يحذف البوت الرسالة المخالفة. إذا أرسل الرسالة عضو آخر، فإن الدالة [`deleteMessage`](/docs/guides/message-deletion#delete-for-everyone-or-only-here) تحذفها من حسابك المرتبط فقط، وتبقى ظاهرة لبقية الأعضاء. يظل بإمكان أحد المشرفين حذفها لدى الجميع من هاتفه.
+
+## قبل البدء [#before-you-start]
+
+- ثبّت Bun ونفّذ `bun add @open-wa/wa-automate` في مجلد مشروعك.
+- اربط حساب WhatsApp لديه بالفعل صلاحيات الإشراف على المجموعة التي تريد إدارتها.
+- ضع معرّف المجموعة الكامل المنتهي بـ `@g.us` في `MODERATED_GROUP_ID`. لمعرفة المعرّف، اطبع قيمة `message.chatId` في السجل عند وصول رسالة إلى المجموعة.
+- ضع في `BANNED_WORDS` قائمة بالكلمات المحظورة وافصل بينها بفاصلة إنجليزية، مثل `scamword,spamword`. حتى لو تركت القائمة فارغة، يظل البوت يرصد روابط الدعوة.
+
+## تحديد قواعد مجموعة واحدة [#set-the-rules-for-one-group]
+
+يقارن البوت قيمة `message.chatId` بمعرّف مجموعتك. ويبحث في نص الرسالة وفي التعليق المرفق بأي وسائط عن رابط دعوة إلى مجموعة WhatsApp أو كلمة من القائمة. يحسب البوت مخالفة واحدة لكل رسالة حتى لو خالفت أكثر من قاعدة.
+
+يشير البوت إلى المرسل في كل إنذار ينشره في المجموعة. ويتجاهل أي رسالة لا يرسل WhatsApp معها الحقل `author`، لأنه لا يستطيع تحديد المسؤول عن المخالفة.
+
+## تشغيل البوت [#run-the-bot]
+
+احفظ الكود التالي في ملف `moderate.mjs`.
+
+```js title="moderate.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const { MODERATED_GROUP_ID, BANNED_WORDS = '' } = Bun.env;
+if (!MODERATED_GROUP_ID?.endsWith('@g.us')) throw new Error('Set MODERATED_GROUP_ID');
+
+const bannedWords = new Set(BANNED_WORDS.toLowerCase().split(',').map(word => word.trim()).filter(Boolean));
+const inviteLink = /\bchat\.whatsapp\.com\/[a-z0-9]+/i;
+const strikesByMember = new Map();
+const handledMessages = new Set();
+const client = await create({ sessionId: 'group-moderation' });
+
+client.onParticipantsChanged(MODERATED_GROUP_ID, async (change) => {
+  if (change.action === 'add') {
+    await client.sendText(MODERATED_GROUP_ID, 'Welcome. Please keep invite links out of this group.');
+  }
+});
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || message.fromMe || message.chatId !== MODERATED_GROUP_ID) return;
+
+  // Keep the sender ID exactly as WhatsApp supplied it.
+  const sender = message.author;
+  if (!sender || handledMessages.has(message.id)) return;
+
+  const text = `${message.body ?? ''} ${message.caption ?? ''}`.toLowerCase();
+  const words = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (!inviteLink.test(text) && !words.some(word => bannedWords.has(word))) return;
+
+  handledMessages.add(message.id);
+  // Keep deduplication bounded. Older messages can fall out of this window.
+  if (handledMessages.size > 1000) handledMessages.delete(handledMessages.values().next().value);
+
+  const strikes = (strikesByMember.get(sender) ?? 0) + 1;
+  strikesByMember.set(sender, strikes);
+
+  if (strikes < 3) {
+    // The explicit mention uses the full contact ID, including a LID if present.
+    await client.sendTextWithMentions(
+      MODERATED_GROUP_ID,
+      `Your message broke a group rule. Warning ${strikes} of 2.`,
+      false,
+      [sender],
+    );
+    return;
+  }
+
+  const removed = await client.removeParticipant(MODERATED_GROUP_ID, sender);
+  if (!removed) {
+    console.error('Member could not be removed:', sender);
+    return;
+  }
+
+  strikesByMember.delete(sender);
+  await client.sendText(MODERATED_GROUP_ID, 'A member was removed after breaking the group rules three times.');
+});
+```
+
+نفّذ `bun moderate.mjs` وامسح رمز QR عند التشغيل لأول مرة. أضف عضوًا إلى المجموعة لترى رسالة الترحيب. من حساب أحد الأعضاء، أرسل رسالة تحتوي على كلمة من قائمتك المحظورة. ينشر البوت إنذارًا يشير فيه إلى المرسل. إذا أرسل العضو نفسه رسالتين مخالفتين أخريين، يزيله البوت من المجموعة.
+
+## كيف يطبّق البوت القواعد؟ [#how-the-rules-work]
+
+تتابع الدالة [`onParticipantsChanged`](/docs/reference/client/events#participantschanged) التغييرات في المجموعة المحددة. يرسل البوت رسالة الترحيب عندما تكون قيمة `action` في الحدث هي `add`. ويرسل رسالة ترحيب واحدة لكل حدث، حتى لو انضمّ عدة أعضاء في الحدث نفسه.
+
+يسجّل البوت مخالفة واحدة على المرسل لكل رسالة تخالف القواعد. تستقبل الدالة [`removeParticipant`](/docs/reference/client/groups#removeparticipant) معرّف المجموعة أولًا ثم معرّف العضو. إذا تعذّرت إزالة العضو، يسجّل البوت فشل العملية ويحتفظ بعدد المخالفات.
+
+تطابق قاعدة الكلمات المحظورة الكلمات الكاملة فقط، وتتجاهل الفرق بين الأحرف الكبيرة والصغيرة. أضف قاعدة مستقلة إذا أردت رصد عبارات كاملة. أبلغ الأعضاء بالقواعد قبل تفعيل الإزالة التلقائية. يعود عدّاد المخالفات إلى الصفر عند إعادة التشغيل، لذا احفظ العدد في قاعدة بيانات إذا أردت الاحتفاظ به.
+
+قد يفرض WhatsApp قيودًا على رقمك إذا أرسلت رسائل لم يطلبها المستلمون.
+
+## الخطوات التالية [#next-steps]
+
+- يشرح [دليل المجموعات](/docs/guides/groups) تغييرات العضوية وصلاحيات المشرفين.
+- يوضّح دليل [المجموعات والرسائل الخاصة](/docs/guides/group-filtering) كيفية حصر عمل البوت في مجموعات محددة ومقارنة معرّفات المشرفين.
+- راجع [دليل الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production) قبل الاعتماد على البوت في الإشراف على المجموعة.

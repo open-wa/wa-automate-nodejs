@@ -1,0 +1,12 @@
+{
+  "title": "الخطوات الأولى",
+  "icon": "Rocket",
+  "defaultOpen": false,
+  "pages": [
+    "quickstart",
+    "easy-api",
+    "custom-code",
+    "docker",
+    "[الربط باستخدام رمز](/docs/sessions/link-code)"
+  ]
+}

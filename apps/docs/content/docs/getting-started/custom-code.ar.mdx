@@ -1,0 +1,103 @@
+---
+title: أرسل رسالتك الأولى باستخدام مكتبة Node.js
+sidebarTitle: مكتبة SDK
+description: ثبّت مكتبة open-wa الخاصة بـ Node.js واربط حساب واتساب، ثم اكتب كودًا للرد على رسالة أو إرسال رسالتك الأولى.
+sourceHash: b5dfecbe0dfb07d90f5c37f1f593afefdd7cbc13
+---
+
+# أرسل رسالتك الأولى على واتساب باستخدام مكتبة Node.js
+
+تشغّل المكتبة جلسة واتساب داخل عملية Node.js نفسها، فيستدعي تطبيقك الدوال ويستقبل الرسائل مباشرةً من دون خادم HTTP وسيط. تحتاج إلى **Node.js بالإصدار 22.21.1 أو أحدث** وهاتف عليه واتساب لربط الحساب.
+
+## الرد على أول رسالة [#reply-to-your-first-message]
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+cd my-bot
+npm start
+```
+
+افتح **واتساب ← الأجهزة المرتبطة ← ربط جهاز** وامسح رمز QR. عندما تظهر العبارة `WhatsApp is ready. Send !ping from another account.` في الطرفية، أرسل `!ping` من هاتف آخر إلى الرقم المرتبط. يردّ البوت بكلمة `pong` في المحادثة نفسها. يؤكد ذلك أن استقبال الرسائل والرد عليها يعملان. تعرض صفحة [خيارات إنشاء المشروع](/docs/getting-started/quickstart/generator-options) اللغات والمتصفحات والإضافات المتاحة.
+
+## إرسال رسالة من سكربت [#send-a-message-from-a-script]
+
+في مشروع يستخدم Bun، ثبّت المكتبة وأرسل رسالة واحدة باستخدام [`sendText`](/docs/reference/client/messages#sendtext).
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="send.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'my-bot' });
+
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Sent', messageId);
+
+await client.stop();
+```
+
+```bash
+bun send.mjs
+```
+
+استبدل `447123456789` برقم المستلم كاملًا بالصيغة الدولية، من دون علامة `+` أو مسافات. عند التشغيل لأول مرة يظهر رمز QR لتَمسحه بهاتفك. إذا نجح الإرسال، تعرض الطرفية معرّف الرسالة، مثل `Sent true_447123456789@c.us_3EB0C7...`، وتظهر الرسالة في المحادثة على الهاتف. في المرات التالية يستخدم التطبيق بيانات الدخول المحفوظة ويتخطى خطوة مسح الرمز.
+
+اختر مستلمًا سبق أن تراسل مع الحساب المرتبط. يتطلّب بدء محادثة مع رقم جديد [ترخيصًا](/docs/licensing/pricing). من دونه، تُطلق الدالة `sendText` خطأ بالرمز `LICENSE_REQUIRED`. يشرح [دليل الإرسال](/docs/guides/send-message-api) معرّفات المحادثات وطريقة إرسال الرسالة نفسها عبر HTTP.
+
+## نقطة الدخول [#the-entry-point]
+
+يحتوي ملف `index.js` الذي أنشأه مولّد المشروع على كود البوت بالكامل.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const client = await create(config);
+console.log('WhatsApp is ready. Send !ping from another account.');
+
+client.onMessage(async message => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    void client.stop(signal).catch(console.error);
+  });
+}
+```
+
+تُشغّل الدالة `create()` المتصفح وتعرض رمز QR إذا لم تربط الحساب بعد، وتكتمل عندما تصبح الجلسة جاهزة للإرسال. عند الردّ، استخدم قيمة `message.from` كما وردت تمامًا، فقد تكون معرّفًا يستند إلى رقم الهاتف (`@c.us`) أو معرّفًا خاصًا (`@lid`). يشرح [دليل معرّفات المحادثات](/docs/guides/chatid-primer) هذه الصيغ. تستجيب [`onMessage`](/docs/reference/client/events#message) للرسائل التي يرسلها الآخرون. تغلق `client.stop()` المتصفح وتحتفظ ببيانات الدخول المحفوظة.
+
+يعرض [مرجع `create()`](/docs/reference/create) الخيارات المتاحة للدالة، ويصنّف [مرجع العميل](/docs/reference/client) الدوال حسب المهمة.
+
+## الإعدادات [#configuration]
+
+يحتوي ملف `wa.config.js` أو `wa.config.ts` على معرّف الجلسة والمتصفح المختار وإعدادات الإضافات. يمرّر كود نقطة الدخول هذه الإعدادات إلى `create()`. تستخدم الدالة الخيارات التي تمرّرها إليها فقط. لا تقرأ متغيرات البيئة `WA_*` ولا تبحث عن ملف إعدادات تلقائيًا، لذا اقرأ القيم السرية من `process.env` في ملف الإعدادات كما يفعل الملف الذي أنشأه المولّد.
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'my-bot',
+  licenseKey: process.env.OPENWA_LICENSE_KEY || undefined,
+};
+```
+
+تحمّل الإعدادات التي أنشأها المولّد ملف `.env` إن وُجد. تعمل الإضافات المدرجة في `plugins` أيضًا في مشاريع SDK، باستثناء Chatwoot التي تتطلب Easy API.
+
+## حفظ بيانات الدخول [#saved-login]
+
+بعد مسح الرمز لأول مرة، يحفظ التطبيق بيانات الدخول في ملف مشفّر يحمل اسم الجلسة، مثل `my-bot.data.json`، داخل المجلد الذي شغّلت منه التطبيق. حدّد `sessionDataPath` لحفظه في مكان آخر. إذا أعدت التشغيل باستخدام قيمة `sessionId` نفسها والمسار نفسه، فلن تحتاج إلى مسح رمز QR مجددًا. تعامل مع الملف ككلمة مرور وخصّص معرّف جلسة واحدًا لكل حساب واتساب.
+
+## الأخطاء [#errors]
+
+إذا فشل الإرسال، تُطلق `sendText` خطأ من النوع `SendTextError`. تكون قيمة `outcome` هي `not_sent` إذا لم تُرسل الرسالة، أو `unknown` إذا كان من المحتمل أن تكون قد أُرسلت. إذا كانت النتيجة غير معروفة، راجع المحادثة قبل إعادة المحاولة. لا يعيد open-wa الإرسال تلقائيًا. إذا أرسلت إلى رقم لا توجد معه محادثة سابقة، فستحصل على الخطأ `LICENSE_REQUIRED` ما لم تفعّل [ترخيصًا](/docs/licensing/pricing).
+
+## الخطوات التالية [#next-steps]
+
+- يشرح [استقبال الرسائل](/docs/guides/receive-messages) كيفية استخدام `onMessage` و`onAnyMessage` وتصفية الرسائل.
+- يوضّح [تشغيل بوت للدعم](/docs/build/support-bot) كيف تحوّل هذا المثال إلى بوت متكامل يعرض قائمة ويحوّل المحادثة إلى موظف.
+- راجع [createClient وبرامج تشغيل المتصفح](/docs/concepts/create-client-and-drivers) إذا أردت اختيار برنامج تشغيل المتصفح أو التحكم في خطوات بدء التشغيل بنفسك.
+- تتضمّن صفحة [الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production) قائمة بما عليك مراجعته قبل أن يعتمد العملاء على البوت.

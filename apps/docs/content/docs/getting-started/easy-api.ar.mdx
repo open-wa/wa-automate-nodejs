@@ -1,0 +1,120 @@
+---
+title: Easy API
+description: شغّل open-wa كخادم HTTP واربط حساب واتساب، ثم أرسل الرسائل واستقبل الأحداث بأي لغة برمجة.
+sourceHash: 29ab1e33649ddfade7e912a7af47a0a73f69485c
+---
+
+# Easy API
+
+تشغّل Easy API جلسة واتساب في عملية Node.js واحدة وتتيح لأي برنامج التحكم فيها عبر HTTP. استخدمها إذا كتبت تطبيقك بلغة أخرى أو شغّلته على جهاز آخر، أو إذا أردت استخدام لوحة تحكم Neo. تحتاج إلى **Node.js بالإصدار 22.21.1 أو أحدث**.
+
+## تشغيل الخادم [#start-the-server]
+
+أنشئ مشروعًا واضبط مفتاح API قبل التشغيل لأول مرة.
+
+```bash
+npm init @open-wa@latest my-api -- --mode easy-api
+cd my-api
+cp .env.example .env
+```
+
+ضع قيمة عشوائية طويلة لا تقل عن 8 أحرف في المتغير `WA_API_KEY` داخل ملف `.env`، ثم شغّل الخادم.
+
+```bash
+npm start
+```
+
+افتح **واتساب ← الأجهزة المرتبطة ← ربط جهاز** وامسح رمز QR. يستقبل الخادم الطلبات على `127.0.0.1:8080` ويعرض عنوانَي لوحة التحكم ومستكشف API.
+
+- لوحة تحكم Neo على جهازك [http://127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/)
+- مستكشف API على جهازك [http://127.0.0.1:8080/api-docs/](http://127.0.0.1:8080/api-docs/)
+
+لتشغيل الخادم نفسه من دون إنشاء مشروع، نفّذ `npx @open-wa/wa-automate --session-id my-api --api-key "<key>"`. راجع [الإعدادات](/docs/guides/configuration-and-cli) للاطّلاع على جميع خيارات سطر الأوامر وملف الإعدادات ومتغيرات البيئة `WA_*`.
+
+## انتظار جاهزية الجلسة [#wait-for-readiness]
+
+يبدأ خادم HTTP بالردّ قبل اكتمال ربط واتساب. راجع استجابة `/health` وانتظر حتى تصبح قيمة كل من `connected` و`session.ready` هي `true`.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+```json
+{
+  "status": "ok",
+  "connected": true,
+  "session": { "state": "READY", "status": "ready", "ready": true, "pending": [], "blockers": [] }
+}
+```
+
+حتى ذلك الحين، تعيد استدعاءات الدوال الحالة `503` مع الاستجابة `{ "error": "API not available until the session is truly ready", "status": 503 }`. لا يتطلّب المسار `/health` مفتاح API.
+
+## إرسال رسالة [#send-a-message]
+
+لكل دالة مسار `POST` بالصيغة `/api/<namespace>/<method>` يستقبل معاملات الدالة على شكل كائن JSON. أرسل المفتاح في ترويسة `X-API-Key`. تقرأ الأمثلة المفتاح من متغير `WA_API_KEY` في الطرفية، لذا نفّذ أولًا `export WA_API_KEY='<your key>'`. استخدم معرّف محادثة موجودة بالفعل في الحساب المرتبط. يتطلّب بدء محادثة مع رقم جديد [ترخيصًا](/docs/licensing/pricing).
+
+```bash tab="cURL" tab-group="openwa-http-language" title="HTTP request"
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "content": "Hello from Easy API"}'
+```
+
+```js tab="JavaScript" title="Node.js fetch"
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'X-API-Key': process.env.WA_API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ to: '447700900123@c.us', content: 'Hello from Easy API' }),
+});
+if (!response.ok) throw new Error(await response.text());
+const { data: messageId } = await response.json();
+console.log(messageId);
+```
+
+```python tab="Python" title="Python · requests"
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": "447700900123@c.us", "content": "Hello from Easy API"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+عند نجاح الاستدعاء، تحصل على `{ "success": true, "data": ... }`. في حالة `sendText`، يحتوي الحقل `data` على معرّف الرسالة الجديدة.
+
+```json
+{ "success": true, "data": "true_447700900123@c.us_3EB0C767D1D7E8A2F1C4" }
+```
+
+يؤكد هذا المعرّف أن واتساب قبل الرسالة، وقد لا تكون وصلت إلى المستلم بعد. عند الفشل، يعيد الخادم خطأ HTTP مع `{ "error": "..." }`. إذا أشار الخطأ إلى أن النتيجة غير معروفة، فراجع المحادثة قبل إعادة الإرسال لأن الرسالة قد تكون موجودة بالفعل.
+
+## استقبال الرسائل [#receive-messages]
+
+افتح تدفّق الأحداث قبل أن تحتاج إليه. يستخدم هذا التدفق بروتوكول Server-Sent Events ويصفّي الأحداث حسب `topics`.
+
+```bash
+curl --no-buffer 'http://127.0.0.1:8080/api/events?topics=message.received,ack.changed' \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+يحتوي كل سطر يبدأ بـ `data:` على كائن JSON يضمّ الحقول `id` و`event` و`payload` و`ts` و`sessionId`. ستجد الرسالة الواردة في `payload.message`. لا يعيد التدفق إرسال الأحداث التي فاتتك أثناء انقطاع الاتصال.
+
+لاستقبال الرسائل على خادم من دون إبقاء الاتصال مفتوحًا، استخدم webhook. يقارن دليل [استقبال الرسائل](/docs/guides/receive-messages) بين تدفّق الأحداث وwebhooks و`onMessage`، ويشرح دليل [استقبال طلبات webhook](/docs/guides/receive-webhooks) خطوات الإعداد. يمكن لبرنامج Node.js يعمل على جهاز آخر استخدام [SocketClient](/docs/guides/socket-client) لاستدعاء الدوال والاستماع للأحداث كما لو كان يشغّل المكتبة محليًا.
+
+## الوسائط والدوال الأخرى [#media-and-other-methods]
+
+تقرأ Easy API مسارات الملفات الواردة في الطلب من الجهاز الذي تعمل عليه. إذا كان الملف في مكان آخر، فأرسل رابطًا عامًا أو رابط بيانات بصيغة data URL. يعرض [مستكشف API](http://127.0.0.1:8080/api-docs/) على جهازك و[مرجع API](/docs/reference/client) حقول كل دالة. ابدأ بأدلة [الوسائط](/docs/guides/media) و[الرسائل التفاعلية](/docs/guides/interactive-messages) و[أحداث التقويم](/docs/guides/whatsapp-events).
+
+## تقييد الوصول إلى الخادم [#keep-it-private]
+
+يمكن لأي شخص يصل إلى `/health` الاطّلاع على استجابته، وقد تتضمّن رمز QR لربط الحساب. أبقِ الخادم على `127.0.0.1` أو داخل شبكة خاصة، ولا تفتح مسار `/health` للعامة عبر خادم وكيل. أرسل `X-API-Key` مع كل طلب آخر، واستخدم HTTPS لأي اتصال يغادر الجهاز. يتيح لك [Docker](/docs/getting-started/docker) تشغيل الخادم نفسه داخل حاوية، ويتيح لك [وكيل الجلسات على Cloudflare](/docs/guides/cf-proxy) الوصول إليه من دون فتح منفذ.
+
+قبل أن يعتمد العملاء على الخادم، اتّبع خطوات [الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production).

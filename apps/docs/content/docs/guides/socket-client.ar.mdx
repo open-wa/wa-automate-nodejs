@@ -1,0 +1,174 @@
+---
+title: SocketClient
+description: استدعِ دوال ذات أنواع محدّدة واستقبل الرسائل من تطبيق Bun أو Node.js عبر خدمة Easy API تعمل على جهاز آخر.
+sourceHash: 807747f3c0a15683bbbafc56d49addb57ce3e295
+---
+
+# SocketClient
+
+استخدم `@open-wa/socket-client` إذا احتاج تطبيقك المبني على Bun أو Node.js إلى دوال المكتبة ومستمعي الأحداث فيها، بينما تعمل جلسة واتساب في خدمة Easy API على جهاز آخر. تُرسل الأوامر في طلبات HTTP وتصل الأحداث عبر تقنية الأحداث المرسلة من الخادم (SSE). تستخدم الأمثلة التالية Bun.
+
+## التثبيت والاتصال [#install-and-connect]
+
+ثبّت العميل في التطبيق الذي سيستخدم Easy API.
+
+```bash
+bun add @open-wa/socket-client
+```
+
+ابدأ جلسة Easy API أو حدّد جلسة قائمة، ثم اتصل بها باستخدام عنوانها الأساسي. مرّر مفتاح API إذا كان الخادم يتطلبه.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+```
+
+احتفظ بالمفتاح في إعدادات الخادم. يرسله العميل في ترويسة `X-API-Key` مع طلبات الأوامر، وفي المعامل `api_key` ضمن عنوان اتصال SSE، لأن واجهة `EventSource` القياسية لا تتيح تعيين ترويسات مخصّصة.
+
+## تشغيل تطبيق يستقبل الرسائل [#run-a-consumer]
+
+احفظ الكود التالي في ملف `consumer.ts`. يسجّل التطبيق الرسائل الواردة من دون إرسال أي رسائل عبر واتساب.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  Bun.env.EASY_API_URL ?? 'http://localhost:8080',
+  Bun.env.WA_API_KEY,
+);
+
+console.log('Easy API connected');
+client.socket.on('connect', () => console.log('Easy API reconnected'));
+
+const chats = await client.getAllChats();
+console.log(`${chats.length} chats`);
+
+await client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+```
+
+شغّله باستخدام عنوان خدمة Easy API لديك.
+
+```bash
+EASY_API_URL='http://localhost:8080' bun consumer.ts
+```
+
+المتغيّر `EASY_API_URL` خاص بهذا المثال. إذا كانت خدمة Easy API تستخدم مفتاحًا، فاضبط `WA_API_KEY` على قيمة المفتاح نفسه. في أي مثال يستدعي `sendText`، غيّر الوجهة إلى محادثة تتحكم فيها ولا تشغّل المثال إلا إذا كنت تريد إرسال الرسالة فعلًا.
+
+## استدعاء الدوال [#call-methods]
+
+يتيح العميل جميع دوال Easy API. أسماء الدوال وترتيب الوسائط مطابقان لما في `Client` ضمن المكتبة، لذا تستخدم الاستدعاء نفسه `client.sendText(chatId, text)` في الحالتين. يتحقّق TypeScript من الوسائط ويعرض محرّر الكود المعاملات ووصف كل دالة.
+
+مرّر الوسائط بالترتيب أو مرّر كائنًا واحدًا يتضمّن المعاملات بأسمائها.
+
+```ts
+const chatId = '447700900123@c.us';
+
+const messageId = await client.sendText(chatId, 'Hello from SocketClient');
+await client.sendText({ to: chatId, content: 'Hello from SocketClient' });
+
+await client.sendImage(chatId, 'https://example.com/receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+const chats = await client.getAllChats();
+```
+
+تستدعي `ask()` الدالة باسمها، وتقبل المعاملات المسمّاة نفسها. استخدمها عندما يختار برنامجك اسم الدالة أثناء التشغيل.
+
+```ts
+const sameMessageId = await client.ask('sendText', { to: chatId, content: 'Hello from SocketClient' });
+```
+
+قبل تشغيل أي مثال يرسل رسالة، استبدل معرّف المحادثة بمعرّف محادثة تتحكم فيها. يعرض [مرجع API](/docs/reference/client) كل دالة ومعاملاتها.
+
+## الاستماع إلى الأحداث [#listen-for-events]
+
+لكل مستمع أحداث في `Client` ضمن المكتبة دالة مقابلة في SocketClient. تتلقى دالة رد النداء القيمة نفسها التي يمرّرها مستمع المكتبة الذي يحمل الاسم ذاته. على سبيل المثال، تتلقى دالة رد النداء في `onMessage` الرسالة نفسها.
+
+```ts
+import { SocketClient, type Message } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect('http://localhost:8080', Bun.env.WA_API_KEY);
+
+await client.onMessage((message) => console.log(message.from, message.body));
+await client.onStateChanged((state) => console.log('Session state:', state));
+```
+
+تُرجع كل دالة من دوال الاستماع معرّفًا. مرّره إلى `stopListener()` لإلغاء تسجيل دالة رد النداء.
+
+```ts
+const listenerId = await client.onMessage(async (message: Message) => {
+  if (message.body === 'ping') await client.sendText(message.from, 'pong');
+});
+
+client.stopListener('onMessage', listenerId);
+```
+
+| دالة الاستماع | ما تتلقاه دالة رد النداء |
+| --- | --- |
+| `onMessage`، `onAnyMessage` | الرسالة |
+| `onAck` | الرسالة مع القيمة الجديدة للحقل `ack` |
+| `onStateChanged` | حالة الجلسة الجديدة، مثل `READY` |
+| `onLogout` | `{ reason, timestamp }` |
+| `onGlobalParticipantsChanged` | التغيير الذي طرأ على المشاركين. استخدم `onParticipantsChanged(groupId, callback)` لمتابعة مجموعة واحدة فقط |
+| `onPollVote` | التصويت في استطلاع الرأي |
+| `onEvent`، `onEventResponse` | فعالية واتساب أو الرد عليها |
+| `onInteractiveResponse`، `onFormResponse` | الرد التفاعلي |
+| `onIncomingCall`، `onCallState` | المكالمة وعناصر التحكم فيها |
+
+### الاستماع بالاسم [#listen-by-name]
+
+تسجّل `listen()` المستمع باسمه. يمكنك تمرير الاسم كسلسلة نصية أو كأحد عناصر `SimpleListener`، مثل `SimpleListener.Message`. تتلقى دالة رد النداء الحدث كما ترسله Easy API، لذا تحصل عند استخدام `listen('onMessage', ...)` على `{ ctx, message }`. يحتوي `ctx` على معرّف الارتباط والطابع الزمني للحدث. يتحدّد نوع معامل دالة رد النداء وفقًا لاسم المستمع.
+
+```ts
+await client.listen('onMessage', async ({ ctx, message }) => {
+  console.log(ctx.ts, message.from, message.body);
+});
+```
+
+استخدم دوال الاستماع للحصول على القيم نفسها التي يوفّرها `Client` في المكتبة، واستخدم `listen()` للحصول على الحدث كاملًا.
+
+تبيّن أحداث `client.socket` حالة اتصال SSE. لا يمكنك الاستدلال منها على نجاح أمر بعينه.
+
+## إعادة الاتصال وإيقاف التشغيل [#reconnect-and-shutdown]
+
+يكتمل استدعاء `SocketClient.connect()` بعد فتح أول اتصال SSE. نفّذ كود بدء التشغيل بعد `await`، أو استخدم `client.onConnected(callback)` داخل دالة مساعدة تتلقى عميلًا موجودًا. تُنفَّذ دالة رد النداء فورًا إذا كان تدفّق الأحداث مفتوحًا بالفعل. إذا سجّلت مستمعًا باستخدام `client.socket.on('connect', callback)` بعد `await`، فسيعمل عند إعادة الاتصال لاحقًا.
+
+إذا انقطع تدفّق الأحداث، يحاول مصدر الأحداث الأساسي إعادة الاتصال ويسجّل المستمعين مجددًا بعد نجاح الاتصال. قد تفشل طلبات أوامر HTTP بشكل مستقل، لذا عالج أخطاء كل أمر في موضع استدعائه.
+
+إذا أردت بدء إعادة الاتصال بنفسك، فاستدعِ `reconnect()`. استخدم `close()` أو `disconnect()` عند إيقاف التطبيق المستقبِل.
+
+```ts
+try {
+  await client.reconnect();
+} catch (error) {
+  console.error('Could not reconnect:', error);
+}
+
+client.close();
+```
+
+إذا فشلت المحاولة الأولى لفتح تدفّق الأحداث، يرفض `connect()` الطلب بالرسالة `Unable to establish SSE connection`. قد تظل جلسة واتساب نشطة رغم توقّف تدفّق الأحداث. تحقّق من حالة خدمة Easy API قبل إعادة تشغيل بيئة التنفيذ الخاصة بها.
+
+## وكيل جلسات Cloudflare [#cloudflare-session-proxy]
+
+للوصول عن بُعد من دون فتح منفذ للاتصالات الواردة إلى Easy API، استخدم [وكيل جلسات Cloudflare](/docs/guides/cf-proxy). تقبل الدالة `SocketClient.connect()` عناوين الوكيل التي تبدأ بـ `cf-proxy://`.
+
+## الانتقال من الإصدار الرابع [#move-from-v4]
+
+استخدم الإصدار الرابع socket.io، ويستخدم الإصدار الخامس HTTP وSSE. لذلك لا يمكن لعميل الإصدار الرابع الاتصال بخدمة Easy API من الإصدار الخامس. ثبّت الإصدار الخامس من `@open-wa/socket-client` واختر رقم الإصدار نفسه الذي تستخدمه خدمة Easy API التي تتصل بها.
+
+تظل صيغة `SocketClient.connect(url, apiKey)` و`client.onMessage(callback)` والاستدعاءات المباشرة مثل `client.sendText(chatId, text)` كما كانت في الإصدار الرابع، وتمرّر دوال الاستماع القيم نفسها. يقبل `client.listen('onMessage', callback)` الوسائط نفسها، لكن دالة رد النداء في الإصدار الخامس تتلقى `{ ctx, message }` بدلًا من الرسالة وحدها. اقرأ `message` من هذا الكائن أو استخدم `client.onMessage(callback)`. ينبّهك TypeScript إذا تعاملت مع الكائن على أنه الرسالة أو استدعيت دالة غير موجودة في الإصدار الخامس.
+
+## الأمان [#security]
+
+يمكن للتطبيق المستقبِل استدعاء دوال Easy API وتلقّي أحداث الجلسة، ولا يملك صلاحية الوصول إلى المتصفح. احتفظ بمفتاح API ضمن أسرار الخادم وقيّد الوصول إلى الواجهة عبر الشبكة.
+
+## مواضيع ذات صلة [#related]
+
+- [البدء السريع مع Easy API](/docs/getting-started/easy-api)
+- [الإعدادات وواجهة سطر الأوامر](/docs/guides/configuration-and-cli)
+- [استقبال الرسائل](/docs/guides/receive-messages)
+- [استقبال إشعارات الويب](/docs/guides/receive-webhooks)
+
+جرّب المثال ← [الإشارة إلى عضو عند الرد في مجموعة](/docs/build/group-mentions)

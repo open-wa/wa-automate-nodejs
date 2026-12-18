@@ -1,0 +1,226 @@
+---
+title: "أنواع الرسائل والأحداث"
+seoTitle: "أنواع رسائل واتساب والردود وأحداث التسليم في Node.js | open-wa"
+description: "تعرّف على حقول رسالة واتساب وكيفية إرسال الردود والإشارات والمرفقات والألبومات واستطلاعات الرأي والمواقع، وتابع حالة التسليم عبر الأحداث."
+sourceHash: 046a97224ffdaf1a8e95c059ede18338446606c3
+---
+
+# أنواع الرسائل والأحداث
+
+يشرح هذا الدليل أنواع الرسائل التي يرسلها open-wa ويستقبلها والأحداث المرتبطة بها. ستتعرّف على كائن الرسالة والردود وتنسيق النص والإشارات والمرفقات والألبومات واستطلاعات الرأي والمواقع وتتبع التسليم. لإرسال أول رسالة نصية، ابدأ بدليل [إرسال رسالة واتساب](/docs/guides/send-message-api). تفترض الأمثلة أن لديك كائن `client` من الدالة `create()`. يشرح [دليل معرّفات المحادثات](/docs/guides/chatid-primer) معرّفات المحادثات مثل `447700000000@c.us` ومعرّفات المجموعات ومعرّفات LID.
+
+## استقبال الرسائل [#receive-messages]
+
+```ts
+client.onMessage((message) => {
+  console.log(message.from, message.body);
+});
+
+client.onAnyMessage((message) => {
+  console.log(message.fromMe ? 'sent' : 'received', message.body);
+});
+```
+
+تعمل [`onMessage`](/docs/reference/client/events#message) عند ورود رسالة فقط. أما [`onAnyMessage`](/docs/reference/client/events#anymessage) فتعمل أيضًا عند إرسال رسالة من هذا الحساب، لذا استخدمها لمتابعة الاتجاهين في مكان واحد. يُعيد كل مستمع كائنًا للتحكم فيه. استدعِ `handle.off()` لإزالة المستمع. لاستقبال الرسائل عبر HTTP أو بلغة برمجة أخرى، راجع [استقبال الرسائل](/docs/guides/receive-messages). يعرض [محتوى إشعار الويب للحدث `message.received`](/docs/reference/event-contracts/generated/webhook_message_received) الرسالة نفسها كما تصل إلى خادمك.
+
+## كائن الرسالة [#message-object]
+
+الرسائل كائنات عادية. قد يضيف واتساب حقولًا جديدة، لذا اترك مجالًا لتوسيع بنية الكائن واقرأ الحقول التي تحتاج إليها فقط.
+
+| الحقل | الوصف |
+| --- | --- |
+| `id` | معرّف الرسالة. مرّره إلى `reply` أو `forwardMessages` أو دوال البحث. |
+| `body` | نص الرسالة النصية. قد يكون هذا الحقل فارغًا في رسائل الوسائط. |
+| `type` | نوع الرسالة، مثل `chat` أو `image` أو `video` أو `album` أو `document` أو `ptt` أو `location` أو `buttons_response` أو `list_response`. |
+| `event` | تفاصيل الفعالية في رسالة من نوع `event_creation`. راجع [فعاليات التقويم وتأكيد الحضور](/docs/guides/whatsapp-events). |
+| `from` | المحادثة التي وردت منها الرسالة، أي جهة الاتصال في المحادثة الفردية أو المجموعة في المحادثة الجماعية. |
+| `to` | المحادثة أو الحساب الذي تلقّى الرسالة. |
+| `chatId` | معرّف المحادثة. |
+| `sender` | بيانات الاتصال بالمرسِل. |
+| `senderId` | معرّف جهة اتصال المرسِل عند توفّره. يفيد خصوصًا في المجموعات. |
+| `author` | عضو المجموعة الذي أرسل الرسالة. |
+| `fromMe` | تكون قيمته `true` إذا أرسل هذا الحساب الرسالة. |
+| `timestamp` / `t` | الطوابع الزمنية من واتساب بتوقيت Unix. |
+| `isGroupMsg` | تكون قيمته `true` إذا كانت الرسالة في مجموعة. |
+| `isMedia` / `isMMS` | مؤشّران على وجود وسائط. تحقّق منهما قبل التنزيل. |
+| `caption` | التعليق المرفق بصورة أو فيديو أو مستند. |
+| `expectedImageCount` / `expectedVideoCount` | عدد الصور ومقاطع الفيديو المُعلن في الألبوم. لا يؤكد العدد وصول جميع العناصر. |
+| `parentMsgKey` / `associationType` | الرسالة الأم ونوع ارتباط عنصر الألبوم بها (`MEDIA_ALBUM`). |
+| `isGif` | يحدّد ما إذا كان الفيديو يُعرض كصورة GIF متحركة. |
+| `mentionedJidList` | معرّفات جهات الاتصال المُشار إليها في الرسالة. |
+| `ack` | حالة تسليم الرسالة الصادرة. راجع [تأكيدات التسليم](#acknowledgements). |
+| `quotedMsg` / `quotedMsgObj` | الرسالة المقتبسة عند توفّرها. |
+
+## إرسال النصوص والردود [#send-text-and-replies]
+
+```ts
+await client.sendText(chatId, 'Hello');
+await client.reply(chatId, 'Thanks, got it.', messageId);
+```
+
+تُعيد [`sendText(chatId, text)`](/docs/reference/client/messages#sendtext) معرّف الرسالة أو تُطلق خطأ من نوع `SendTextError`. تقتبس `reply` الرسالة التي تمرّر معرّفها. يؤكّد الحصول على المعرّف إرسال الرسالة فقط، ولا يضمن تسليمها أو قراءتها. يتطلب بدء محادثة مع رقم جديد [ترخيصًا](/docs/licensing/pricing).
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+try {
+  await client.sendText(chatId, 'Hello');
+} catch (error) {
+  if (!(error instanceof SendTextError)) throw error;
+  console.error(error.code, error.message);
+  if (error.outcome === 'unknown') console.error('Check the chat before sending again.');
+}
+```
+
+تكون النتيجة `outcome: 'not_sent'` عند حدوث خطأ من نوع `INVALID_ARGUMENT` أو `LICENSE_REQUIRED` أو `SEND_REJECTED`، أي لم يصل شيء إلى المحادثة. أما الخطآن `SEND_FAILED` و`INVALID_SEND_RESULT` فتكون النتيجة معهما `outcome: 'unknown'`، وقد تكون الرسالة وصلت بالفعل. يوضّح الحقل `cause` السبب الأصلي للفشل. لا يعيد open-wa محاولة استدعاء `sendText` تلقائيًا.
+
+## تنسيق النص [#formatting]
+
+يستخدم واتساب علامات داخل النص لتنسيقه. ضع هذه العلامات في نص الرسالة.
+
+```ts
+await client.sendText(chatId, 'Order *confirmed* for _today_.');
+await client.sendText(chatId, '~cancelled~ ```monospace```');
+```
+
+## الإشارات [#mentions]
+
+[الرد على رسالة في مجموعة والإشارة إلى مرسِلها](/docs/build/group-mentions)
+
+تُشير [`sendTextWithMentions`](/docs/reference/client/messages#sendtextwithmentions) إلى كل شخص تضع علامة له في النص. اكتب `@` متبوعة برقم الشخص ليعرض واتساب اسمه مكانها.
+
+```ts
+await client.sendTextWithMentions(groupId, 'Hello @447700000000, can you check this?');
+```
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendTextWithMentions \
+  -H "Content-Type: application/json" -H "X-API-Key: $WA_API_KEY" \
+  -d '{"to":"120363000000000000@g.us","content":"Hello @447700000000, can you check this?"}'
+```
+
+مرّر قائمة معرّفات جهات الاتصال في `mentions` للإشارة إلى أشخاص لم تضع لهم علامات في النص. اضبط `hideTags` على `true` لإخفاء العلامات من النص مع استمرار إرسال الإشعارات إلى هؤلاء الأشخاص. تقبل [`sendReplyWithMentions`](/docs/reference/client/messages#sendreplywithmentions) الوسائط نفسها، ويضاف إليها بعد المحتوى `replyMessageId`، وهو معرّف الرسالة المطلوب اقتباسها. تُعيد كلتا الدالتين معرّف الرسالة المُرسلة.
+
+## المرفقات [#attachments]
+
+لإرسال نص، يكفي معرّف المحادثة وسلسلة نصية. أما المرفقات فتحتاج إلى ملف واسمه وكائن خيارات يتضمن التعليق المرفق.
+
+```ts
+await client.sendImage(chatId, './receipt.png', 'receipt.png', { caption: 'Receipt attached' });
+```
+
+تقبل دوال الوسائط مسارًا محليًا أو عنوان URL أو عنوان بيانات URL أو سلسلة بترميز base64 أو كائن `Buffer`. تحدّد `sendFile` و`sendImage` تلقائيًا ما إذا كان الملف سيُعرض كصورة أو فيديو أو مقطع صوتي أو مستند. استخدم `sendAudio` و`sendPtt` و`sendVideoAsGif` للحالات الأخرى. يشرح دليل [إرسال الوسائط واستقبالها](/docs/guides/media) التعليقات المرفقة والوسائط التي تُعرض مرة واحدة ورسائل الفيديو وطريقة عرض المستندات.
+
+## الألبومات [#albums]
+
+يصل الألبوم في رسالة حاوية من النوع `type: 'album'` تعلن عدد الصور ومقاطع الفيديو ويكون نصّها فارغًا. تصل الصور ومقاطع الفيديو في رسائل مستقلة تحمل `associationType: 'MEDIA_ALBUM'` وحقل `parentMsgKey` يطابق معرّف الرسالة الحاوية. ترتبط التعليقات المرفقة بكل عنصر على حدة.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type === 'album') {
+    const loaded = await client.getAlbumMessages(message.id);
+    if (loaded !== false) console.log('Loaded items so far:', loaded.length);
+  }
+  if (message.associationType === 'MEDIA_ALBUM' && message.parentMsgKey) {
+    const dataUrl = await client.decryptMedia(message);
+    console.log('Album item', message.parentMsgKey, dataUrl.length);
+  }
+});
+```
+
+تُعيد [`getAlbumMessages(albumId)`](/docs/reference/client/messages#getalbummessages) العناصر التي حُمّلت حتى الآن، أو `false` إذا لم يكن المعرّف لألبوم محمّل. قد تصل الرسالة الحاوية قبل عناصرها، لذا عالج كل عنصر عند وصوله من دون انتظار اكتمال العدد.
+
+لإرسال ألبوم باستخدام [`sendAlbum`](/docs/reference/client/messages#sendalbum)، مرّر صورتين أو مقطعي فيديو على الأقل أو مزيجًا منهما على هيئة عناوين بيانات URL.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const encode = async (path: string, mime: string) =>
+  `data:${mime};base64,${(await readFile(path)).toString('base64')}`;
+
+const result = await client.sendAlbum(chatId, [
+  { file: await encode('./photo.jpg', 'image/jpeg'), filename: 'photo.jpg' },
+  { file: await encode('./clip.mp4', 'video/mp4'), filename: 'clip.mp4' },
+  { file: await encode('./loop.mp4', 'video/mp4'), filename: 'loop.mp4', isGif: true },
+], 'One caption for the album');
+
+console.log(result.albumId, result.messageIds);
+```
+
+يُضاف التعليق إلى العنصر الأول. يمكنك تمرير وسيط رابع اختياري لاقتباس رسالة محمّلة. لإرسال صورة متحركة، قدّم ملف MP4 مع `isGif: true` لأن الدالة لا تحوّل ملفات GIF. ترفض الدالة المستندات والصوت، ويجب أن تكون المحادثة الوجهة محمّلة مسبقًا. تتضمن النتيجة معرّف الألبوم ومعرّفات العناصر بترتيب إدخالها. إذا فشل الإرسال في منتصف العملية، يتضمن الخطأ معرّفات العناصر التي أُرسلت حتى تلك اللحظة. راجع المحادثة قبل إعادة المحاولة لأن جزءًا من الألبوم قد يكون وصل بالفعل.
+
+## استطلاعات الرأي والرسائل التفاعلية [#polls-and-interactive-messages]
+
+استخدم [`sendInteractive`](/docs/guides/interactive-messages) لإرسال الأزرار والقوائم والنماذج والبطاقات الدوّارة والحجوزات. تتطلب هذه الدالة [ترخيصًا](/docs/licensing/pricing). ما زالت الدوال الأقدم `sendButtons` و`sendAdvancedButtons` و`sendListMessage` متاحة للتكاملات القائمة.
+
+لا تتطلب استطلاعات الرأي ترخيصًا.
+
+```ts
+await client.sendPoll(chatId, 'Which day works best?', ['Monday', 'Tuesday', 'Wednesday'], {
+  selectableCount: 1,
+});
+```
+
+تصل الأصوات عبر [`onPollVote`](/docs/reference/client/events#pollvote)، وتُعيد [`getPollResults`](/docs/reference/client/messages#getpollresults) مجموع الأصوات. يشرح دليل [استطلاعات الرأي والرسائل المثبّتة](/docs/guides/polls-and-pins) أوقات إغلاق الاستطلاعات والتصويت وتثبيت الرسائل.
+
+## إعادة توجيه الرسائل [#forward-messages]
+
+```ts
+await client.forwardMessages('447700900123@c.us', [messageId], true);
+```
+
+راجع [`forwardMessages`](/docs/reference/client/messages#forwardmessages) لمعرفة المعاملات التي تقبلها.
+
+يتيح الوسيط الثالث تخطّي الرسائل التي أرسلها هذا الحساب.
+
+## تأكيدات التسليم [#acknowledgements]
+
+اشترك قبل الإرسال لمتابعة حالة الرسالة من لحظة إرسالها حتى قراءتها.
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack);
+});
+```
+
+تتلقى دالة رد النداء الرسالة مع القيمة الحالية للحقل `ack`. قد تغيب بعض الحقول بينما يواصل واتساب تحميل الرسالة.
+
+| `message.ack` | المعنى |
+| --- | --- |
+| `-1` | حدث خطأ |
+| `0` | قيد الانتظار |
+| `1` | قبل الخادم الرسالة |
+| `2` | وصلت الرسالة إلى جهاز المستلِم |
+| `3` | قُرئت الرسالة |
+| `4` | شُغّل المقطع |
+
+استدعِ `subscription.off()` لإيقاف الاستماع. تصل التحديثات نفسها عبر HTTP في صورة أحداث `ack.changed`. راجع محتوى [إشعار الويب](/docs/reference/event-contracts/generated/webhook_ack_changed) و[تدفّق الأحداث](/docs/reference/event-contracts/generated/sse_ack_changed).
+
+## رسائل الموقع الجغرافي [#location-messages]
+
+```ts
+await client.sendLocation(chatId, 51.5072, -0.1276, 'London');
+```
+
+تقبل [`sendLocation`](/docs/reference/client/messages#sendlocation) خط العرض وخط الطول وتسمية اختيارية.
+
+تحتوي رسالة الموقع الواردة على الحقول `lat` و`lng` و`loc`.
+
+## عند فشل الإرسال [#when-a-send-fails]
+
+| المشكلة | ما يجب التحقّق منه |
+| --- | --- |
+| معرّف المحادثة غير صالح | تأكّد من أن القيمة تطابق صيغة معرّف جهة اتصال أو مجموعة أو LID. راجع [دليل معرّفات المحادثات](/docs/guides/chatid-primer). |
+| الجلسة غير جاهزة | تأكّد من اكتمال المصادقة وجاهزية الجلسة قبل الإرسال. |
+| رفض الوسائط | تحقّق من نوع MIME وعنوان بيانات URL واسم الملف وحجمه. |
+| عدم تسليم الرسالة | راجع تحديثات `onAck`. بعد معرفة سبب الفشل، أعد المحاولة من موضع واحد فقط. |
+| تقييد الحساب | أبطئ معالجة قائمة الانتظار أو أوقفها مؤقتًا واحتفظ بتفاصيل الخطأ. |
+
+اضبط معدّل الإرسال وتجنّب إرسال الرسائل بالجملة أو تكرار المحتوى أو إعادة المحاولة بفواصل قصيرة. راجع [حدود معدّل الإرسال](/docs/operations/rate-limits) قبل تشغيل الأتمتة في بيئة الإنتاج.
+
+## مواضيع ذات صلة [#related]
+
+- [إرسال رسالة واتساب](/docs/guides/send-message-api)
+- [تشغيل بوت لدعم العملاء](/docs/build/support-bot)
+- [إرسال الوسائط واستقبالها](/docs/guides/media)
+- [مرجع الرسائل](/docs/reference/client/messages)

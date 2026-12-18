@@ -1,0 +1,185 @@
+---
+title: إنشاء بوت بلغة Python
+seoTitle: "إنشاء بوت WhatsApp بلغة Python باستخدام API تستضيفها بنفسك | open-wa"
+description: أجب عن رسائل WhatsApp من تطبيق Python يستقبل إشعارات الويب ويردّ عبر Easy API.
+sourceHash: 1bca95b92bdca74c89fab055674d377f7b40028b
+---
+
+# إنشاء بوت WhatsApp بلغة Python
+
+في هذا المثال، ستنشئ بوت WhatsApp باستخدام Python وFlask. يشغّل open-wa جلسة WhatsApp في Node.js، ويتلقّى تطبيق Flask كل رسالة عبر [إشعار ويب](/docs/guides/receive-webhooks)، ثم يردّ باستخدام [`sendText`](/docs/reference/client/messages#sendtext) عبر واجهة HTTP. عند نجاح التشغيل، أرسل `!help` إلى الرقم المرتبط ليصلك الردّ التالي في المحادثة نفسها.
+
+```text
+Commands: !help, !hours
+```
+
+```text
+WhatsApp -> open-wa Easy API -> webhook -> Python app -> POST /api/messages/sendText
+```
+
+## قبل البدء [#before-you-start]
+
+- ثبّت Node.js بالإصدار 22.21.1 أو أحدث لتشغيل open-wa.
+- ثبّت Python بالإصدار 3.10 أو أحدث.
+- أبقِ بجانبك هاتفًا عليه تطبيق WhatsApp لربط الحساب.
+
+## 1. إنشاء خدمة استقبال الرسائل بلغة Python [#1-create-the-python-receiver]
+
+ثبّت Flask وrequests.
+
+```bash
+pip install flask requests
+```
+
+أنشئ ملف `bot.py`. تتحقّق خدمة الاستقبال من السرّ المشترك، وتقرأ [بيانات الحدث `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)، ثم تردّ عبر Easy API.
+
+```python
+import hmac
+import os
+
+import requests
+from flask import Flask, abort, request
+
+API_URL = os.environ.get("OPENWA_URL", "http://127.0.0.1:8080")
+API_KEY = os.environ["WA_API_KEY"]
+WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
+
+app = Flask(__name__)
+
+
+def send_text(chat_id: str, text: str) -> None:
+    response = requests.post(
+        f"{API_URL}/api/messages/sendText",
+        headers={"X-API-Key": API_KEY},
+        json={"to": chat_id, "content": text},
+        timeout=30,
+    )
+    response.raise_for_status()
+
+
+@app.post("/webhooks/open-wa")
+def webhook():
+    secret = request.headers.get("X-Webhook-Secret", "")
+    if not hmac.compare_digest(secret, WEBHOOK_SECRET):
+        abort(401)
+
+    envelope = request.get_json(silent=True)
+    if not envelope:
+        abort(400)
+
+    if envelope.get("event") == "message.received":
+        message = envelope["payload"]["message"]
+        body = (message.get("body") or "").strip().lower()
+        if body == "!help":
+            send_text(message["from"], "Commands: !help, !hours")
+        elif body == "!hours":
+            send_text(message["from"], "We are open Monday to Friday, 09:00 to 17:00.")
+
+    return "", 204
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000)
+```
+
+شغّل خدمة الاستقبال قبل تشغيل open-wa.
+
+```bash
+export WA_API_KEY='use-a-long-random-value'
+export WEBHOOK_SECRET='use-a-different-long-random-value'
+python bot.py
+```
+
+## 2. إعداد open-wa [#2-configure-open-wa]
+
+ثبّت إضافة إشعارات الويب في مجلد جديد.
+
+```bash
+npm install @open-wa/wa-automate @open-wa/integration-webhook
+```
+
+أنشئ ملف `wa.config.mjs` في المجلد نفسه.
+
+```js
+const webhookSecret = process.env.WEBHOOK_SECRET?.trim();
+if (!webhookSecret) throw new Error('WEBHOOK_SECRET is required');
+
+export default {
+  sessionId: 'python-bot',
+  host: '127.0.0.1',
+  port: 8080,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'http://127.0.0.1:8000/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': webhookSecret },
+    },
+  },
+};
+```
+
+## 3. تشغيل open-wa [#3-start-open-wa]
+
+اضبط القيمتين نفسيهما في نافذة الطرفية هذه، ثم شغّل Easy API من ذلك المجلد. ستعثر على ملف `wa.config.mjs` تلقائيًا وتقرأ مفتاح API من `WA_API_KEY`.
+
+```bash
+export WA_API_KEY='use-a-long-random-value'
+export WEBHOOK_SECRET='use-a-different-long-random-value'
+npx @open-wa/wa-automate
+```
+
+امسح رمز QR باستخدام تطبيق WhatsApp على هاتفك. ثم أرسل `!help` من هاتف آخر إلى الحساب المرتبط. سيردّ البوت بالرسالة `Commands: !help, !hours` في المحادثة نفسها. أرسل `!hours` لمعرفة ساعات العمل.
+
+## الاستجابة السريعة لإشعارات الويب [#respond-quickly]
+
+ينتظر open-wa استجابة خدمة الاستقبال لكل إشعار ويب. إذا تأخّرت الاستجابة، يظل أحد مسارات التسليم المتوازية مشغولًا، وقد يعيد open-wa المحاولة عند انتهاء المهلة. أعِد رمز الحالة `204` بسرعة. إذا كانت المعالجة تستغرق وقتًا طويلًا، فضع الرسالة في قائمة انتظار وأرسِل الردّ من عملية تعمل في الخلفية.
+
+قد يصلك الحدث نفسه مرة أخرى عند إعادة المحاولة. لتجنّب تكرار الردّ، خزّن `payload.message.id` وتجاهل أي معرّف سبق أن عالجته.
+
+## نشر خدمة الاستقبال [#deploy-the-receiver]
+
+استخدم خادم التطوير المدمج في Flask لتجربة البوت. عند النشر، شغّل التطبيق نفسه على خادم WSGI مخصّص لبيئة الإنتاج، مثل Gunicorn.
+
+```bash
+pip install gunicorn
+gunicorn --bind 127.0.0.1:8000 --workers 2 bot:app
+```
+
+تربط ثلاثة إعدادات بين العمليتين.
+
+- **عنوان استقبال الإشعارات** هو قيمة `pluginConfig.webhook.url` في ملف `wa.config.mjs` على الجهاز الذي يشغّل open-wa. إذا كانت العمليتان تعملان على الجهاز نفسه، فأبقِ العنوان `http://127.0.0.1:8000/webhooks/open-wa`. إذا كان تطبيق Python يعمل على جهاز آخر، فاستخدم عنوان HTTPS الخاص به، مثل `https://bot.example.com/webhooks/open-wa`، ثم أعد تشغيل open-wa ليقرأ الإعدادات الجديدة.
+- **عنوان Easy API** هو قيمة متغير البيئة `OPENWA_URL` في تطبيق Python. اترك المتغير من دون قيمة إذا كان التطبيقان على الجهاز نفسه. وإلا فحدّد عنوان Easy API على الشبكة الخاصة. لا تستخدم عنوانًا عامًا.
+- **القيم السرّية** لمتغيّرَي `WA_API_KEY` و`WEBHOOK_SECRET` يجب أن تتطابق في العمليتين. اضبطها في مدير العمليات أو ملف متغيرات البيئة الخاص بالحاوية أو مخزن الأسرار. لا تكتبها في الكود.
+
+بعد النشر، أرسل `!help` مرة أخرى وتحقّق من وصول الردّ. إذا لم يصلك، فراجع الأسباب الشائعة في [جدول حل مشكلات إشعارات الويب](/docs/guides/receive-webhooks#troubleshooting).
+
+## إرسال الرسائل من دون إشعارات الويب [#send-messages-without-a-webhook]
+
+لإرسال تنبيه من برنامج Python، استدعِ واجهة HTTP مباشرةً. لا تحتاج إلى إعداد إشعارات الويب لهذه المهمة.
+
+```python
+import requests
+
+requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": "use-a-long-random-value"},
+    json={"to": "447123456789@c.us", "content": "Your order has shipped."},
+    timeout=30,
+).raise_for_status()
+```
+
+راجع دليل [إرسال رسالة عبر WhatsApp باستخدام API](/docs/guides/send-message-api) لمعرفة صيغة معرّف المحادثة وشروط الترخيص.
+
+<Callout type="warning">
+يمنح مفتاح API تحكّمًا كاملًا في حساب WhatsApp. لا تفتح المنفذ `8080` للإنترنت. أبقِ Easy API على العنوان `127.0.0.1` أو ضمن شبكة خاصة.
+</Callout>
+
+## مواضيع ذات صلة [#related]
+
+- يشرح دليل [استقبال إشعارات الويب من WhatsApp باستخدام Node.js وExpress](/docs/guides/receive-webhooks) بنية الإشعار وإعادة المحاولة وآلية حفظ الإشعارات لضمان تسليمها
+- [إرسال رسالة عبر WhatsApp](/docs/guides/send-message-api)
+- [النشر في بيئة الإنتاج](/docs/operations/go-to-production)
+- [إنشاء بوت WhatsApp باستخدام Node.js](/docs/guides/whatsapp-bot)
+- [الأمان والنشر](/docs/operations/security-and-deployment)
+- [حدود معدّل الإرسال](/docs/operations/rate-limits)

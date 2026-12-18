@@ -1,0 +1,136 @@
+---
+title: إرسال رسالة نصية
+seoTitle: "أمثلة على إرسال رسائل واتساب باستخدام JavaScript وHTTP عبر واجهة API | open-wa"
+description: أرسل رسالة نصية على واتساب باستخدام مكتبة JavaScript أو عبر Easy API وتعرّف على معرّف الرسالة الذي تحصل عليه بعد الإرسال.
+sourceHash: d3dfd26ae2d4bdeb09734f7c248f22ab2e83b12b
+---
+
+# إرسال رسالة على واتساب
+
+تحتاج إلى حساب واتساب مرتبط بـ open-wa على خادمك، وإلى مستلِم لديه محادثة سابقة مع هذا الحساب. يتطلب بدء محادثة مع رقم جديد [ترخيصًا](/docs/licensing/pricing)، ويمكنك الرد في محادثة قائمة دون ترخيص. يرسل المثالان التاليان النص نفسه باستخدام [`sendText`](/docs/reference/client/messages#sendtext). إذا تضمّنت الاستجابة معرّف الرسالة، فهذا يعني أن واتساب قبلها.
+
+## الإرسال من Bun [#send-from-bun]
+
+```ts title="send.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'sender' });
+const messageId = await client.sendText('447123456789@c.us', 'Hello from open-wa');
+console.log('Submitted message', messageId);
+await client.stop();
+```
+
+```bash
+bun add @open-wa/wa-automate
+bun send.mts
+```
+
+عند التشغيل لأول مرة، امسح رمز QR باستخدام واتساب على هاتفك. يحتفظ open-wa ببيانات الدخول لتستخدمها في المرات التالية. يطبع البرنامج `Submitted message true_447123456789@c.us_3EB0C7...` ويظهر النص في المحادثة. راجع [إرسال رسالتك الأولى باستخدام مكتبة Node.js](/docs/getting-started/custom-code) لمزيد من التفاصيل حول الإعداد.
+
+## الإرسال عبر HTTP [#send-over-http]
+
+شغّل [Easy API](/docs/getting-started/easy-api) على الجهاز الذي يستضيف الجلسة كما في [خطوات تشغيل Easy API](#start-the-easy-api). يمكنك بعد ذلك إرسال الحقول نفسها من أي لغة برمجة في طلب `POST` إلى المسار `/api/messages/sendText`.
+
+```bash
+curl --fail-with-body http://localhost:8080/api/messages/sendText \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-api-key" \
+  -d '{"to":"447123456789@c.us","content":"Hello from open-wa"}'
+```
+
+عند نجاح الإرسال، تحصل على استجابة برمز HTTP 200 تحتوي على معرّف الرسالة في الحقل `data`.
+
+```json
+{
+  "success": true,
+  "data": "true_447123456789@c.us_3EB0C7D5E4A1B2"
+}
+```
+
+## معرفة معرّف محادثة المستلِم [#find-the-recipient-chat-id]
+
+يحتاج open-wa إلى معرّف المحادثة للإرسال، فلا يكفي رقم الهاتف وحده. لمراسلة شخص، اكتب الرقم كاملًا بالصيغة الدولية من دون علامة `+` أو مسافات أو شرطات، ثم أضف `@c.us` في نهايته.
+
+| المستلِم | معرّف المحادثة |
+| --- | --- |
+| رقم بريطاني ‎+44 7123 456789 | `447123456789@c.us` |
+| مجموعة | المعرّف المنتهي بـ `@g.us` من بيانات المجموعة |
+| مرسل رسالة واردة | قيمة `message.from` كما وردت تمامًا |
+
+عند الرد على رسالة واردة، استخدم قيمة `message.from` من دون تعديل، فقد تنتهي بـ `@lid`. يشرح [دليل معرّفات المحادثات](/docs/guides/chatid-primer) جميع أنواع المعرّفات.
+
+## ما دلالة معرّف الرسالة؟ [#what-the-message-id-tells-you]
+
+تُرجع الدالة `sendText` معرّف الرسالة بمجرد أن يقبلها واتساب. يؤكد ذلك إرسال الرسالة، وقد تظل في انتظار التسليم. إذا كنت تحتاج إلى معرفة حالة التسليم والقراءة، فاشترك في [`onAck`](/docs/reference/client/events#ack) قبل الإرسال. راجع [إشعارات الاستلام](/docs/guides/messages#acknowledgements). عند استخدام HTTP، تصلك التحديثات نفسها على هيئة أحداث `ack.changed`. يوضّح [محتوى إشعار الويب](/docs/reference/event-contracts/generated/webhook_ack_changed) بنية هذه الأحداث.
+
+إذا تعذّر الإرسال، تطرح `sendText` خطأ من نوع `SendTextError` يتضمّن الحقلين `code` و`outcome`. إذا كانت قيمة `outcome` هي `not_sent`، فيمكنك إعادة المحاولة بأمان بعد معالجة السبب، مثل الخطأ `LICENSE_REQUIRED` عند مراسلة رقم جديد. إذا كانت القيمة `unknown`، فقد تكون الرسالة موجودة بالفعل في المحادثة. راجع المحادثة قبل إعادة الإرسال، لأن open-wa لا يعيد استدعاء `sendText` تلقائيًا.
+
+## تشغيل Easy API [#start-the-easy-api]
+
+يتطلب مثال HTTP تشغيل Easy API وربط الحساب. شغّل الخدمة على الجهاز الذي يستضيف الجلسة.
+
+```bash
+npx @open-wa/wa-automate --session-id sender --api-key "your-api-key"
+```
+
+تستقبل الخدمة الطلبات على العنوان `http://localhost:8080` افتراضيًا. امسح رمز QR الظاهر في الطرفية وابدأ الإرسال عندما يعرض المسار `/health` القيمة `"connected": true`.
+
+إذا تعذّر الإرسال، تحتوي الاستجابة على تفاصيل الخطأ بدلًا من `success`. على سبيل المثال، عند إرسال أول رسالة إلى رقم جديد من دون ترخيص، تحصل على استجابة برمز HTTP 500 ومحتواها كالتالي.
+
+```json
+{
+  "error": "Starting a chat with a new number requires an applied restricted or premium license."
+}
+```
+
+يمكنك تقديم الطلب نفسه بأي لغة برمجة. يستخدم هذا المثال لغة Python ومكتبة `requests`.
+
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:8080/api/messages/sendText",
+    headers={"X-API-Key": "your-api-key"},
+    json={"to": "447123456789@c.us", "content": "Hello from open-wa"},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json()["data"])
+```
+
+توفّر Easy API أيضًا مستكشفًا للواجهة على جهازك في `http://localhost:8080/api-docs/` يمكنك من خلاله معرفة محتوى الطلب المطلوب لكل دالة.
+
+## الرد على رسالة واردة [#reply-to-a-received-message]
+
+للرد في المحادثة نفسها، أرسل إلى معرّف محادثة المرسل. لاقتباس الرسالة، مرّر معرّفها إلى `reply`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.body === 'ping') {
+    await client.reply(message.from, 'pong', message.id);
+  }
+});
+```
+
+يشرح [مثال بوت الدعم](/docs/build/support-bot) كيفية استخدام هذه الخطوات لبناء بوت كامل. ويشرح [دليل استقبال الرسائل](/docs/guides/receive-messages) كيفية متابعة الرسائل عبر HTTP وإشعارات الويب.
+
+## حل المشكلات [#troubleshooting]
+
+| المشكلة | السبب | الحل |
+| --- | --- | --- |
+| رمز الاستجابة `401` | لا يطابق حقل الترويسة `X-API-Key` المفتاح الذي أعددته. | أرسل المفتاح نفسه الذي حدّدته في `--api-key` أو `WA_API_KEY`. |
+| رمز الاستجابة `503` | الجلسة غير جاهزة بعد. | انتظر حتى يعرض `/health` القيمة `session.ready: true` ثم أعد المحاولة. |
+| تعذّر الإرسال إلى رقم جديد | لا توجد محادثة بين الحساب وهذا الرقم. | فعّل ترخيصًا أو اطلب من المستلِم أن يراسلك أولًا. |
+| يتضمّن الخطأ `outcome: 'unknown'` | تعذّر على open-wa تأكيد النتيجة. | راجع المحادثة قبل إعادة الإرسال. |
+| لا تصل الرسالة إلى الرقم | صيغة معرّف المحادثة غير صحيحة. | احذف علامة `+` والمسافات والشرطات ثم أضف `@c.us`. |
+
+<Callout type="warning">
+قد يقيّد واتساب الحساب إذا أرسل عددًا كبيرًا من الرسائل إلى جهات اتصال جديدة. راسل فقط من يتوقعون رسائلك والتزم بـ[حدود معدل الإرسال](/docs/operations/rate-limits).
+</Callout>
+
+## الخطوات التالية [#next-steps]
+
+- يشرح [إرسال رمز تحقق لمرة واحدة](/docs/build/send-otp) كيفية إرسال رموز التحقق والتحقق منها في خادم تطبيقك.
+- يوضّح [تأكيد الحجوزات والتذكير بها](/docs/build/booking-confirmation) كيفية إرسال تفاصيل الحجز والأزرار والتذكيرات المجدولة.
+- يتناول [دليل أنواع الرسائل والأحداث](/docs/guides/messages) الردود والإشارات والألبومات وتتبّع التسليم.
+- يعرض [مرجع دالة `sendText` في قسم الرسائل](/docs/reference/client/messages#sendtext) معاملاتها ومسارات HTTP الخاصة بها.

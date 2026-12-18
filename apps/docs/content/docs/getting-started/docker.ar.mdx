@@ -1,0 +1,137 @@
+---
+title: Docker
+description: شغّل Easy API في حاوية تتضمّن Chrome، وقيّد الوصول إلى المنفذ واحتفظ ببيانات الدخول بعد إعادة التشغيل.
+sourceHash: 6477e19b245bb1cc3d03837a34ed3b352ae32fc0
+---
+
+# Docker
+
+تشغّل صورة `openwa/wa-automate` خادم [Easy API](/docs/getting-started/easy-api) وتأتي مع Chrome ومكتبات النظام التي يحتاج إليها. اضبط الإعدادات باستخدام متغيرات البيئة `WA_*` واحفظ بيانات الدخول في وحدة تخزين Docker.
+
+## تشغيل الحاوية [#run-the-container]
+
+```bash
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v openwa-sessions:/sessions \
+  -e WA_SESSION_ID=sales \
+  -e WA_SESSION_DATA_PATH=/sessions \
+  -e WA_API_KEY="replace-with-a-long-random-key" \
+  openwa/wa-automate:latest
+```
+
+إليك وظيفة كل إعداد.
+
+- يتيح `-p 127.0.0.1:8080:8080` الوصول إلى API من جهازك فقط. تضبط الصورة `WA_HOST=0.0.0.0` مسبقًا حتى يقبل الخادم الاتصالات من خارج الحاوية.
+- يحفظ `-v openwa-sessions:/sessions` بيانات الدخول في وحدة تخزين يديرها Docker. عند إنشائها، يمنح Docker ملكيتها للمستخدم `owauser` الموجود في الصورة، فتستطيع الحاوية الكتابة فيها. في Linux، يملك مستخدم آخر عادةً المجلد الذي تنشئه على الجهاز المضيف باستخدام `mkdir`، ما يمنع حفظ بيانات الدخول فيه.
+- يحفظ `WA_SESSION_DATA_PATH=/sessions` ملف بيانات الدخول `sales.data.json` في وحدة التخزين هذه ليبقى متاحًا عند استبدال الحاوية. اتّبع [خطوات إعادة التشغيل](#restart-and-confirm-the-login-survived) للتأكد من ذلك.
+- يحمي `WA_API_KEY` جميع مسارات استدعاء الدوال. استخدم مفتاحًا من 8 أحرف على الأقل.
+- يحرّر `--init` موارد العمليات الفرعية للمتصفح عند انتهائها.
+
+امسح رمز QR الذي يظهر في سجل الحاوية (`docker logs -f openwa-sales`)، ثم تحقّق من جاهزية الجلسة من الجهاز المضيف.
+
+```bash
+curl http://127.0.0.1:8080/health
+```
+
+انتظر ظهور `connected: true` و`session.ready: true` قبل الإرسال. قد تحتوي استجابة `/health` على رمز QR لربط الحساب، لذلك يقتصر الوصول إلى المنفذ على واجهة الاتصال المحلي.
+
+يشير الوسم `latest` إلى إصدار جديد مع كل تحديث. في بيئة الإنتاج، ثبّت الصورة باستخدام بصمتها (`openwa/wa-automate@sha256:…`) حتى لا يتغيّر الإصدار عند إعادة التشغيل.
+
+## حفظ القيم السرية في ملف متغيرات البيئة [#keep-secrets-in-an-env-file]
+
+```dotenv title=".env"
+WA_SESSION_ID=sales
+WA_SESSION_DATA_PATH=/sessions
+WA_API_KEY=replace-with-a-long-random-key
+```
+
+```bash
+docker run --name openwa-sales --init \
+  -p 127.0.0.1:8080:8080 \
+  -v openwa-sessions:/sessions \
+  --env-file .env \
+  openwa/wa-automate:latest
+```
+
+لا تُضف ملف `.env` إلى مستودع الكود. استخدم مخزن الأسرار في منصتك في بيئة الإنتاج. يمكنك ضبط أي [خيار من خيارات الإعداد](/docs/guides/configuration-and-cli) بالطريقة نفسها. ابدأ بـ `WA_`، ثم اكتب اسم الخيار بأحرف كبيرة وافصل الكلمات بشرطة سفلية. على سبيل المثال، استخدم `WA_LICENSE_KEY` لضبط `licenseKey`.
+
+## Docker Compose [#docker-compose]
+
+```yaml title="compose.yaml"
+services:
+  openwa:
+    image: openwa/wa-automate:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - openwa-sessions:/sessions
+    environment:
+      WA_SESSION_ID: sales
+      WA_SESSION_DATA_PATH: /sessions
+      WA_API_KEY: ${WA_API_KEY:?Set WA_API_KEY in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  openwa-sessions:
+```
+
+```bash
+docker compose up
+```
+
+يؤكد فحص الحالة أن خادم HTTP يستجيب فقط. قد يكون ربط حساب واتساب ما زال قيد الانتظار.
+
+## الذاكرة وخيارات تشغيل المتصفح [#memory-and-browser-flags]
+
+خصّص لكل جلسة ما بين 700 ميغابايت و1 غيغابايت تقريبًا من ذاكرة الوصول العشوائي. على الأجهزة المضيفة محدودة الموارد، أضف `--shm-size=1gb` لتوفير مزيد من الذاكرة المشتركة لمتصفح Chrome.
+
+<Callout type="warning" title="لا تستخدم الخيارين --single-process و--no-zygote">
+هذان الخياران القديمان لتقليل استهلاك الذاكرة في Chromium يعطّلان المتصفح ويتسبّبان في ظهور الخطأ `Navigating frame was detached`. يحذفهما open-wa من `chromiumArgs` تلقائيًا إلا إذا ضبطت `allowDangerousBrowserArgs: true`، وهو إعداد غير مدعوم.
+</Callout>
+
+إذا تعذّر تشغيل Chrome أو توقّف عن العمل، فراجع [معالجة الأخطاء](/docs/operations/error-handling).
+
+## إعادة التشغيل والتأكد من بقاء بيانات الدخول [#restart-and-confirm-the-login-survived]
+
+يحفظ التطبيق بيانات الدخول في الملف `<sessionId>.data.json` داخل المسار المحدّد في `WA_SESSION_DATA_PATH`. في هذا المثال، يقع الملف في `/sessions/sales.data.json` ضمن وحدة التخزين `openwa-sessions`. نفّذ الخطوات التالية مرة واحدة بعد مسح الرمز أول مرة وقبل الاعتماد على الحاوية.
+
+1. **تأكّد من وجود الملف في وحدة التخزين.**
+
+   ```bash
+   docker exec openwa-sales ls /sessions
+   # With the Compose file above:
+   docker compose exec openwa ls /sessions
+   ```
+
+   يجب أن يظهر `sales.data.json` في القائمة. إذا لم يظهر، فهناك خطأ في إعداد وحدة التخزين أو في `WA_SESSION_DATA_PATH`، وسيُطلب منك مسح رمز QR جديد عند إعادة التشغيل.
+
+2. **استبدل الحاوية.** حذف الحاوية اختبار أشدّ من `docker restart`، لأن كل ما كان داخل الحاوية القديمة يختفي عند حذفها.
+
+   ```bash
+   docker rm -f openwa-sales
+   ```
+
+   بعد ذلك نفّذ أمر `docker run` السابق مرة أخرى مستخدمًا القيم نفسها لكل من `WA_SESSION_ID` و`WA_SESSION_DATA_PATH` ووحدة التخزين نفسها.
+
+3. **تأكّد من جاهزية الجلسة من دون مسح الرمز.**
+
+   ```bash
+   curl -s http://127.0.0.1:8080/health
+   ```
+
+   كرّر الطلب حتى تحتوي الاستجابة على `"connected": true` و`"session": { "ready": true, ... }`. لن يعرض الأمر `docker logs openwa-sales` رمز QR هذه المرة.
+
+إذا ظهر رمز QR، فتأكّد من وجود `sales.data.json` في وحدة التخزين `openwa-sessions` ومن تطابق قيمتَي `WA_SESSION_ID` و`WA_SESSION_DATA_PATH` مع القيمتَين المستخدمتَين في التشغيل الأول. احتفظ بنسخة احتياطية من الملف واحمها كما تحمي كلمة المرور، لأن أي شخص ينسخ الملف يستطيع استخدام الحساب.
+
+## الخطوات التالية [#next-steps]
+
+- يشرح دليل [الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production) ما تبقّى من خطوات المراجعة قبل أن يعتمد العملاء على الخدمة.
+- يوضّح دليل [الجلسات المتعدّدة](/docs/sessions/multiple-sessions) كيفية تشغيل حاوية مستقلة لكل حساب واتساب.
+- إذا كنت تستخدم الإصدار الرابع، فراجع [الانتقال إلى الإصدار الخامس](/docs/upgrading/migrating-to-v5).
