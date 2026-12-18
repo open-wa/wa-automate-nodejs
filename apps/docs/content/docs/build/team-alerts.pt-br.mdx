@@ -1,0 +1,163 @@
+---
+title: Envie alertas ao grupo da equipe
+seoTitle: "Como enviar alertas de CI, deploy e disponibilidade a um grupo do WhatsApp | open-wa"
+description: Use a Easy API do open-wa para enviar alertas do GitHub Actions, de deploy e de disponibilidade a um grupo existente no WhatsApp.
+sourceHash: 26c3ab38d2b4352e8dad423a04127918b16813bc
+---
+
+# Envie alertas ao grupo da equipe
+
+Neste exemplo, você envia alertas de CI, deploy e disponibilidade a um grupo do WhatsApp. Cada alerta faz uma chamada a `POST /api/messages/sendText` na Easy API do open-wa. O envio de texto para um grupo existente é [gratuito](/docs/licensing/licensed-features). A conta vinculada já precisa fazer parte do grupo.
+
+## Antes de começar [#before-you-start]
+
+- Inicie a [Easy API](/docs/getting-started/easy-api) e vincule sua conta do WhatsApp. Aguarde até que `/health` mostre `true` em `connected` e em `session.ready`.
+- Defina `WA_API_KEY` com a chave que você configurou para a Easy API. Guarde a chave em um gerenciador de segredos.
+- Defina `TEAM_GROUP_ID` com o ID completo do grupo, incluindo `@g.us`. Copie o ID dos metadados do grupo ou de uma mensagem recebida no grupo. Consulte [IDs de grupos](/docs/guides/chatid-primer#group-ids).
+- Mantenha a Easy API em uma rede privada. Execute o worker de CI e o serviço que recebe os eventos de monitoramento em um ambiente com acesso a essa rede.
+
+Defina `OPENWA_URL` com o endereço da Easy API, sem a barra final. Use `http://127.0.0.1:8080` se o serviço que faz a chamada estiver no mesmo host.
+
+## Envie um alerta pelo GitHub Actions [#send-an-alert-from-github-actions]
+
+Adicione `WA_API_KEY` aos segredos do repositório. Defina `OPENWA_URL` e `TEAM_GROUP_ID` como variáveis do repositório. Em um job que usa um runner confiável com `curl` e `jq`, adicione a etapa abaixo após as etapas de build ou deploy.
+
+```yaml
+- name: Send job result to WhatsApp
+  if: ${{ !cancelled() }}
+  shell: bash
+  env:
+    WA_API_KEY: ${{ secrets.WA_API_KEY }}
+    OPENWA_URL: ${{ vars.OPENWA_URL }}
+    TEAM_GROUP_ID: ${{ vars.TEAM_GROUP_ID }}
+    JOB_STATUS: ${{ job.status }}
+  run: |
+    : "${WA_API_KEY:?Set the WA_API_KEY repository secret}"
+    : "${OPENWA_URL:?Set the OPENWA_URL repository variable}"
+    : "${TEAM_GROUP_ID:?Set the TEAM_GROUP_ID repository variable}"
+
+    run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    # Let jq quote the workflow fields as JSON.
+    payload=$(jq -nc --arg to "$TEAM_GROUP_ID" \
+      --arg content "$GITHUB_WORKFLOW / $GITHUB_JOB: $JOB_STATUS. $run_url" \
+      '{to: $to, content: $content}')
+
+    response=$(curl --fail-with-body --silent --show-error --max-time 30 \
+      "$OPENWA_URL/api/messages/sendText" \
+      -H "X-API-Key: $WA_API_KEY" \
+      -H 'Content-Type: application/json' \
+      --data "$payload")
+    jq -er 'select(.success == true) | .data | strings' <<< "$response"
+```
+
+Use um runner Linux com Bash para essa etapa. Ela roda mesmo que as etapas anteriores falhem, mas ignora jobs cancelados. O grupo recebe o nome do workflow, o resultado do job e um link para a execução. A etapa imprime o ID da mensagem que a Easy API retorna. [Contexto do job no GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context)
+
+## Encaminhe um webhook de monitoramento [#forward-a-monitoring-webhook]
+
+Quando o estado de um serviço mudar, sua ferramenta de monitoramento pode enviar um evento a um pequeno serviço em Bun. Atribua um `id` fixo a cada mudança de estado e reutilize esse valor nas novas tentativas de entrega. O serviço que recebe o evento adiciona o ID do grupo e chama a Easy API.
+
+Salve o código em `monitor.mjs`. Defina `MONITOR_WEBHOOK_TOKEN` com outro valor aleatório que a ferramenta de monitoramento possa enviar como token Bearer.
+
+```js title="monitor.mjs"
+const {
+  OPENWA_URL = 'http://127.0.0.1:8080',
+  WA_API_KEY,
+  TEAM_GROUP_ID,
+  MONITOR_WEBHOOK_TOKEN,
+} = Bun.env;
+if (!WA_API_KEY || !TEAM_GROUP_ID?.endsWith('@g.us') || !MONITOR_WEBHOOK_TOKEN) {
+  throw new Error('Set WA_API_KEY, TEAM_GROUP_ID and MONITOR_WEBHOOK_TOKEN');
+}
+
+const results = new Map();
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: 4001,
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/monitor') {
+      return new Response(null, { status: 404 });
+    }
+    if (request.headers.get('Authorization') !== `Bearer ${MONITOR_WEBHOOK_TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => null);
+    const { id, service, status } = body ?? {};
+    if (
+      typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) ||
+      typeof service !== 'string' || !service.trim() || service.length > 100 ||
+      !['up', 'down'].includes(status)
+    ) return new Response('Invalid monitoring event', { status: 400 });
+
+    const previous = results.get(id);
+    if (previous?.messageId) return Response.json(previous);
+    if (previous) return new Response('Alert pending or outcome unknown', { status: 409 });
+
+    // Reserve this event before calling Easy API, including during a retry.
+    results.set(id, {});
+    try {
+      const response = await fetch(`${OPENWA_URL}/api/messages/sendText`, {
+        method: 'POST',
+        headers: { 'X-API-Key': WA_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: TEAM_GROUP_ID, content: `${service}: ${status} (event ${id})` }),
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      // A wrong key won't fix itself, so report it as a configuration error.
+      if (response.status === 401) {
+        results.delete(id);
+        return new Response('Easy API rejected WA_API_KEY. Fix it and restart the receiver.', { status: 500 });
+      }
+
+      // Rate-limit and readiness rejections happen before sendText runs,
+      // so the same event ID can safely be retried later.
+      if (response.status === 429 || response.status === 503) {
+        results.delete(id);
+        const retryAfter = response.headers.get('Retry-After') ?? '60';
+        return new Response('Easy API rejected the request', { status: 503, headers: { 'Retry-After': retryAfter } });
+      }
+
+      const result = await response.json();
+      if (!response.ok || result.success !== true || typeof result.data !== 'string') {
+        throw new Error(`Easy API returned ${response.status}`);
+      }
+      const sent = { messageId: result.data };
+      results.set(id, sent);
+      return Response.json(sent);
+    } catch (error) {
+      console.error('Check the group for monitoring event', id, error);
+      return new Response('Alert outcome unknown', { status: 502 });
+    }
+  },
+});
+
+console.log('Monitoring receiver is listening on port 4001.');
+```
+
+Execute `bun monitor.mjs`. No mesmo host, defina `MONITOR_WEBHOOK_TOKEN` no shell e envie o exemplo abaixo.
+
+```bash
+curl --fail-with-body http://127.0.0.1:4001/monitor \
+  -H "Authorization: Bearer $MONITOR_WEBHOOK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"id":"checkout-incident-42","service":"Checkout","status":"down"}'
+```
+
+O grupo recebe `Checkout: down (event checkout-incident-42)` e o serviço receptor retorna o ID da mensagem. Quando o serviço monitorado voltar a funcionar, envie `up` com um novo ID de evento. Se a ferramenta de monitoramento estiver em outro ambiente, coloque o receptor atrás de um proxy HTTPS. Forneça à ferramenta apenas o token do receptor e mantenha a chave da Easy API no seu ambiente.
+
+## Interprete o resultado do envio [#read-the-send-result]
+
+Se você recebeu um ID de mensagem, o WhatsApp aceitou o alerta. Confira a entrega no grupo ou consulte as [confirmações](/docs/guides/messages#acknowledgements). O status `503` com `Retry-After` indica que a Easy API recusou a requisição antes do envio. Isso pode acontecer, por exemplo, quando você atinge o limite de 100 requisições por minuto. Aguarde o intervalo indicado e tente de novo com o mesmo ID de evento. O status `500` indica que a Easy API rejeitou `WA_API_KEY`. Corrija a chave e reinicie o receptor antes de tentar de novo.
+
+O status `502` indica que o resultado é desconhecido. O receptor mantém a reserva do ID do evento e responde com `409` às novas tentativas com o mesmo ID. Confira o grupo. Se o alerta não estiver lá, reenvie o evento com outro ID, como `checkout-incident-42-retry`. Não libere a reserva automaticamente. O WhatsApp ainda pode entregar a primeira mensagem, e o grupo receberia o alerta duas vezes.
+
+O exemplo mantém os IDs dos eventos na memória. Se precisar evitar duplicatas mesmo após reinicializações, salve esses IDs em um banco de dados.
+
+O envio de mensagens não solicitadas pode resultar em restrições ao seu número.
+
+## Próximos passos [#next-steps]
+
+- [Envie uma mensagem pelo WhatsApp](/docs/guides/send-message-api) explica os erros de envio da Easy API.
+- [Segurança e deploy](/docs/operations/security-and-deployment) explica o acesso pela rede privada.
+- [Limites de requisições](/docs/operations/rate-limits) explica como manter um ritmo constante de envio.

@@ -1,0 +1,112 @@
+---
+title: open-wa vs gateway yang dikelola penyedia
+seoTitle: "Alternatif Whapi.Cloud dan Fonnte | open-wa"
+description: Bandingkan open-wa yang self-hosted dengan Whapi.Cloud dan Fonnte dari segi harga per nomor, hosting sesi, webhook, dan akses akun.
+sourceHash: 4a54bca1c7a605032445757f016f46ffdc10cd12
+---
+
+# open-wa vs gateway yang dikelola penyedia
+
+open-wa (openwa.dev) mengotomatiskan aktivitas akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih Whapi.Cloud atau Fonnte jika Anda ingin penyedia layanan menjalankan sesi. Pilih open-wa jika Anda ingin menentukan sendiri tempat menjalankan browser dan API serta menyimpan data login.
+
+## Bisakah saya menjalankan gateway di VPS sendiri? [#can-i-run-the-gateway-on-my-own-vps]
+
+Jalankan [Easy API di Docker](/docs/getting-started/docker) pada VPS Anda. Pasang volume untuk data login, pindai QR code, lalu tunggu hingga sesi siap. Anda bertanggung jawab mengelola Chrome dan menautkan ulang akun jika tautannya terputus. Aplikasi Anda dapat memanggil gateway melalui HTTP dari bahasa pemrograman apa pun.
+
+Untuk menggunakan Python di VPS yang sama, instal `requests`. Isi `WA_API_KEY` dengan kunci API server dan `CHAT_ID` dengan ID chat yang sudah ada. Konfigurasi dalam panduan Docker membatasi akses port hanya dari host tersebut.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Untuk membalas pesan secara otomatis, hubungkan [bot Python](/docs/build/whatsapp-bot-python) atau impor [alur kerja n8n](/docs/guides/n8n-whatsapp). Untuk memulai chat baru, Anda memerlukan [lisensi untuk nomor pengirim](/docs/licensing/licensed-features).
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | Gateway yang dikelola penyedia |
+| --- | --- | --- |
+| Cara terhubung | Menautkan akun melalui browser yang Anda jalankan | Whapi.Cloud dan Fonnte menautkan nomor ke layanan penyedia |
+| Bahasa dan runtime | SDK Node.js atau klien HTTP apa pun | Klien HTTP apa pun |
+| Menjalankan browser? | Ya, di host Anda | Aplikasi Anda tidak memerlukan browser |
+| Self-hosted | Ya | Tidak untuk kedua layanan ini |
+| API HTTP/REST | Easy API | API HTTP yang dikelola penyedia |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Whapi.Cloud dan Fonnte menyediakan webhook |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Channel Whapi.Cloud atau perangkat Fonnte |
+| Dukungan agen AI dan MCP | Easy API MCP dan MCP Events | Whapi.Cloud menyediakan server MCP lokal yang memanggil API di server Whapi.Cloud. Fonnte mendokumentasikan API HTTP. |
+| Pesan interaktif (tombol/daftar) | Tombol dan daftar yang memerlukan lisensi | Whapi.Cloud mendokumentasikan tombol dan daftar. Fonnte menandai tombol sebagai fitur usang. |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Ketentuan layanan penyedia |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar opsional per nomor | Paket Whapi.Cloud per nomor. Paket Fonnte per perangkat. |
+
+## Kapan sebaiknya memilih gateway yang dikelola penyedia? [#when-hosted-gateways-are-the-better-choice]
+
+- Pilih gateway yang dikelola penyedia jika aplikasi Anda perlu memanggil API dan Anda ingin penyedia menjalankan infrastruktur untuk perangkat tertaut.
+- Gunakan Whapi.Cloud jika biaya langganan tetap per nomor yang terhubung sesuai dengan anggaran Anda. Halaman harganya menjelaskan sandbox dan paket berbayar.
+- Gunakan Fonnte jika paket per perangkat dan kuota pesannya sesuai dengan beban kerja Anda. Dukungan lampiran dan fitur lainnya bergantung pada paket.
+- Pertimbangkan Whapi.Cloud jika Anda memerlukan alat MCP untuk nomor yang dikelola penyedia. Server `whapi-mcp` berjalan secara lokal melalui stdio dan memanggil API di server Whapi.Cloud. Tidak tersedia endpoint MCP jarak jauh.
+
+## Kapan open-wa lebih cocok? [#when-open-wa-fits-better]
+
+- Gunakan open-wa jika Anda ingin menyimpan data login di infrastruktur yang Anda kelola. [Panduan autentikasi sesi](/docs/sessions/authentication) menjelaskan cara open-wa menyimpan data tersebut.
+- Pilih Easy API jika backend Anda memerlukan gateway di jaringan privat dan Anda ingin mengelola kredensial API serta proses sesi.
+- Gunakan SDK Node.js jika Anda ingin menjalankan callback pesan di dalam aplikasi bersama kode bot Anda.
+- Pilih open-wa jika sebagian besar pesan Anda berupa balasan di chat yang sudah ada. Pengiriman pesan biasa tidak memerlukan kunci fitur per nomor. Anda menanggung biaya hosting sendiri.
+
+## Beralih dari satu gateway ke gateway lainnya [#switching-between-them]
+
+Untuk beralih ke open-wa, jalankan [Easy API](/docs/getting-started/easy-api) dan tautkan akun dari ponsel. Beri setiap nomor ID sesi tersendiri. Simpan origin dan kunci API tiap nomor di aplikasi Anda. Jika Anda menjalankan gateway di Docker, simpan data login di penyimpanan persisten.
+
+Sesuaikan pengiriman pesan agar menggunakan rute, kolom request, dan ID chat open-wa. Konfigurasikan plugin webhook, lalu sesuaikan penerima agar dapat menangani nama event dan payload baru. Baca panduan [mengirim pesan melalui HTTP](/docs/guides/send-message-api) dan [menerima webhook](/docs/guides/receive-webhooks).
+
+Untuk beralih ke layanan yang dikelola penyedia, buat channel atau perangkat untuk setiap nomor dan ikuti langkah penautan dari penyedia. Pertimbangkan batas paket dan perbedaan fitur sebelum mengalihkan lalu lintas aplikasi. Setelah peralihan selesai, cabut akses perangkat tertaut untuk layanan lama.
+
+## Keamanan akun [#account-safety]
+
+open-wa dan kedua gateway di atas menautkan akun pribadi atau bisnis melalui WhatsApp Web atau sistem multiperangkat. WhatsApp dapat membatasi akun yang menggunakan otomatisasi tidak resmi atau melanggar ketentuan lainnya. Cloud API dari Meta merupakan jalur resmi yang didukung untuk pengiriman pesan bisnis.
+
+## Pertanyaan umum [#faq]
+
+### Apakah open-wa merupakan alternatif self-hosted untuk Whapi.Cloud dan Fonnte? [#is-open-wa-a-self-hosted-alternative-to-whapicloud-and-fonnte]
+
+Ya. Anda menjalankan Easy API sendiri dan menyimpan sesi di host tersebut. [Panduan Docker](/docs/getting-started/docker) menjelaskan cara mempertahankan data login saat Anda mengganti container.
+
+### Bisakah saya menggunakan webhook PHP atau Python dengan open-wa? [#can-i-use-a-php-or-python-webhook-with-open-wa]
+
+Bisa. [Plugin webhook](/docs/guides/receive-webhooks) mengirim request HTTP POST sehingga Anda dapat menulis penerima webhook dalam bahasa pemrograman server apa pun.
+
+### Apakah saya perlu membayar untuk setiap nomor yang ditautkan ke open-wa? [#do-i-need-to-pay-for-every-linked-open-wa-number]
+
+Sebagian besar fitur dapat digunakan tanpa kunci, termasuk pengiriman pesan biasa di chat yang sudah ada. Jika akun memerlukan fitur berlisensi, kuncinya berlaku untuk nomor akun tersebut. Lihat [harga](/docs/licensing/pricing).
+
+### Apakah gateway yang dikelola penyedia menggunakan Cloud API resmi? [#do-hosted-gateways-use-the-official-cloud-api]
+
+Produk Whapi.Cloud dan Fonnte yang menggunakan perangkat tertaut memerlukan proses pemasangan perangkat. Lihat [perbandingan Cloud API](/docs/compare/cloud-api) untuk memahami cara mendaftar dan mengirim pesan melalui jalur resmi Meta.
+
+## Sumber [#sources]
+
+- [Paket, harga, dan penautan akun Whapi.Cloud](https://whapi.cloud/)
+- [Fitur dan webhook Whapi.Cloud](https://whapi.cloud/features)
+- [Jenis pesan interaktif Whapi.Cloud](https://whapi.readme.io/reference/sendmessageinteractive)
+- [MCP Whapi.Cloud](https://whapi.cloud/mcp-whatsapp-api)
+- [Penyiapan MCP Whapi.Cloud](https://support.whapi.cloud/help-desk/ai-tools/mcp-model-context-protocol)
+- [Paket dan pertanyaan umum Fonnte](https://fonnte.com/)
+- [Penautan dan pengelolaan perangkat Fonnte](https://docs.fonnte.com/device/)
+- [Paket Fonnte per perangkat](https://docs.fonnte.com/about-package)
+- [API pesan Fonnte](https://docs.fonnte.com/api-send-message/)
+- [Webhook Fonnte](https://docs.fonnte.com/category/webhook/)
+- [Dasbor Fonnte dan penandaan tombol sebagai fitur usang](https://docs.fonnte.com/category/dashboard/)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Panduan perangkat tertaut WhatsApp](https://faq.whatsapp.com/378279804439436/)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Diperiksa pada 12 Desember 2026.

@@ -1,0 +1,93 @@
+---
+title: open-wa vs Meta Cloud API
+seoTitle: "Perbandingan WhatsApp Cloud API dan open-wa | open-wa"
+description: Bandingkan WhatsApp Cloud API resmi dari Meta dengan open-wa dari segi pengiriman pesan bisnis, penyiapan akun, webhook, template, dan biaya.
+sourceHash: 55c8bca7187aa1d7957622567fbd3a3bcf529abe
+---
+
+# open-wa vs Meta Cloud API
+
+open-wa (openwa.dev) mengotomatiskan aktivitas akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih Cloud API dari Meta jika Anda memerlukan saluran resmi untuk pesan bisnis, template yang telah disetujui, dan informasi kapasitas pengiriman dalam skala besar yang tercantum di dokumentasi. Pilih open-wa untuk mengotomatiskan akun yang sudah Anda tautkan jika Anda bersedia menanggung risiko otomatisasi tidak resmi.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | Meta Cloud API |
+| --- | --- | --- |
+| Cara terhubung | Menautkan akun yang sudah ada melalui WhatsApp Web | Menggunakan Graph API untuk nomor telepon bisnis yang terdaftar |
+| Bahasa dan runtime | JavaScript atau TypeScript di Node.js | Klien HTTP apa pun |
+| Menjalankan browser? | Ya | Tidak |
+| Self-hosted | Ya | Meta menjalankan API. Anda menjalankan integrasinya. |
+| API HTTP/REST | Easy API | Meta Graph API |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Webhook Meta untuk pesan masuk dan status pengiriman |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Beberapa nomor bisnis, masing-masing diakses melalui ID nomor telepon |
+| Dukungan agen AI dan MCP | Easy API MCP dan MCP Events | WhatsApp Business Tools MCP untuk penyiapan dan pengujian |
+| Pesan interaktif (tombol/daftar) | Tombol dan daftar yang memerlukan lisensi | Tombol balasan interaktif dan pesan berisi daftar |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Ketentuan dan kebijakan WhatsApp Business Platform |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar opsional per nomor | Meta mengenakan biaya saat pesan berbayar sampai ke penerima. Sejak 1 Oktober 2026, setiap nomor mendapat 1.000 pesan layanan gratis per bulan. Mulai pesan ke-1.001, Meta mengenakan biaya di luar periode gratis dari titik masuk tertentu. |
+
+## Kapan sebaiknya memilih Meta Cloud API? [#when-meta-cloud-api-is-the-better-choice]
+
+- Pilih Cloud API jika organisasi Anda memerlukan jalur yang didukung secara resmi dan dapat menyelesaikan pendaftaran bisnis, meminta persetujuan penerima, dan menghentikan pengiriman saat penerima mencabut persetujuan.
+- Gunakan Cloud API untuk notifikasi berskala besar jika alur kerja Anda memungkinkan pengajuan template pesan untuk disetujui dan mematuhi batas pengiriman yang tercantum di dokumentasi Meta.
+- Pilih Cloud API jika bisnis Anda perlu memulai percakapan dengan template yang telah disetujui atau melanjutkan percakapan di luar periode layanan pelanggan 24 jam.
+- Gunakan Cloud API jika Anda ingin Meta mengelola API pengiriman pesan. Tim Anda dapat berfokus pada integrasi yang menangani pesan dan pengiriman webhook.
+
+## Kapan open-wa lebih cocok? [#when-open-wa-fits-better]
+
+- Pilih open-wa jika Anda perlu menautkan perangkat ke akun pribadi atau bisnis yang sudah ada dan Anda memahami konsekuensi penautan tidak resmi.
+- Gunakan open-wa jika Anda memerlukan proses Node.js yang menangani pesan dari akun tertaut secara langsung melalui [listener klien](/docs/reference/client/events).
+- Gunakan Easy API jika Anda ingin menjalankan sesi tertaut, metode HTTP, dan dasbornya di infrastruktur yang Anda kelola.
+- Aktifkan [MCP Events](/docs/guides/mcp-events) di open-wa jika klien yang terhubung perlu memantau aktivitas di chat yang sudah ada.
+
+## Beralih dari satu API ke API lainnya [#switching-between-them]
+
+Untuk beralih ke Cloud API, siapkan portofolio bisnis, aplikasi, dan nomor telepon bisnis. Ganti kunci API di runtime dengan token akses Meta. Arahkan panggilan Graph API ke ID nomor telepon. Meta mendokumentasikan cara mendaftar ke Coexistence untuk nomor aplikasi WhatsApp Business yang memenuhi syarat.
+
+Sesuaikan tugas pengiriman pesan dengan aturan persetujuan penerima dan periode layanan pelanggan di platform tersebut. Gunakan template yang telah disetujui untuk pesan yang mengawali percakapan dari pihak bisnis dan pesan di luar periode tersebut. Konfigurasikan callback untuk memvalidasi parameter challenge dari webhook Meta dan membaca kolom pesan masuk serta status pengiriman.
+
+Untuk beralih ke open-wa, tautkan akun dari ponsel dan tunggu hingga sesi siap. Gunakan ID chat open-wa saat memanggil metode pengiriman. Sesuaikan penerima webhook agar dapat menangani nama event dan isi request dari plugin Easy API. Lihat [autentikasi sesi](/docs/sessions/authentication) dan [penyiapan webhook](/docs/guides/receive-webhooks).
+
+## Keamanan akun [#account-safety]
+
+open-wa menautkan akun pribadi atau bisnis melalui WhatsApp Web. WhatsApp dapat membatasi akun yang menggunakan otomatisasi tidak resmi atau melanggar ketentuan lainnya. Cloud API dari Meta merupakan jalur yang didukung secara resmi. Meta juga memberlakukan kebijakan pesan bisnis di platform tersebut.
+
+## Pertanyaan umum [#faq]
+
+### Apakah open-wa merupakan API resmi WhatsApp? [#is-open-wa-the-official-whatsapp-api]
+
+open-wa menautkan perangkat ke akun melalui WhatsApp Web. [Gambaran umum open-wa](/docs/concepts/how-it-works) menjelaskan tempat sesi berjalan. Meta menyediakan Cloud API resmi.
+
+### Berapa biaya pengiriman pembaruan status pesanan dengan open-wa? [#how-much-does-it-cost-to-send-an-order-update-with-open-wa]
+
+open-wa tidak mengenakan biaya per pesan. Anda dapat mengirim nomor resi sebagai teks biasa tanpa lisensi di chat yang sudah ada atau di grup yang Anda ikuti.
+
+Untuk memulai chat baru, Anda memerlukan [lisensi untuk nomor pengirim](/docs/licensing/pricing). Pesan interaktif memerlukan lisensi meskipun Anda mengirimnya di chat yang sudah ada. Periksa [openwa.cloud](https://openwa.cloud) untuk melihat penawaran terbaru. Pilih Cloud API resmi dari Meta jika operasional bisnis Anda bergantung pada notifikasi pesanan.
+
+### Apakah open-wa memerlukan browser? [#does-open-wa-need-a-browser]
+
+Ya. Driver bawaan menjalankan Chrome atau Chromium di host yang mengelola sesi. [Image Docker](/docs/getting-started/docker) sudah menyertakan Chrome.
+
+### Bisakah satu handler webhook menerima event dari Cloud API dan Easy API? [#can-one-webhook-handler-receive-events-from-cloud-api-and-easy-api]
+
+Bisa, asalkan handler tersebut menerapkan validasi dan format payload masing-masing API. [Panduan webhook open-wa](/docs/guides/receive-webhooks) menjelaskan kolom dan konfigurasi Easy API.
+
+## Sumber [#sources]
+
+- [Gambaran umum platform Cloud API dan pendaftaran dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform/)
+- [Aturan pengiriman dan jenis pesan dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/)
+- [Dokumentasi Meta tentang kapasitas pengiriman](https://developers.facebook.com/documentation/business-messaging/whatsapp/throughput/)
+- [Dokumentasi webhook Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+- [Tombol balasan Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-reply-buttons-messages/)
+- [Daftar interaktif Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-list-messages/)
+- [Pengumuman WhatsApp Business Tools MCP dari Meta](https://developers.facebook.com/blog/post/2026/09/15/whatsapp-business-messaging-mcp-ai-agent/)
+- [Dokumentasi WhatsApp Business Tools MCP dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/mcp)
+- [Pendaftaran Coexistence dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/)
+- [Kebijakan Pesan WhatsApp Business](https://whatsappbusiness.com/policy/)
+- [Ketentuan WhatsApp Business Platform](https://www.whatsapp.com/legal/WhatsApp-Terms-for-WhatsApp-Business-Platform)
+- [Harga WhatsApp Business Platform](https://whatsappbusiness.com/products/platform-pricing/)
+- [Tarif pesan layanan dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+
+Diperiksa pada 12 Desember 2026.

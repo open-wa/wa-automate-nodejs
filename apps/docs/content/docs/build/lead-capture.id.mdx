@@ -1,0 +1,162 @@
+---
+title: "Tangkap prospek dari chat"
+seoTitle: "Cara mendapatkan prospek dari WhatsApp dan mengirim datanya ke CRM | open-wa"
+description: "Ajukan dua pertanyaan di chat WhatsApp, kirim jawabannya ke CRM atau webhook, lalu beri tahu tim penjualan saat prospek siap ditindaklanjuti."
+sourceHash: 8ec5855ee61303e8067a103c0c6c10ce95911353
+---
+
+# Tangkap prospek dari chat
+
+Contoh ini menunjukkan cara mendapatkan prospek penjualan dari chat WhatsApp yang masuk. Bot mengajukan dua pertanyaan, mengirim jawabannya ke webhook, lalu memberi tahu grup penjualan Anda. Bot dapat berjalan tanpa [lisensi](/docs/licensing/licensed-features) karena pelanggan mengirim pesan lebih dulu dan bot mengirim notifikasi ke grup penjualan yang sudah ada.
+
+## Sebelum memulai [#before-you-start]
+
+- Instal Bun dan jalankan `bun add @open-wa/wa-automate` di proyek Anda.
+- Siapkan akun WhatsApp yang akan Anda tautkan. Tambahkan akun itu ke grup penjualan yang sudah ada.
+- Isi `SALES_GROUP_ID` dengan ID lengkap grup yang berakhiran `@g.us`. Untuk mengetahui ID tersebut, catat nilai `message.chatId` dari pesan yang masuk di grup itu ke log.
+- Isi `LEAD_WEBHOOK_URL` dengan URL endpoint yang menerima request POST berisi JSON. Isi `LEAD_WEBHOOK_TOKEN` jika endpoint memerlukan autentikasi dengan bearer token.
+
+## Mulai dari pesan masuk [#start-with-an-incoming-message]
+
+Minta pelanggan mengirim `QUOTE` untuk meminta penawaran harga. Dengan begitu, pelanggan dapat memulai sesi tanya jawab dan staf Anda tetap dapat menangani chat lain. Bot menanyakan layanan yang dibutuhkan pelanggan dan kapan mereka membutuhkannya. Bot juga memberi tahu pelanggan bahwa jawabannya akan diteruskan ke tim penjualan Anda.
+
+Bot menyimpan satu percakapan per ID chat. Bot menyimpan ID dari `message.from` apa adanya agar bisa membalas pelanggan yang ID chat WhatsApp-nya berakhiran `@lid`.
+
+## Jalankan bot [#run-the-bot]
+
+Simpan kode berikut sebagai `leads.mjs`.
+
+```js title="leads.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const { SALES_GROUP_ID, LEAD_WEBHOOK_URL, LEAD_WEBHOOK_TOKEN } = Bun.env;
+if (!SALES_GROUP_ID?.endsWith('@g.us') || !LEAD_WEBHOOK_URL) {
+  throw new Error('Set SALES_GROUP_ID and LEAD_WEBHOOK_URL');
+}
+
+const questions = [
+  'We will share your answers with our sales team. What service are you looking for?',
+  'When do you need it?',
+];
+
+const conversations = new Map();
+const seenMessages = new Set();
+const client = await create({ sessionId: 'lead-capture' });
+
+async function submitLead(chatId, lead) {
+  if (!lead.saved) {
+    const response = await fetch(LEAD_WEBHOOK_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(LEAD_WEBHOOK_TOKEN ? { Authorization: `Bearer ${LEAD_WEBHOOK_TOKEN}` } : {}),
+      },
+      body: JSON.stringify({
+        id: lead.id,
+        chatId,
+        service: lead.answers[0],
+        timing: lead.answers[1],
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Lead webhook returned ${response.status}`);
+    lead.saved = true;
+  }
+
+  // A retry can resume after the CRM write without creating another lead.
+  if (!lead.alertAttempted) {
+    lead.alertAttempted = true;
+    try {
+      await client.sendText(SALES_GROUP_ID, `New quote request. Look up lead ${lead.id} in the CRM.`);
+    } catch (error) {
+      if (error?.outcome === 'not_sent') lead.alertAttempted = false;
+      else console.error('Check the sales group for lead', lead.id, error?.code);
+      if (!lead.alertAttempted) throw error;
+    }
+  }
+
+  await client.sendText(chatId, 'Thanks. Our sales team will follow up in this chat.');
+  // Keep the lead until the confirmation is sent. QUOTE then resumes here
+  // without a second CRM write or sales alert, at worst repeating the thanks.
+  conversations.delete(chatId);
+}
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg || message.fromMe || !/@(?:c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'chat') return;
+
+  const chatId = message.from;
+  const answer = (message.body ?? '').trim();
+  if (!answer || seenMessages.has(message.id)) return;
+  seenMessages.add(message.id);
+  // Bound the in-memory history of incoming messages.
+  if (seenMessages.size > 1000) seenMessages.delete(seenMessages.values().next().value);
+  let lead = conversations.get(chatId);
+
+  if (answer.toUpperCase() === 'CANCEL') {
+    if (lead && !lead.saved) {
+      conversations.delete(chatId);
+      await client.sendText(chatId, 'Quote questions cancelled.');
+    }
+    return;
+  }
+
+  if (answer.toUpperCase() === 'QUOTE') {
+    if (!lead) {
+      lead = { id: crypto.randomUUID(), answers: [], asked: 0, saved: false, alertAttempted: false };
+      conversations.set(chatId, lead);
+    }
+  } else if (!lead || lead.answers.length >= questions.length) {
+    return;
+  } else if (lead.answers.length < lead.asked) {
+    // Only accept an answer to a question the customer received.
+    lead.answers.push(answer);
+  }
+
+  if (lead.answers.length < questions.length) {
+    if (lead.asked === lead.answers.length) {
+      try {
+        await client.sendText(chatId, questions[lead.answers.length]);
+        lead.asked += 1;
+      } catch (error) {
+        // An unknown outcome may have reached the customer, so accept their reply as the answer.
+        // Only a send that never left (not_sent) is asked again on their next message.
+        if (error?.outcome !== 'not_sent') lead.asked += 1;
+        console.error('Could not confirm the question was sent', lead.id, error?.code);
+      }
+    }
+    return;
+  }
+
+  try {
+    await submitLead(chatId, lead);
+  } catch (error) {
+    console.error('Could not finish lead', lead.id, error);
+    if (conversations.has(chatId)) {
+      await client.sendText(chatId, 'We could not finish your request. Send QUOTE to try again.');
+    }
+  }
+}, { concurrency: 1 });
+
+console.log('Lead capture is running.');
+```
+
+Jalankan `bun leads.mjs` dan pindai QR code saat pertama kali menjalankannya. Dari akun lain, kirim `QUOTE` dan jawab setiap pertanyaan. Kirim `CANCEL` untuk menghentikan sesi tanya jawab sebelum bot menyimpan data prospek. Setelah pelanggan menjawab kedua pertanyaan, CRM menerima data prospek, tim penjualan melihat ID prospek, dan pelanggan menerima konfirmasi.
+
+## Hubungkan CRM atau spreadsheet Anda [#connect-your-crm-or-spreadsheet]
+
+Webhook menerima `id`, `chatId`, `service`, dan `timing`. Buat atau perbarui data prospek berdasarkan `id` sebelum mengembalikan status sukses. Jika terjadi timeout, bot tidak bisa memastikan apakah sistem tujuan sudah menyimpan data prospek. Karena itu, saat pelanggan mengirim `QUOTE` lagi, bot mengirim ulang data dengan ID yang sama.
+
+- **HubSpot.** Gunakan layanan penerima yang memetakan kolom JSON ke properti HubSpot Anda dan memanggil integrasi CRM yang sudah diautentikasi.
+- **Google Sheets.** Gunakan [aplikasi web Apps Script](https://developers.google.com/apps-script/guides/web) untuk menerima request POST melalui `doPost(e)` dan menulis satu baris dengan `id` sebagai kunci.
+- **n8n.** Tempatkan node Webhook n8n di awal workflow dan berikan URL-nya ke bot. [Panduan n8n](/docs/guides/n8n-whatsapp) menjelaskan cara menghubungkan WhatsApp dan n8n.
+
+Simpan ID chat asli bersama data prospek agar tim dapat menindaklanjutinya di percakapan yang sama. Notifikasi grup mencantumkan ID prospek sehingga jawaban pelanggan tetap tersimpan di CRM. Contoh ini menyimpan percakapan yang belum selesai di memori. Simpan percakapan di database jika Anda ingin mempertahankannya saat bot dimulai ulang.
+
+WhatsApp dapat membatasi nomor Anda jika Anda mengirim pesan yang tidak diminta.
+
+## Langkah selanjutnya [#next-steps]
+
+- [Terima pesan](/docs/guides/receive-messages) menjelaskan kolom yang dibaca bot.
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api) membahas ID chat pribadi dan grup.
+- Ikuti panduan [Persiapan untuk produksi](/docs/operations/go-to-production) sebelum tim penjualan Anda mengandalkan bot.

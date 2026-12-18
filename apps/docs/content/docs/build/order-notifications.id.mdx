@@ -1,0 +1,210 @@
+---
+title: "Kirim notifikasi pesanan"
+seoTitle: "Cara mengirim notifikasi pesanan dari toko Anda lewat WhatsApp | open-wa"
+description: "Kirim konfirmasi pesanan dan kabar pengiriman lewat WhatsApp dari webhook toko Anda. Minta persetujuan pelanggan dan sediakan perintah STOP untuk berhenti menerima notifikasi."
+sourceHash: 45eeffc649e5cbae5b5084d006403a5648601a5d
+---
+
+# Kirim notifikasi pesanan
+
+Dalam contoh ini, bot mengirim pesan teks lewat WhatsApp saat toko Anda menerima pesanan dan satu pesan lagi saat toko mengirim barang.
+
+## Berapa biaya pengiriman notifikasi pesanan? [#how-much-does-it-cost-to-send-an-order-update]
+
+open-wa tidak mengenakan biaya per pesan. Anda dapat mengirim teks biasa tanpa lisensi di chat yang sudah ada atau di grup yang sudah diikuti nomor pengirim. Pesan interaktif seperti tombol dan daftar memerlukan lisensi, termasuk di chat yang sudah ada.
+
+Jika toko Anda memulai chat baru dengan nomor yang diberikan pelanggan saat checkout, Anda memerlukan [lisensi untuk nomor pengirim](/docs/licensing/licensed-features). [Biaya Dashboard Restricted adalah £10 per bulan untuk satu nomor](/docs/licensing/pricing), baik untuk 30 maupun 300 konfirmasi. Anda membayar biaya hosting secara terpisah.
+
+Untuk membalas tanpa lisensi, pasang tautan chat di halaman ucapan terima kasih. Saat pelanggan mengirim kode pesanan, bot membalas di chat itu.
+
+## Sebelum memulai [#before-you-start]
+
+- Instal Bun dan jalankan `bun add @open-wa/wa-automate` di proyek Anda.
+- Siapkan akun WhatsApp yang bisa Anda tautkan. Isi `WA_LICENSE_KEY` agar bot bisa mengirim pesan pertama ke nomor baru. Biarkan variabel ini kosong jika pelanggan yang memulai chat.
+- Isi `ORDER_WEBHOOK_TOKEN` dengan nilai acak yang panjang. Bagikan nilai itu hanya kepada layanan yang meneruskan event dari toko.
+- Saat checkout, catat apakah pelanggan setuju menerima notifikasi pesanan lewat WhatsApp. Berikan `updatesCode` acak untuk setiap pesanan, misalnya UUID dari `crypto.randomUUID()`.
+
+## Siapkan webhook toko [#prepare-the-store-webhook]
+
+Setelah memeriksa tanda tangan webhook toko, kirim JSON berikut ke `POST /orders`. Kirim `order.received` saat pesanan masuk dan `order.shipped` saat barang dikirim. Gunakan ID pesanan dan kode notifikasi yang sama untuk kedua event.
+
+```json
+{
+  "orderId": "1042",
+  "event": "order.received",
+  "phone": "+44 7700 900123",
+  "optedIn": true,
+  "updatesCode": "9a3afca0-e7e5-45b8-9582-1e37dbd80f9e"
+}
+```
+
+Shopify menyediakan `orders/create`, `fulfillments/create`, dan `fulfillments/update`. Status awal pemenuhan pesanan bisa saja masih tertunda. Saat memproses event pemenuhan pesanan, pastikan barang sudah dikirim sebelum meneruskan `order.shipped`. [Topik webhook Shopify](https://shopify.dev/docs/api/webhooks/latest#list-of-topics)
+
+WooCommerce menyediakan `order.created` dan `order.updated`. Teruskan `order.shipped` hanya jika status pesanan terbaru atau integrasi pengiriman Anda mengonfirmasi bahwa barang sudah dikirim. [Topik webhook WooCommerce](https://developer.woocommerce.com/docs/apis/rest-api/v3/webhooks/)
+
+## Jalankan server notifikasi [#run-the-notification-server]
+
+Simpan kode berikut sebagai `orders.mjs`. Toko mengirimkan nomor telepon dalam format internasional lengkap dengan kode negara. Server menghapus semua karakter selain angka untuk membuat ID seperti `447700900123@c.us`. Jika pelanggan memulai chat, server menyimpan ID chat yang masuk apa adanya.
+
+```js title="orders.mjs"
+import { create } from '@open-wa/wa-automate';
+import { Database } from 'bun:sqlite';
+
+const { ORDER_WEBHOOK_TOKEN, WA_LICENSE_KEY } = Bun.env;
+if (!ORDER_WEBHOOK_TOKEN) throw new Error('Set ORDER_WEBHOOK_TOKEN');
+
+const client = await create({ sessionId: 'orders', licenseKey: WA_LICENSE_KEY });
+const db = new Database('orders.sqlite', { strict: true });
+db.exec(`
+  CREATE TABLE IF NOT EXISTS subscriptions (
+    code TEXT PRIMARY KEY, chat TEXT, stopped INTEGER DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS events (
+    code TEXT, event TEXT, orderId TEXT, phone TEXT, claimed INTEGER DEFAULT 0,
+    PRIMARY KEY (code, event)
+  );
+  CREATE TABLE IF NOT EXISTS blocked (chat TEXT PRIMARY KEY);
+`);
+
+const codePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const inFlight = new Map();
+
+async function notify(code) {
+  // Let an in-flight send finish before choosing the next update for this order.
+  const previous = inFlight.get(code) ?? Promise.resolve();
+  const pending = previous.catch(() => {}).then(() => sendLatest(code));
+  inFlight.set(code, pending);
+  try {
+    await pending;
+  } finally {
+    if (inFlight.get(code) === pending) inFlight.delete(code);
+  }
+}
+
+async function sendLatest(code) {
+  const subscription = db.query('SELECT * FROM subscriptions WHERE code = ?').get(code);
+  if (!subscription || subscription.stopped) return;
+
+  // Prefer shipped if the customer starts the chat after both events arrived.
+  const order = db.query('SELECT * FROM events WHERE code = ? ORDER BY event DESC LIMIT 1').get(code);
+  if (!order || order.claimed) return;
+  const phoneChat = `${order.phone}@c.us`;
+  const chat = subscription.chat ?? (WA_LICENSE_KEY ? phoneChat : null);
+  if (!chat || db.query('SELECT 1 FROM blocked WHERE chat IN (?, ?)').get(chat, phoneChat)) return;
+
+  // Reserve the event before sending so a webhook retry cannot send it twice.
+  db.query('UPDATE events SET claimed = 1 WHERE code = ? AND event = ?').run(code, order.event);
+  const status = order.event === 'order.shipped' ? 'has shipped' : 'was received';
+  try {
+    await client.sendText(chat, `Order #${order.orderId} ${status}. Reply STOP to opt out, or send STOP ${code}.`);
+  } catch (error) {
+    if (error?.outcome === 'not_sent') {
+      db.query('UPDATE events SET claimed = 0 WHERE code = ? AND event = ?').run(code, order.event);
+    }
+    throw error;
+  }
+}
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg || message.fromMe || message.type !== 'chat') return;
+  if (!/@(?:c\.us|lid)$/.test(message.from)) return;
+  const [command, code] = (message.body ?? '').trim().toLowerCase().split(/\s+/);
+
+  if (command === 'stop') {
+    db.query('INSERT OR IGNORE INTO blocked VALUES (?)').run(message.from);
+    if (codePattern.test(code ?? '')) {
+      db.query(`
+        INSERT INTO subscriptions (code, stopped) VALUES (?, 1)
+        ON CONFLICT(code) DO UPDATE SET stopped = 1
+      `).run(code);
+      const order = db.query('SELECT phone FROM events WHERE code = ? LIMIT 1').get(code);
+      if (order) db.query('INSERT OR IGNORE INTO blocked VALUES (?)').run(`${order.phone}@c.us`);
+    }
+    return;
+  }
+
+  if (command === 'updates' && codePattern.test(code ?? '')) {
+    // Bind the first chat to present the private checkout code.
+    db.query(`
+      INSERT INTO subscriptions (code, chat) VALUES (?, ?)
+      ON CONFLICT(code) DO UPDATE SET chat = excluded.chat
+      WHERE subscriptions.chat IS NULL AND subscriptions.stopped = 0
+    `).run(code, message.from);
+    // Don't hold the listener while a send runs, so STOP is never queued behind it.
+    notify(code).catch((error) => console.error('Order update failed', code, error?.code));
+  }
+});
+
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 4000,
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/orders') {
+      return new Response(null, { status: 404 });
+    }
+    if (request.headers.get('Authorization') !== `Bearer ${ORDER_WEBHOOK_TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => null);
+    const { orderId, event, phone, optedIn, updatesCode } = body ?? {};
+    if (
+      typeof orderId !== 'string' || !/^[\w-]{1,64}$/.test(orderId) ||
+      !['order.received', 'order.shipped'].includes(event) ||
+      typeof phone !== 'string' || !/^[+\d(). -]+$/.test(phone) ||
+      typeof updatesCode !== 'string' || !codePattern.test(updatesCode)
+    ) return new Response('Invalid order event', { status: 400 });
+
+    const digits = phone.replace(/\D/g, '');
+    if (!/^[1-9]\d{7,14}$/.test(digits)) return new Response('Use an international number', { status: 400 });
+    const code = updatesCode.toLowerCase();
+    if (optedIn !== true) {
+      // Record the opt-out even before the first opted-in event, so a late retry can't undo it.
+      db.query(`
+        INSERT INTO subscriptions (code, stopped) VALUES (?, 1)
+        ON CONFLICT(code) DO UPDATE SET stopped = 1
+      `).run(code);
+      return new Response(null, { status: 204 });
+    }
+    db.query('INSERT OR IGNORE INTO subscriptions (code) VALUES (?)').run(code);
+    db.query('INSERT OR IGNORE INTO events (code, event, orderId, phone) VALUES (?, ?, ?, ?)')
+      .run(code, event, orderId, digits);
+
+    try {
+      await notify(code);
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      console.error('Order notification failed', orderId, event, error?.code);
+      return new Response('Order notification failed', { status: 502 });
+    }
+  },
+});
+
+console.log(`Listening for store events at ${server.url}orders`);
+```
+
+Jalankan `bun orders.mjs` dan pindai QR code saat pertama kali menjalankannya. Atur layanan penerus event toko agar mengirim contoh JSON tadi melalui POST dengan header `Authorization: Bearer $ORDER_WEBHOOK_TOKEN`. Ubah nilai `event` menjadi `order.shipped` dan kirim ulang JSON untuk memberi tahu pelanggan bahwa barang sudah dikirim. Status `204` berarti server sudah menangani event, termasuk jika server menyimpannya sambil menunggu pesan pertama pelanggan.
+
+## Biarkan pelanggan memulai chat [#let-the-customer-start-the-chat]
+
+Buat [tautan klik untuk chat](https://faq.whatsapp.com/5913398998672934/) di halaman ucapan terima kasih. Gunakan nomor telepon toko dan kode rahasia pesanan.
+
+```text
+https://wa.me/447700900000?text=UPDATES%209a3afca0-e7e5-45b8-9582-1e37dbd80f9e
+```
+
+Ganti nomor tersebut dengan nomor toko dalam format internasional yang hanya berisi angka. Ganti kodenya dengan kode dari webhook. Pelanggan harus mengetuk **Kirim** di WhatsApp. Saat menerima `UPDATES`, bot mencatat `message.from` dan mengirim status terbaru yang tersimpan ke chat tersebut. Jika webhook datang belakangan, bot mengirim status begitu event diterima.
+
+## Patuhi permintaan berhenti dan periksa pengiriman yang gagal [#honor-opt-outs-and-check-failed-sends]
+
+Perintah `STOP` menghentikan notifikasi ke ID chat yang mengirim perintah itu. Jika WhatsApp memberi chat masuk ID yang berbeda dari ID nomor saat checkout, `STOP <code>` juga memblokir notifikasi ke nomor checkout jika server sudah memiliki nomor tersebut. Simpan `orders.sqlite` di penyimpanan persisten agar permintaan berhenti tetap berlaku setelah server dimulai ulang. Di lingkungan produksi, sinkronkan permintaan berhenti itu dengan preferensi pelanggan di sistem checkout Anda.
+
+Jika pengiriman gagal dan hasilnya belum diketahui, server tetap menandai event sebagai sudah diambil untuk dikirim. Periksa chat sebelum menghapus tanda itu karena WhatsApp mungkin sudah menerima pesan tersebut. Batasi akses ke layanan penerima Bun dan teruskan hanya event toko yang sudah diverifikasi melalui koneksi tepercaya.
+
+WhatsApp dapat membatasi nomor Anda jika Anda mengirim pesan yang tidak diminta.
+
+## Langkah selanjutnya [#next-steps]
+
+- [Kirim pesan WhatsApp](/docs/guides/send-message-api) membahas ID chat dan galat pengiriman.
+- [Terima pesan](/docs/guides/receive-messages) menjelaskan cara `onMessage` menerima balasan pelanggan.
+- Ikuti panduan [Persiapan untuk produksi](/docs/operations/go-to-production) sebelum pelanggan mengandalkan notifikasi pesanan.

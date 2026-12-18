@@ -1,0 +1,105 @@
+---
+title: Modera un grupo
+seoTitle: "Cómo crear un bot de moderación de grupos de WhatsApp con Bun | open-wa"
+description: Da la bienvenida a los miembros de un grupo de WhatsApp, advierte a quienes publiquen enlaces de invitación o palabras prohibidas y expulsa a los reincidentes.
+sourceHash: 38d034b25e2b8894a231802c6a94a82a36019322
+---
+
+# Modera un grupo
+
+Este bot da la bienvenida a los nuevos miembros y advierte a quienes publiquen un enlace de invitación o una palabra prohibida. A la tercera infracción, expulsa al miembro del grupo. Estas acciones son [gratuitas](/docs/licensing/licensed-features). Para expulsar miembros, la cuenta de WhatsApp vinculada debe ser administradora del grupo.
+
+El bot no elimina el mensaje que infringe las reglas. Si lo envió otro miembro, [`deleteMessage`](/docs/guides/message-deletion#delete-for-everyone-or-only-here) solo lo elimina de la cuenta vinculada y los demás miembros aún pueden verlo. Un administrador del grupo puede eliminarlo para todos desde su teléfono.
+
+## Antes de empezar [#before-you-start]
+
+- Instala Bun y ejecuta `bun add @open-wa/wa-automate` en tu proyecto.
+- Vincula una cuenta de WhatsApp que ya sea administradora del grupo que quieres moderar.
+- Asigna a `MODERATED_GROUP_ID` el ID completo del grupo, con la terminación `@g.us`. Para obtenerlo, registra el valor de `message.chatId` de un mensaje que recibas en el grupo.
+- Asigna a `BANNED_WORDS` una lista de palabras separadas por comas, por ejemplo, `scamword,spamword`. La regla que detecta enlaces de invitación se aplica incluso si la lista está vacía.
+
+## Define las reglas para un solo grupo [#set-the-rules-for-one-group]
+
+El bot compara `message.chatId` con el ID de tu grupo. Busca enlaces de invitación de WhatsApp y palabras de la lista en el cuerpo del mensaje y en el texto que acompaña a los archivos multimedia. Cada mensaje cuenta como una sola infracción, aunque incumpla varias reglas.
+
+El bot menciona al remitente en cada advertencia que publica en el grupo. Si WhatsApp no incluye el campo `author`, el bot ignora el mensaje porque no puede identificar al responsable de la infracción.
+
+## Ejecuta el bot [#run-the-bot]
+
+Guarda este código en `moderate.mjs`.
+
+```js title="moderate.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const { MODERATED_GROUP_ID, BANNED_WORDS = '' } = Bun.env;
+if (!MODERATED_GROUP_ID?.endsWith('@g.us')) throw new Error('Set MODERATED_GROUP_ID');
+
+const bannedWords = new Set(BANNED_WORDS.toLowerCase().split(',').map(word => word.trim()).filter(Boolean));
+const inviteLink = /\bchat\.whatsapp\.com\/[a-z0-9]+/i;
+const strikesByMember = new Map();
+const handledMessages = new Set();
+const client = await create({ sessionId: 'group-moderation' });
+
+client.onParticipantsChanged(MODERATED_GROUP_ID, async (change) => {
+  if (change.action === 'add') {
+    await client.sendText(MODERATED_GROUP_ID, 'Welcome. Please keep invite links out of this group.');
+  }
+});
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || message.fromMe || message.chatId !== MODERATED_GROUP_ID) return;
+
+  // Keep the sender ID exactly as WhatsApp supplied it.
+  const sender = message.author;
+  if (!sender || handledMessages.has(message.id)) return;
+
+  const text = `${message.body ?? ''} ${message.caption ?? ''}`.toLowerCase();
+  const words = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (!inviteLink.test(text) && !words.some(word => bannedWords.has(word))) return;
+
+  handledMessages.add(message.id);
+  // Keep deduplication bounded. Older messages can fall out of this window.
+  if (handledMessages.size > 1000) handledMessages.delete(handledMessages.values().next().value);
+
+  const strikes = (strikesByMember.get(sender) ?? 0) + 1;
+  strikesByMember.set(sender, strikes);
+
+  if (strikes < 3) {
+    // The explicit mention uses the full contact ID, including a LID if present.
+    await client.sendTextWithMentions(
+      MODERATED_GROUP_ID,
+      `Your message broke a group rule. Warning ${strikes} of 2.`,
+      false,
+      [sender],
+    );
+    return;
+  }
+
+  const removed = await client.removeParticipant(MODERATED_GROUP_ID, sender);
+  if (!removed) {
+    console.error('Member could not be removed:', sender);
+    return;
+  }
+
+  strikesByMember.delete(sender);
+  await client.sendText(MODERATED_GROUP_ID, 'A member was removed after breaking the group rules three times.');
+});
+```
+
+Ejecuta `bun moderate.mjs` y escanea el QR code la primera vez. Agrega a un miembro al grupo para ver el mensaje de bienvenida. Desde la cuenta de un miembro, envía un mensaje con una de las palabras prohibidas. El bot publica una advertencia en la que menciona al remitente. Si ese miembro envía dos mensajes más de ese tipo, el bot lo expulsa.
+
+## Cómo funcionan las reglas [#how-the-rules-work]
+
+[`onParticipantsChanged`](/docs/reference/client/events#participantschanged) monitorea el grupo seleccionado. Cuando el campo `action` del evento vale `add`, el bot envía un mensaje de bienvenida. Envía uno solo por evento, aunque se incorporen varios miembros a la vez.
+
+Cada mensaje que infringe las reglas suma una infracción al remitente. [`removeParticipant`](/docs/reference/client/groups#removeparticipant) recibe primero el ID del grupo y luego el ID del participante. Si la expulsión falla, el bot registra el error y conserva el número de infracciones.
+
+La regla de palabras prohibidas busca palabras completas sin distinguir entre mayúsculas y minúsculas. Para detectar frases, crea una regla aparte. Informa a los miembros de las reglas antes de activar la expulsión automática. El contador de infracciones vuelve a cero al reiniciar el bot. Si necesitas conservarlo, guárdalo en una base de datos.
+
+WhatsApp puede restringir tu número si envías mensajes no solicitados.
+
+## Próximos pasos [#next-steps]
+
+- Consulta [Grupos](/docs/guides/groups) para conocer los cambios de participantes y los permisos de administrador.
+- En [Grupos y mensajes directos](/docs/guides/group-filtering) aprenderás a limitar el bot a ciertos grupos y a comparar los ID de los administradores.
+- Sigue la [guía para pasar a producción](/docs/operations/go-to-production) antes de confiarle la moderación al bot.

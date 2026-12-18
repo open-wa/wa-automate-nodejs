@@ -1,0 +1,115 @@
+---
+title: open-wa ou WAHA?
+seoTitle: "WAHA ou open-wa? Compare as APIs HTTP para WhatsApp | open-wa"
+description: "Compare WAHA e open-wa em relação à hospedagem própria do servidor HTTP, aos motores com navegador ou WebSocket, ao gerenciamento de sessões, ao MCP e às licenças."
+sourceHash: de07a7845c87894f80fe22426400a6d8bded32f3
+---
+
+# open-wa ou WAHA?
+
+O open-wa (openwa.dev) automatiza uma conta vinculada do WhatsApp. O pacote npm `@open-wa/wa-automate` inclui um SDK para Node.js e a Easy API, um servidor HTTP auto-hospedado com webhooks e MCP.
+
+Escolha o WAHA se quiser um servidor em Docker com a opção de usar um motor com navegador ou WebSocket. Escolha o open-wa se quiser um gateway baseado em navegador e a opção de incorporar o SDK ao seu aplicativo.
+
+## Comparação rápida [#at-a-glance]
+
+| Critério | open-wa | WAHA |
+| --- | --- | --- |
+| Conexão | WhatsApp Web em um navegador controlado pelo open-wa | Navegador ou conexão direta por WebSocket, dependendo do motor |
+| Linguagem e ambiente de execução | SDK para Node.js ou qualquer cliente HTTP | Servidor Node.js com opção de motor em Go |
+| Usa navegador? | Sim | WEBJS e WPP usam. NOWEB e GOWS não usam. |
+| Hospedagem própria | Sim | Sim |
+| API HTTP/REST | Easy API | API REST integrada |
+| Webhooks e eventos | Listeners do SDK, fluxo de eventos e plugin de webhook | Webhooks de sessão e eventos por WebSocket |
+| Várias sessões | Sessões nomeadas com dados de login separados | Várias sessões nomeadas no mesmo contêiner |
+| Suporte a agentes de IA e MCP | MCP da Easy API e MCP Events | Aplicativo MCP com acesso restrito à sessão |
+| Mensagens interativas (botões e listas) | Botões e listas com licença | Botões de resposta no WEBJS e listas no NOWEB e no GOWS |
+| Licença | Hippocratic + Do Not Harm 1.1 | Apache 2.0 na versão Core |
+| Custo | Hospedagem própria e chave de licença paga opcional por número | Hospedagem própria, sem cobrança pelo software Core |
+
+## Quando escolher o WAHA [#when-waha-is-the-better-choice]
+
+- Use o WAHA se precisar de um motor com conexão direta por WebSocket. Escolha o NOWEB para Node.js ou o GOWS para Go. Ambos usam a mesma API HTTP.
+- Use o WAHA se quiser criar e gerenciar várias sessões nomeadas no mesmo contêiner via REST.
+- Escolha o WAHA se precisar consultar uma tabela de recursos por motor antes de criar um fluxo que dependa de uma operação específica.
+- Use o WAHA Core se sua implantação exigir a licença Apache 2.0. Na versão 2026.6.1, o projeto incorporou ao Core os recursos que antes faziam parte do Plus.
+
+## Quando escolher o open-wa [#when-open-wa-fits-better]
+
+- Escolha o open-wa se quiser que seu aplicativo Node.js gerencie a sessão. O [SDK](/docs/getting-started/custom-code) disponibiliza métodos e listeners no próprio processo.
+- Use a Easy API quando outro serviço precisar de HTTP e você também quiser disponibilizar os métodos da sessão via MCP.
+- Execute um processo da Easy API por conta para controlar o ciclo de vida de cada navegador separadamente e usar credenciais próprias para cada sessão.
+- Use o open-wa se quiser definir uma integração como [plugin](/docs/plugins/getting-started) e carregá-la pela configuração da sessão.
+
+## Como migrar do WAHA para o open-wa [#moving-from-waha-to-open-wa]
+
+Mantenha o serviço que recebe as mensagens e adapte as rotas de envio, os nomes dos eventos e a seleção da sessão. Cada processo da Easy API tem sua própria URL de origem e chave de API. O WAHA usa sessões nomeadas em uma API compartilhada.
+
+| Operação | WAHA | Easy API do open-wa |
+| --- | --- | --- |
+| Conectar e autenticar | `POST /api/sessions/` com um nome e a inicialização ativada, seguido de `GET /api/{session}/auth/qr` | Inicie a Easy API com um ID de sessão e escaneie o QR code |
+| Enviar texto | `POST /api/sendText` | `POST /api/messages/sendText` |
+| Enviar arquivo | `POST /api/sendFile` | `POST /api/messages/sendFile` |
+| Receber mensagens | Assine o evento `message` com um webhook de sessão | Configure o plugin de webhook com `message.received` |
+| Criar grupo | `POST /api/{session}/groups` | `POST /api/groups/create` com uma chave de licença |
+
+Ao migrar o envio de texto, troque os campos `chatId` e `text` do WAHA por `to` e `content`, respectivamente. Para enviar arquivos, consulte os dados aceitos na [entrada de sendFile](/docs/reference/client/messages#sendfile). Para receber mensagens, ajuste o handler para ler o [corpo do evento](/docs/guides/receive-webhooks) do open-wa.
+
+### Como responder com Python [#send-a-reply-from-python]
+
+Execute a [Easy API no Docker](/docs/getting-started/docker) com um volume para armazenar os dados de login. Escaneie o QR code e aguarde a sessão ficar pronta. Você pode chamar a API por HTTP em qualquer linguagem.
+
+No servidor que executa o Docker, instale `requests`. Defina `WA_API_KEY` e `CHAT_ID` para um chat existente. O endereço do servidor determina a sessão, então omita `session` do corpo da requisição.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Para receber mensagens, siga a [receita de bot em Python](/docs/build/whatsapp-bot-python) ou importe o [fluxo do n8n](/docs/guides/n8n-whatsapp).
+
+## Segurança da conta [#account-safety]
+
+O WAHA e o open-wa vinculam uma conta pessoal ou comercial pelo WhatsApp Web ou pelo protocolo multidispositivo. O WhatsApp pode restringir contas por automação não oficial ou por outras violações dos termos de serviço. A Cloud API da Meta é a opção com suporte oficial para mensagens comerciais.
+
+## Perguntas frequentes [#faq]
+
+### Posso usar o open-wa com o mesmo cliente HTTP que uso para o WAHA? [#can-i-use-open-wa-from-the-same-http-client-i-use-for-waha]
+
+Sim. Atualize a URL de origem da API, a chave, o caminho e os campos do corpo da requisição. O [guia de envio de mensagens](/docs/guides/send-message-api) mostra o formato esperado para o envio de texto.
+
+### Posso desativar o navegador no open-wa? [#can-i-switch-off-the-browser-in-open-wa]
+
+O open-wa usa um driver de navegador para executar a sessão. Consulte [createClient e drivers](/docs/concepts/create-client-and-drivers) para conhecer as opções com suporte e as experimentais.
+
+### O open-wa exige uma chave para usar botões e listas? [#does-open-wa-need-a-key-for-buttons-and-lists]
+
+Sim. Esses métodos exigem uma chave de licença para o número vinculado. Consulte os [recursos licenciados](/docs/licensing/licensed-features) para saber o que a chave permite.
+
+### Um cliente MCP pode acompanhar chats no open-wa? [#can-an-mcp-client-watch-chats-in-open-wa]
+
+Sim. A Easy API disponibiliza métodos via [MCP](/docs/guides/mcp). Com o [MCP Events](/docs/guides/mcp-events), os clientes podem acompanhar novas mensagens nos chats.
+
+## Fontes [#sources]
+
+- [Repositório do servidor WAHA](https://github.com/devlikeapro/waha)
+- [Motores do WAHA e tabela de recursos](https://waha.devlike.pro/docs/how-to/engines/)
+- [Licença do WAHA Core](https://github.com/devlikeapro/waha/blob/core/LICENSE)
+- [Histórico do WAHA Core e do Plus](https://waha.devlike.pro/docs/how-to/waha-plus/)
+- [Sessões e autenticação por QR code no WAHA](https://waha.devlike.pro/docs/how-to/sessions/)
+- [Envio de texto e arquivos no WAHA](https://waha.devlike.pro/docs/how-to/send-messages/)
+- [Operações com grupos no WAHA](https://waha.devlike.pro/docs/how-to/groups/)
+- [Eventos de mensagem e webhooks do WAHA](https://waha.devlike.pro/docs/how-to/events/)
+- [Aplicativo MCP do WAHA](https://waha.devlike.pro/docs/apps/mcp/)
+- [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Plataforma do WhatsApp Business da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Fontes consultadas em 12 de dezembro de 2026.

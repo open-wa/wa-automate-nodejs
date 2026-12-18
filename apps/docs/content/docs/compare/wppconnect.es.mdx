@@ -1,0 +1,95 @@
+---
+title: open-wa vs. WPPConnect
+seoTitle: "WPPConnect vs. open-wa para usar la API de WhatsApp | open-wa"
+description: "Compara la biblioteca y el servidor de WPPConnect con open-wa en cuanto a sesiones de navegador, acceso por HTTP, webhooks y funciones con licencia."
+sourceHash: ca4fec69307cdab801c569c83a2de793bf63950c
+---
+
+# open-wa vs. WPPConnect
+
+open-wa (openwa.dev) automatiza una cuenta vinculada de WhatsApp. El paquete de npm `@open-wa/wa-automate` incluye un SDK para Node.js y la Easy API, un servidor HTTP autoalojado con webhooks y MCP.
+
+Elige WPPConnect si quieres usar su biblioteca de TypeScript, las herramientas de WA-JS o sus componentes independientes Server y Manager. Elige open-wa si quieres un cliente integrado y un servidor HTTP con panel de control en un solo paquete.
+
+## Comparación rápida [#at-a-glance]
+
+| Aspecto | open-wa | WPPConnect |
+| --- | --- | --- |
+| Conexión | WhatsApp Web en un navegador controlado por open-wa | WhatsApp Web con WA-JS inyectado en un navegador controlado por Puppeteer |
+| Lenguaje y entorno de ejecución | JavaScript o TypeScript en Node.js | TypeScript en Node.js |
+| ¿Usa un navegador? | Sí | Sí |
+| ¿Se puede autoalojar? | Sí | Sí |
+| API HTTP/REST | Easy API | WPPConnect Server por separado |
+| Webhooks y eventos | Listeners del SDK, flujo de eventos y plugin de webhooks | Listeners del SDK y webhooks del servidor |
+| Varias sesiones | Sesiones con nombre y datos de inicio de sesión independientes | Sesiones con nombre en la biblioteca o el servidor |
+| Agentes de IA y MCP | MCP de la Easy API y MCP Events | Ni la biblioteca ni el servidor documentan una interfaz MCP |
+| Mensajes interactivos (botones y listas) | Botones y listas con licencia | La biblioteca documenta los payloads de botones y listas |
+| Licencia | Hippocratic + Do Not Harm 1.1 | Biblioteca con licencia LGPL-3.0-or-later y servidor con licencia Apache 2.0 |
+| Costo | Autoalojamiento y clave de licencia de pago opcional por número | Autoalojamiento. La biblioteca y el software del servidor son gratuitos. |
+
+## Cuándo conviene más WPPConnect [#when-wppconnect-is-the-better-choice]
+
+- Usa WPPConnect si tu aplicación de TypeScript ya utiliza sus opciones de sesión y sus objetos de mensaje. Mantén esas integraciones en el mismo entorno de ejecución.
+- Elige WPPConnect si tu aplicación depende de las herramientas de WA-JS dentro del navegador. El proyecto publica por separado la biblioteca de inyección y sus API.
+- Ejecuta WPPConnect Server si tu aplicación ya usa sus rutas REST por sesión, los payloads de sus webhooks y la interfaz de Manager.
+- Si redistribuyes algún componente de WPPConnect, revisa las condiciones de uso de cada uno. La biblioteca y el servidor REST tienen licencias distintas.
+
+## Cuándo conviene más open-wa [#when-open-wa-fits-better]
+
+- Usa open-wa si quieres empezar con Docker y tener la [Easy API](/docs/getting-started/easy-api) y la documentación de sus métodos listas para usar.
+- Activa MCP si un cliente necesita descubrir las herramientas de la sesión en el mismo proceso que responde a las solicitudes HTTP.
+- Usa los [plugins de open-wa](/docs/plugins/getting-started) si quieres cargar una integración desde la configuración de la sesión.
+- Usa procesos independientes de la Easy API si necesitas reiniciar cada cuenta por separado o asignarle su propia clave de API. Asigna a cada proceso un nombre de sesión y un puerto distintos.
+
+## Cómo migrar de WPPConnect a open-wa [#moving-from-wppconnect-to-open-wa]
+
+Si usas la biblioteca directamente, conserva las reglas de negocio de tu bot y sustituye las llamadas que gestionan la sesión y los mensajes por sus equivalentes en la tabla. Los endpoints de WPPConnect Server forman parte de otra interfaz.
+
+| Operación | Biblioteca de WPPConnect | SDK de open-wa |
+| --- | --- | --- |
+| Conectarse y autenticarse | Llama a `wppconnect.create({ session })` y escanea el QR code | Llama a `create({ sessionId })` y vincula la cuenta en la primera ejecución |
+| Enviar texto | `client.sendText(chatId, text)` | `client.sendText(chatId, text)` |
+| Enviar archivos multimedia | `client.sendFile(chatId, pathOrBase64)` | `client.sendFile(chatId, file, filename)` |
+| Recibir mensajes | `client.onMessage(handler)` | `client.onMessage(handler)` |
+| Crear un grupo | `client.createGroup(name, contacts)` | `client.createGroup(name, contacts)` con una clave de licencia |
+
+Si haces solicitudes a WPPConnect Server, reemplaza `POST /api/{session}/send-message` por `POST /api/messages/sendText` de la Easy API. En open-wa, el origen de la API determina qué sesión se usa. El cuerpo de la solicitud incluye `to` y `content`. Consulta [Envía un mensaje por HTTP](/docs/guides/send-message-api).
+
+Si tu servidor actual reenvía los mensajes entrantes a otro servicio, compara el [payload del webhook](/docs/guides/receive-webhooks) con el que recibes ahora. Un listener puede tener el mismo nombre en ambos SDK aunque los campos del mensaje sean distintos.
+
+## Seguridad de la cuenta [#account-safety]
+
+WPPConnect y open-wa vinculan una cuenta personal o de empresa mediante WhatsApp Web. WhatsApp puede restringir las cuentas que usan automatización no oficial o incumplen otras condiciones del servicio. La Cloud API de Meta es la opción oficial para la mensajería empresarial.
+
+## Preguntas frecuentes [#faq]
+
+### ¿WPPConnect Server y la biblioteca de WPPConnect son lo mismo? [#is-wppconnect-server-the-same-as-the-wppconnect-library]
+
+WPPConnect Server ejecuta la biblioteca y expone sus funciones mediante endpoints REST. En open-wa, la [Easy API](/docs/getting-started/easy-api) atiende las solicitudes HTTP y el [SDK](/docs/getting-started/custom-code) se ejecuta dentro de tu aplicación.
+
+### ¿Puedo usar open-wa desde un backend en PHP? [#can-i-run-open-wa-from-a-php-backend]
+
+Sí. Ejecuta la Easy API en un servidor con Node.js o en Docker y luego [envía un mensaje por HTTP](/docs/guides/send-message-api) desde PHP.
+
+### ¿open-wa cobra por mensaje? [#does-open-wa-charge-per-message]
+
+Los mensajes normales en chats existentes no requieren clave. La [página de precios](/docs/licensing/pricing) explica cómo funcionan las claves de licencia que se asignan a cada número.
+
+### ¿Puedo mantener varias cuentas conectadas? [#can-i-keep-multiple-accounts-connected]
+
+Sí. Cada cuenta de open-wa tiene su propio nombre de sesión y sus propios datos de inicio de sesión guardados. Consulta [Varias sesiones](/docs/sessions/multiple-sessions) para configurarlas en un mismo proceso o en procesos independientes.
+
+## Fuentes [#sources]
+
+- [Biblioteca y licencia de WPPConnect](https://github.com/wppconnect-team/wppconnect)
+- [Licencia LGPL de WPPConnect](https://github.com/wppconnect-team/wppconnect/blob/master/LICENSE.md)
+- [Inyección de WA-JS en el navegador](https://github.com/wppconnect-team/wa-js)
+- [Creación de sesiones en WPPConnect](https://wppconnect.io/wppconnect/functions/create.html)
+- [Métodos y payloads interactivos de WPPConnect](https://wppconnect.io/wppconnect/classes/Whatsapp.html)
+- [WPPConnect Server y Manager](https://github.com/wppconnect-team/wppconnect-server)
+- [API de WPPConnect Server](https://wppconnect.io/swagger/wppconnect-server/)
+- [Licencia Apache de WPPConnect Server](https://github.com/wppconnect-team/wppconnect-server/blob/main/LICENSE)
+- [Condiciones del servicio de WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Plataforma de WhatsApp Business de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Fuentes consultadas el 12 de diciembre de 2026.

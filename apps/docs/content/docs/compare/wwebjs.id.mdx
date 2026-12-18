@@ -1,0 +1,92 @@
+---
+title: open-wa vs wwebjs
+seoTitle: "whatsapp-web.js vs open-wa untuk Node.js | open-wa"
+description: Bandingkan whatsapp-web.js dengan open-wa untuk bot Node.js, sesi browser, akses HTTP, webhook, dan fitur berlisensi.
+sourceHash: a193d608453b9324105779d22663b314d56e4bf3
+---
+
+# open-wa vs wwebjs
+
+open-wa (openwa.dev) mengotomatiskan penggunaan akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih whatsapp-web.js (wwebjs) jika aplikasi Anda sudah menjalankan bot dengan Puppeteer. Pilih open-wa jika Anda juga ingin menjalankan sesi sebagai layanan terpisah.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | whatsapp-web.js |
+| --- | --- | --- |
+| Cara terhubung | WhatsApp Web di browser yang dikendalikan oleh open-wa | WhatsApp Web melalui Puppeteer |
+| Bahasa dan runtime | JavaScript atau TypeScript di Node.js | JavaScript di Node.js |
+| Menjalankan browser? | Ya | Ya |
+| Self-hosted | Ya | Ya, di dalam aplikasi Anda |
+| HTTP/REST API | Easy API | Tambahkan lapisan HTTP sendiri |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Event klien di aplikasi Anda |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Klien terpisah dengan ID autentikasi masing-masing |
+| Dukungan agen AI dan MCP | MCP di Easy API dan MCP Events | Dokumentasi library tidak mencantumkan antarmuka MCP |
+| Pesan interaktif (tombol dan daftar) | Tombol dan daftar memerlukan lisensi | Pengiriman tombol dan daftar sudah tidak disarankan (deprecated) |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Apache 2.0 |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar per nomor jika diperlukan | Biaya hosting sendiri. Library gratis. |
+
+## Kapan sebaiknya memilih wwebjs? [#when-wwebjs-is-the-better-choice]
+
+- Gunakan wwebjs jika bot Node.js Anda sudah memakai objek `Client`, `Message`, dan `Chat` dari library ini. Handler yang ada bisa tetap memakai objek tersebut.
+- Pilih wwebjs jika strategi autentikasi lokal atau jarak jauhnya sesuai dengan lokasi penyimpanan data sesi browser di aplikasi Anda.
+- Gunakan wwebjs jika Anda ingin menjalankan library di dalam satu layanan Node.js dan sudah mengelola perutean HTTP, event, dan proses deploy di layanan tersebut.
+- Pilih wwebjs jika kebijakan dependensi Anda mengharuskan penggunaan lisensi Apache 2.0 dan Anda memerlukan cara sederhana untuk berkirim pesan dalam proses yang sama.
+
+## Kapan sebaiknya memilih open-wa? [#when-open-wa-fits-better]
+
+- Gunakan Easy API jika layanan yang ditulis dalam Python, PHP, atau bahasa lain perlu mengirim pesan tanpa menyematkan klien Node.js.
+- Pilih plugin webhook jika backend Anda sudah menerima request HTTP POST. SDK juga menyediakan [listener yang berjalan dalam proses yang sama](/docs/reference/client/events).
+- Pilih open-wa jika alur kerja Anda mencakup pengiriman tombol atau daftar dan Anda bisa membeli lisensi untuk nomor yang ditautkan.
+- Gunakan Easy API jika Anda menginginkan dasbor untuk sesi yang berjalan dan dokumentasi metode HTTP yang dibuat secara otomatis untuk layanan yang mengaksesnya.
+
+## Beralih dari wwebjs ke open-wa [#moving-from-wwebjs-to-open-wa]
+
+Tabel berikut menunjukkan pemanggilan yang setara untuk tugas umum. Pertahankan logika setiap bot yang menggunakan pemanggilan tersebut. Lalu sesuaikan cara bot membaca pesan dan memulai sesi.
+
+| Operasi | whatsapp-web.js | SDK open-wa |
+| --- | --- | --- |
+| Koneksi dan autentikasi | Panggil `new Client({ authStrategy: new LocalAuth({ clientId }) })`, lalu `client.initialize()`. Tangani event `qr` dan `ready` | Jalankan `create({ sessionId })` dan tautkan akun saat pertama kali dijalankan |
+| Kirim teks | `client.sendMessage(chatId, text)` | `client.sendText(chatId, text)` |
+| Kirim media | `client.sendMessage(chatId, MessageMedia.fromFilePath(path))` | `client.sendFile(chatId, file, filename)` |
+| Terima pesan | `client.on('message', handler)` | `client.onMessage(handler)` |
+| Buat grup | `client.createGroup(title, participants)` | `client.createGroup(name, contacts)` dengan kunci fitur |
+
+Di open-wa, `create()` baru mengembalikan hasil setelah sesi siap. Buka WhatsApp di ponsel untuk memindai QR code pertama. Simpan data login agar sesi terhubung kembali tanpa perlu memindai ulang saat aplikasi dimulai ulang.
+
+Untuk mengirim file, open-wa menerima input berupa buffer atau string dalam format yang didukung. Lihat [metode pesan](/docs/reference/client/messages) untuk mengetahui parameter dan tipe hasil setiap metode di SDK dan HTTP.
+
+## Keamanan akun [#account-safety]
+
+whatsapp-web.js dan open-wa menautkan akun pribadi atau bisnis melalui WhatsApp Web. WhatsApp dapat membatasi akun karena penggunaan otomatisasi tidak resmi atau pelanggaran ketentuan lainnya. Meta mendukung pengiriman pesan bisnis secara resmi melalui Cloud API.
+
+## Pertanyaan umum [#faq]
+
+### Apakah open-wa bisa menjadi alternatif whatsapp-web.js untuk Node.js? [#is-open-wa-a-whatsapp-webjs-alternative-for-nodejs]
+
+Ya. Mulailah dengan [SDK Node.js](/docs/getting-started/custom-code) untuk menyematkan sesi di aplikasi Anda, atau gunakan Easy API untuk mengaksesnya dari proses terpisah.
+
+### Bisakah saya mengirim tombol dan daftar dengan open-wa? [#can-i-send-buttons-and-lists-with-open-wa]
+
+Ya, dengan kunci fitur untuk nomor yang ditautkan. Lihat [fitur berlisensi](/docs/licensing/licensed-features) untuk mengetahui metode dan fitur lain yang memerlukan kunci tersebut.
+
+### Bisakah saya membalas chat yang sudah ada secara gratis? [#can-i-reply-to-existing-chats-for-free]
+
+Ya. Pesan biasa di chat yang sudah ada tidak memerlukan kunci fitur. Lihat [harga](/docs/licensing/pricing) untuk mengetahui kapan Anda memerlukan kunci berbayar.
+
+### Apakah open-wa menyertakan browser di Docker? [#does-open-wa-include-a-browser-in-docker]
+
+Ya. [Image Docker](/docs/getting-started/docker) sudah menyertakan Chrome beserta library sistem yang dibutuhkannya. Pasang volume untuk menyimpan data login jika Anda mengganti container.
+
+## Sumber [#sources]
+
+- [Repositori dan tabel fitur whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js)
+- [Metode dan event klien whatsapp-web.js](https://docs.wwebjs.dev/Client.html)
+- [Strategi autentikasi whatsapp-web.js](https://wwebjs.dev/guide/creating-your-bot/authentication.html)
+- [Fungsi bantu untuk media di whatsapp-web.js](https://docs.wwebjs.dev/MessageMedia.html)
+- [Lisensi Apache 2.0 whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js/blob/main/LICENSE)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Terakhir diperiksa pada 12 Desember 2026.

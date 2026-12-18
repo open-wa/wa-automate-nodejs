@@ -1,0 +1,105 @@
+---
+title: "Moderasi grup"
+seoTitle: "Cara membuat bot moderasi grup WhatsApp dengan Bun | open-wa"
+description: "Sambut anggota baru di grup WhatsApp, peringatkan pengirim tautan undangan dan kata terlarang, lalu keluarkan anggota yang berulang kali melanggar aturan."
+sourceHash: 38d034b25e2b8894a231802c6a94a82a36019322
+---
+
+# Moderasi grup
+
+Bot dalam contoh ini menyambut anggota baru dan memperingatkan siapa pun yang mengirim tautan undangan atau kata terlarang. Pada pelanggaran ketiga, bot mengeluarkan anggota tersebut. Semua tindakan ini [gratis](/docs/licensing/licensed-features). Untuk mengeluarkan anggota, akun WhatsApp yang Anda tautkan harus menjadi admin grup.
+
+Bot tidak menghapus pesan yang melanggar aturan. Jika anggota lain mengirim pesan itu, [`deleteMessage`](/docs/guides/message-deletion#delete-for-everyone-or-only-here) hanya menghapusnya dari akun yang Anda tautkan. Anggota lain masih bisa melihatnya. Admin grup tetap bisa menghapus pesan itu untuk semua orang lewat ponselnya.
+
+## Sebelum memulai [#before-you-start]
+
+- Instal Bun dan jalankan `bun add @open-wa/wa-automate` di proyek Anda.
+- Tautkan akun WhatsApp yang sudah menjadi admin grup yang ingin Anda moderasi.
+- Isi `MODERATED_GROUP_ID` dengan ID lengkap grup yang berakhiran `@g.us`. Untuk mengetahui ID tersebut, catat nilai `message.chatId` dari pesan yang masuk di grup itu ke log.
+- Isi `BANNED_WORDS` dengan daftar kata yang dipisahkan koma, misalnya `scamword,spamword`. Aturan tentang tautan undangan tetap berlaku meskipun daftarnya kosong.
+
+## Tentukan aturan untuk satu grup [#set-the-rules-for-one-group]
+
+Bot mencocokkan `message.chatId` dengan ID grup Anda. Bot mencari tautan undangan WhatsApp atau kata dalam daftar larangan di isi pesan dan keterangan media. Satu pesan dihitung sebagai satu pelanggaran meskipun melanggar beberapa aturan sekaligus.
+
+Bot menandai pengirim di setiap peringatan yang dikirim ke grup. Jika WhatsApp tidak menyertakan `author`, bot mengabaikan pesan karena tidak bisa menentukan siapa yang melanggar aturan.
+
+## Jalankan bot [#run-the-bot]
+
+Simpan kode berikut sebagai `moderate.mjs`.
+
+```js title="moderate.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const { MODERATED_GROUP_ID, BANNED_WORDS = '' } = Bun.env;
+if (!MODERATED_GROUP_ID?.endsWith('@g.us')) throw new Error('Set MODERATED_GROUP_ID');
+
+const bannedWords = new Set(BANNED_WORDS.toLowerCase().split(',').map(word => word.trim()).filter(Boolean));
+const inviteLink = /\bchat\.whatsapp\.com\/[a-z0-9]+/i;
+const strikesByMember = new Map();
+const handledMessages = new Set();
+const client = await create({ sessionId: 'group-moderation' });
+
+client.onParticipantsChanged(MODERATED_GROUP_ID, async (change) => {
+  if (change.action === 'add') {
+    await client.sendText(MODERATED_GROUP_ID, 'Welcome. Please keep invite links out of this group.');
+  }
+});
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || message.fromMe || message.chatId !== MODERATED_GROUP_ID) return;
+
+  // Keep the sender ID exactly as WhatsApp supplied it.
+  const sender = message.author;
+  if (!sender || handledMessages.has(message.id)) return;
+
+  const text = `${message.body ?? ''} ${message.caption ?? ''}`.toLowerCase();
+  const words = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (!inviteLink.test(text) && !words.some(word => bannedWords.has(word))) return;
+
+  handledMessages.add(message.id);
+  // Keep deduplication bounded. Older messages can fall out of this window.
+  if (handledMessages.size > 1000) handledMessages.delete(handledMessages.values().next().value);
+
+  const strikes = (strikesByMember.get(sender) ?? 0) + 1;
+  strikesByMember.set(sender, strikes);
+
+  if (strikes < 3) {
+    // The explicit mention uses the full contact ID, including a LID if present.
+    await client.sendTextWithMentions(
+      MODERATED_GROUP_ID,
+      `Your message broke a group rule. Warning ${strikes} of 2.`,
+      false,
+      [sender],
+    );
+    return;
+  }
+
+  const removed = await client.removeParticipant(MODERATED_GROUP_ID, sender);
+  if (!removed) {
+    console.error('Member could not be removed:', sender);
+    return;
+  }
+
+  strikesByMember.delete(sender);
+  await client.sendText(MODERATED_GROUP_ID, 'A member was removed after breaking the group rules three times.');
+});
+```
+
+Jalankan `bun moderate.mjs` dan pindai QR code saat pertama kali menjalankannya. Tambahkan anggota ke grup untuk melihat pesan sambutan. Dari akun anggota, kirim pesan yang berisi salah satu kata terlarang. Bot mengirim peringatan yang menandai pengirim. Jika anggota itu mengirim dua pesan serupa lagi, bot mengeluarkannya dari grup.
+
+## Cara kerja aturan [#how-the-rules-work]
+
+[`onParticipantsChanged`](/docs/reference/client/events#participantschanged) memantau grup yang Anda pilih. Bot mengirim sambutan saat nilai `action` pada event adalah `add`. Bot mengirim satu sambutan per event, meskipun beberapa anggota baru bergabung dalam satu event.
+
+Setiap pesan yang melanggar aturan menambah satu poin pelanggaran bagi pengirimnya. [`removeParticipant`](/docs/reference/client/groups#removeparticipant) menerima ID grup sebagai argumen pertama dan ID anggota sebagai argumen kedua. Jika bot gagal mengeluarkan anggota, bot mencatat kegagalan itu dan mempertahankan jumlah poin pelanggaran.
+
+Aturan kata terlarang mencocokkan kata utuh tanpa membedakan huruf besar dan kecil. Buat aturan terpisah untuk mencocokkan frasa. Beri tahu anggota tentang aturan yang berlaku sebelum Anda mengaktifkan fitur untuk mengeluarkan anggota secara otomatis. Jumlah pelanggaran kembali ke nol saat bot dimulai ulang. Simpan jumlahnya di database jika Anda ingin mempertahankannya.
+
+WhatsApp dapat membatasi nomor Anda jika Anda mengirim pesan yang tidak diminta.
+
+## Langkah selanjutnya [#next-steps]
+
+- [Grup](/docs/guides/groups) membahas perubahan anggota dan izin admin.
+- [Grup dan pesan pribadi](/docs/guides/group-filtering) menjelaskan cara membatasi bot agar hanya aktif di grup tertentu dan membandingkan ID admin.
+- Ikuti panduan [Persiapan untuk produksi](/docs/operations/go-to-production) sebelum mengandalkan bot untuk memoderasi grup.

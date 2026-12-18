@@ -1,0 +1,93 @@
+---
+title: open-wa vs Baileys
+seoTitle: "Baileys vs open-wa untuk otomatisasi WhatsApp | open-wa"
+description: Bandingkan Baileys yang berjalan tanpa browser dengan SDK open-wa dan Easy API dari sisi pengelolaan sesi, pengiriman pesan, event, dan lisensi.
+sourceHash: 132e98bdf794809c0fb70158d3252733f8209595
+---
+
+# open-wa vs Baileys
+
+open-wa (openwa.dev) mengotomatiskan penggunaan akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih Baileys untuk koneksi WebSocket langsung tanpa browser. Pilih open-wa untuk menjalankan WhatsApp Web di browser dan mengaksesnya melalui SDK atau API HTTP.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | Baileys |
+| --- | --- | --- |
+| Cara terhubung | WhatsApp Web di browser yang dikendalikan oleh open-wa | Protokol multiperangkat WhatsApp Web melalui WebSocket |
+| Bahasa dan runtime | JavaScript atau TypeScript di Node.js | Library TypeScript untuk Node.js |
+| Menjalankan browser? | Ya | Tidak |
+| Self-hosted | Ya | Ya, di dalam aplikasi Anda |
+| HTTP/REST API | Easy API | Tambahkan lapisan HTTP sendiri |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Event socket dengan tipe data yang jelas |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Socket dan data autentikasi terpisah |
+| Dukungan agen AI dan MCP | MCP di Easy API dan MCP Events | Dokumentasi library tidak mencantumkan antarmuka MCP |
+| Pesan interaktif (tombol dan daftar) | Tombol dan daftar memerlukan lisensi | API pengiriman mendukung tombol balasan dan daftar |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | MIT |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar per nomor jika diperlukan | Biaya hosting sendiri. Library gratis. |
+
+## Kapan sebaiknya memilih Baileys? [#when-baileys-is-the-better-choice]
+
+- Pilih Baileys jika aplikasi Anda harus berjalan tanpa proses browser setelah di-deploy. Anda bisa menjalankan socket di dalam layanan Node.js.
+- Gunakan Baileys jika aplikasi Anda memerlukan event koneksi dengan tipe data yang jelas dan Anda ingin mengatur sendiri cara menyimpan dan memulihkan data autentikasi.
+- Tetap gunakan Baileys jika aplikasi Anda sudah menangani event socket dan mengelola antrean atau lapisan HTTP sendiri. Anda bisa mempertahankan antarmuka yang ada.
+- Pilih Baileys jika Anda memerlukan dependensi berlisensi MIT. Periksa ketentuan perangkat lunak dan aturan yang berlaku untuk akun yang Anda tautkan secara terpisah.
+
+## Kapan sebaiknya memilih open-wa? [#when-open-wa-fits-better]
+
+- Mulailah dengan Easy API jika layanan Python atau backend lain perlu mengirim pesan. Aplikasi Anda bisa mengirim request HTTP sementara open-wa menjalankan sesi.
+- Gunakan plugin webhook jika aplikasi Anda menerima event di endpoint HTTP. Gunakan aliran event jika aplikasi Anda mempertahankan koneksi streaming.
+- Gunakan SDK jika Anda ingin menyematkan runtime browser dan memanggil handler pesan dalam proses Node.js yang sama.
+- Aktifkan MCP jika klien yang terhubung perlu menemukan metode Easy API atau berlangganan aktivitas chat melalui MCP Events.
+
+## Beralih dari Baileys ke open-wa [#moving-from-baileys-to-open-wa]
+
+Pertahankan aturan bisnis di bot Anda. Ganti pemanggilan yang membaca data dari WhatsApp atau menulis data ke WhatsApp. Tautkan akun melalui open-wa dan simpan data loginnya dalam sesi bernama.
+
+| Operasi | Baileys | SDK open-wa |
+| --- | --- | --- |
+| Koneksi dan autentikasi | Panggil `makeWASocket({ auth })`, tangani `connection.update`, lalu simpan data dari `creds.update` | Jalankan `create({ sessionId })` dan tautkan akun saat pertama kali dijalankan |
+| Kirim teks | `sock.sendMessage(jid, { text })` | `client.sendText(chatId, text)` |
+| Kirim gambar | `sock.sendMessage(jid, { image: { url } })` | `client.sendImage(chatId, image)` |
+| Terima pesan | `sock.ev.on('messages.upsert', handler)` | `client.onMessage(handler)` |
+| Buat grup | `sock.groupCreate(subject, participants)` | `client.createGroup(name, contacts)` dengan kunci fitur |
+
+Untuk langkah di baris pertama, pindai QR code saat `create()` menunggu sesi siap. Saat dijalankan kembali, open-wa menggunakan data login yang tersimpan.
+
+Baileys meneruskan objek event ke `messages.upsert`. Pesan ada di array `messages` dalam objek tersebut. Baca `event.messages` dan lakukan iterasi untuk setiap pesan. Callback SDK open-wa menerima satu pesan setiap kali dipanggil. `messages.upsert` juga menyertakan pesan yang dikirim oleh akun ini, sedangkan `onMessage` hanya menerima pesan masuk. Gunakan [`onAnyMessage`](/docs/reference/client/events#anymessage) jika handler Anda juga mencatat pesan keluar. Periksa [ID chat](/docs/reference/client/chatids) dan [model pesan](/docs/concepts/data-models) sebelum menggunakan kembali ID penerima atau kolom event yang tersimpan.
+
+## Keamanan akun [#account-safety]
+
+Baileys dan open-wa menautkan akun pribadi atau bisnis sebagai sesi WhatsApp Web atau sesi multiperangkat. WhatsApp dapat membatasi akun karena penggunaan otomatisasi tidak resmi atau pelanggaran ketentuan lainnya. Meta mendukung pengiriman pesan bisnis secara resmi melalui Cloud API.
+
+## Pertanyaan umum [#faq]
+
+### Apakah open-wa gratis? [#is-open-wa-free]
+
+Sebagian besar fitur berfungsi tanpa kunci. Pengiriman pesan biasa ke chat yang sudah ada tidak pernah memerlukan kunci. Kunci per nomor mencakup chat baru, pengiriman pesan interaktif, cerita dan Status, serta pencarian dan panggilan tertentu. Lihat [fitur berlisensi](/docs/licensing/licensed-features).
+
+### Bisakah saya menggunakan open-wa dari Python atau PHP? [#can-i-use-open-wa-from-python-or-php]
+
+Ya. Biarkan Easy API tetap berjalan di host Anda, lalu akses dari klien HTTP apa pun. [Panduan pengiriman pesan](/docs/guides/send-message-api) menjelaskan kolom dalam request.
+
+### Apakah open-wa memerlukan Chrome? [#does-open-wa-need-chrome]
+
+Driver bawaan menggunakan Chrome atau Chromium. Image Docker sudah menyertakan Chrome. Lihat [driver browser](/docs/concepts/create-client-and-drivers) untuk pilihan driver lainnya.
+
+### Bisakah saya menjalankan lebih dari satu nomor? [#can-i-run-more-than-one-number]
+
+Ya. Beri setiap akun ID sesi yang berbeda. Jika Anda menjalankan beberapa proses Easy API secara terpisah, gunakan port dan kunci yang berbeda untuk setiap proses. Lihat [menjalankan beberapa sesi](/docs/sessions/multiple-sessions).
+
+## Sumber [#sources]
+
+- [Pengantar dan runtime Baileys](https://baileys.wiki/introduction)
+- [Contoh socket, autentikasi, dan event Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/Example/example.ts)
+- [Pengiriman pesan di Baileys](https://baileys.wiki/messaging/sending-messages)
+- [Tipe pesan interaktif di Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/src/Types/Message.ts)
+- [Pemanggilan metode grup di Baileys](https://baileys.wiki/features/groups)
+- [Lisensi MIT Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/LICENSE)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Terakhir diperiksa pada 12 Desember 2026.

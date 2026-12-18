@@ -1,0 +1,95 @@
+---
+title: open-wa vs WPPConnect
+seoTitle: "Perbandingan API WhatsApp WPPConnect dan open-wa | open-wa"
+description: Bandingkan library dan server WPPConnect dengan open-wa dari sisi sesi browser, akses HTTP, webhook, dan lisensi fitur.
+sourceHash: ca4fec69307cdab801c569c83a2de793bf63950c
+---
+
+# open-wa vs WPPConnect
+
+open-wa (openwa.dev) mengotomatiskan penggunaan akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih WPPConnect jika Anda membutuhkan library TypeScript, perangkat pengembangan WA-JS, atau komponen Server dan Manager yang terpisah. Pilih open-wa jika Anda menginginkan klien yang bisa disematkan di aplikasi serta server HTTP dengan dasbor dalam satu paket.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | WPPConnect |
+| --- | --- | --- |
+| Cara terhubung | WhatsApp Web di browser yang dikendalikan oleh open-wa | WhatsApp Web dengan WA-JS yang disisipkan melalui browser yang dikendalikan Puppeteer |
+| Bahasa dan runtime | JavaScript atau TypeScript di Node.js | TypeScript di Node.js |
+| Menjalankan browser? | Ya | Ya |
+| Self-hosted | Ya | Ya |
+| HTTP/REST API | Easy API | WPPConnect Server terpisah |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Listener SDK dan webhook server |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Sesi bernama di library atau server |
+| Dukungan agen AI dan MCP | MCP di Easy API dan MCP Events | Dokumentasi library dan server tidak mencantumkan antarmuka MCP |
+| Pesan interaktif (tombol dan daftar) | Tombol dan daftar memerlukan lisensi | Dokumentasi library menjelaskan payload untuk tombol dan daftar |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Library berlisensi LGPL-3.0-or-later, server berlisensi Apache 2.0 |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar per nomor jika diperlukan | Biaya hosting sendiri. Library dan perangkat lunak server gratis. |
+
+## Kapan sebaiknya memilih WPPConnect? [#when-wppconnect-is-the-better-choice]
+
+- Gunakan WPPConnect jika aplikasi TypeScript Anda sudah memakai opsi sesi dan objek pesan dari library ini. Pertahankan integrasi tersebut dalam runtime yang sama.
+- Pilih WPPConnect jika aplikasi Anda bergantung pada perangkat pengembangan WA-JS di dalam browser. Proyek WPPConnect menerbitkan library untuk menyisipkan WA-JS beserta API-nya secara terpisah.
+- Jalankan WPPConnect Server jika aplikasi Anda sudah menggunakan rute REST per sesi, payload webhook, dan antarmuka Manager yang disediakan server tersebut.
+- Periksa ketentuan perangkat lunak setiap komponen WPPConnect jika Anda mendistribusikannya kembali. Library dan server REST memiliki lisensi yang berbeda.
+
+## Kapan sebaiknya memilih open-wa? [#when-open-wa-fits-better]
+
+- Gunakan open-wa jika Anda ingin memulai dengan Docker dan langsung menggunakan [Easy API](/docs/getting-started/easy-api) beserta dokumentasi metodenya.
+- Aktifkan MCP jika klien perlu menemukan alat yang tersedia untuk sesi dari proses yang juga menangani request HTTP.
+- Gunakan [plugin open-wa](/docs/plugins/getting-started) jika Anda ingin memuat integrasi melalui konfigurasi sesi.
+- Jalankan proses Easy API terpisah jika setiap akun perlu dimulai ulang secara mandiri atau memerlukan kunci API sendiri. Beri setiap proses nama sesi dan port yang berbeda.
+
+## Beralih dari WPPConnect ke open-wa [#moving-from-wppconnect-to-open-wa]
+
+Jika Anda menggunakan library secara langsung, pertahankan aturan bisnis di bot Anda. Gunakan tabel berikut untuk menemukan padanan pemanggilan terkait sesi dan pesan. Endpoint WPPConnect Server memiliki antarmuka tersendiri.
+
+| Operasi | Library WPPConnect | SDK open-wa |
+| --- | --- | --- |
+| Koneksi dan autentikasi | Panggil `wppconnect.create({ session })` dan pindai QR code | Jalankan `create({ sessionId })` dan tautkan akun saat pertama kali dijalankan |
+| Kirim teks | `client.sendText(chatId, text)` | `client.sendText(chatId, text)` |
+| Kirim media | `client.sendFile(chatId, pathOrBase64)` | `client.sendFile(chatId, file, filename)` |
+| Terima pesan | `client.onMessage(handler)` | `client.onMessage(handler)` |
+| Buat grup | `client.createGroup(name, contacts)` | `client.createGroup(name, contacts)` dengan kunci fitur |
+
+Jika Anda menggunakan WPPConnect Server, ganti `POST /api/{session}/send-message` dengan `POST /api/messages/sendText` dari Easy API. Di open-wa, origin API menentukan sesi yang digunakan. Sertakan `to` dan `content` dalam body request. Lihat [mengirim pesan melalui HTTP](/docs/guides/send-message-api).
+
+Bandingkan [payload webhook](/docs/guides/receive-webhooks) jika server Anda saat ini meneruskan pesan masuk ke layanan lain melalui POST. Nama listener di kedua SDK bisa sama meskipun kolom dalam objek pesannya berbeda.
+
+## Keamanan akun [#account-safety]
+
+WPPConnect dan open-wa menautkan akun pribadi atau bisnis melalui WhatsApp Web. WhatsApp dapat membatasi akun karena penggunaan otomatisasi tidak resmi atau pelanggaran ketentuan lainnya. Meta mendukung pengiriman pesan bisnis secara resmi melalui Cloud API.
+
+## Pertanyaan umum [#faq]
+
+### Apakah WPPConnect Server sama dengan library WPPConnect? [#is-wppconnect-server-the-same-as-the-wppconnect-library]
+
+WPPConnect Server menjalankan library WPPConnect di balik endpoint REST. Di open-wa, [Easy API](/docs/getting-started/easy-api) menangani request HTTP dan [SDK](/docs/getting-started/custom-code) berjalan di dalam aplikasi Anda.
+
+### Bisakah saya menggunakan open-wa dari backend PHP? [#can-i-run-open-wa-from-a-php-backend]
+
+Ya. Jalankan Easy API di host Node.js atau di Docker, lalu [kirim pesan melalui HTTP](/docs/guides/send-message-api) dari PHP.
+
+### Apakah open-wa mengenakan biaya per pesan? [#does-open-wa-charge-per-message]
+
+Pengiriman pesan biasa ke chat yang sudah ada tidak memerlukan kunci. [Halaman harga](/docs/licensing/pricing) menjelaskan kunci fitur yang berlaku untuk masing-masing nomor.
+
+### Bisakah saya mempertahankan koneksi beberapa akun sekaligus? [#can-i-keep-multiple-accounts-connected]
+
+Ya. Setiap akun open-wa memiliki nama sesi dan data login tersimpan sendiri. Lihat [menjalankan beberapa sesi](/docs/sessions/multiple-sessions) untuk mengetahui cara menyiapkannya dalam satu proses atau beberapa proses terpisah.
+
+## Sumber [#sources]
+
+- [Library dan lisensi WPPConnect](https://github.com/wppconnect-team/wppconnect)
+- [Lisensi LGPL WPPConnect](https://github.com/wppconnect-team/wppconnect/blob/master/LICENSE.md)
+- [Penyisipan WA-JS ke browser](https://github.com/wppconnect-team/wa-js)
+- [Pembuatan sesi WPPConnect](https://wppconnect.io/wppconnect/functions/create.html)
+- [Metode dan payload interaktif WPPConnect](https://wppconnect.io/wppconnect/classes/Whatsapp.html)
+- [WPPConnect Server dan Manager](https://github.com/wppconnect-team/wppconnect-server)
+- [API WPPConnect Server](https://wppconnect.io/swagger/wppconnect-server/)
+- [Lisensi Apache WPPConnect Server](https://github.com/wppconnect-team/wppconnect-server/blob/main/LICENSE)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Terakhir diperiksa pada 12 Desember 2026.

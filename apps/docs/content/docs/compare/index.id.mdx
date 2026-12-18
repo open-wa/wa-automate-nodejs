@@ -1,0 +1,63 @@
+---
+title: Perbandingan
+seoTitle: "Perbandingan library dan API WhatsApp | open-wa"
+description: Bandingkan open-wa dengan library WhatsApp, server REST self-hosted, Cloud API dari Meta, dan gateway yang dikelola penyedia layanan.
+sourceHash: a74c1c8b328a69c732cc8411bb87a8323a94c287
+---
+
+# Perbandingan
+
+open-wa (openwa.dev) mengotomatiskan penggunaan akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih [SDK](/docs/getting-started/custom-code) untuk menjalankan akun yang ditautkan di dalam aplikasi Anda. Pilih Easy API untuk mengaksesnya dari layanan lain. [OpenWA di open-wa.org](/openwa) adalah proyek terpisah.
+
+Library berbasis browser menjalankan WhatsApp Web di host Anda. Library berbasis protokol terhubung ke WhatsApp lewat WebSocket tanpa menjalankan browser. Wrapper REST menyediakan API HTTP untuk satu atau beberapa mesin koneksi. Meta mengelola Cloud API resmi untuk nomor bisnis terdaftar. Pada layanan gateway tidak resmi, penyedia menjalankan perangkat tertaut di infrastruktur yang mereka kelola.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Pilihan | Cara terhubung | Bahasa | Self-hosted? | REST API | Lisensi atau biaya |
+| --- | --- | --- | --- | --- | --- |
+| open-wa | WhatsApp Web di browser yang dikendalikan oleh open-wa | SDK Node.js atau klien HTTP apa pun | Ya | Easy API | Hippocratic + Do Not Harm 1.1. Sebagian besar fitur gratis. Kunci fitur berbayar berlaku per nomor. |
+| Baileys | Protokol WhatsApp Web melalui WebSocket | TypeScript di Node.js | Ya | Buat sendiri | MIT. Library gratis. |
+| whatsapp-web.js | WhatsApp Web melalui Puppeteer | JavaScript di Node.js | Ya | Buat sendiri | Apache 2.0. Library gratis. |
+| WPPConnect | WA-JS di browser yang dikendalikan oleh Puppeteer | TypeScript di Node.js | Ya | WPPConnect Server terpisah | Library berlisensi LGPL-3.0-or-later. Server berlisensi Apache 2.0. |
+| Evolution API | Konektor Baileys atau Meta Cloud API | TypeScript di Node.js | Ya, untuk wrapper | Bawaan | Apache 2.0 dengan ketentuan tambahan. Tarif Meta berlaku jika Anda memakai konektornya. |
+| WAHA | Browser atau koneksi WebSocket langsung, tergantung mesin yang digunakan | Server Node.js dengan opsi mesin berbasis Go | Ya | Bawaan | Core berlisensi Apache 2.0. Perangkat lunak Core gratis. |
+| Meta Cloud API | Graph API untuk nomor bisnis terdaftar | Klien HTTP apa pun | Meta mengelola API | Graph API | Ketentuan platform berlaku. Tarif dikenakan untuk pesan berbayar yang sampai ke penerima. |
+| Whapi.Cloud | Penyedia mengelola koneksi perangkat tertaut | Klien HTTP apa pun | Tidak | API dikelola penyedia | Paket berbayar per nomor yang terhubung. Tersedia sandbox. |
+| Fonnte | Penyedia mengelola koneksi perangkat tertaut | Klien HTTP apa pun | Tidak | API dikelola penyedia | Paket gratis dan berbayar per perangkat yang terhubung. |
+
+Satu kunci fitur berlaku untuk satu nomor yang ditautkan. Sebagian besar fitur gratis. Pengiriman pesan biasa ke chat yang sudah ada tidak memerlukan kunci. Memulai chat baru, mengirim pesan interaktif, mengunggah cerita dan Status, serta melakukan pencarian dan panggilan tertentu termasuk [fitur berlisensi](/docs/licensing/licensed-features).
+
+## Bagaimana cara membalas pesan dari Python? [#how-do-i-send-a-reply-from-python]
+
+Jalankan [Easy API di Docker](/docs/getting-started/docker) dan pasang volume untuk menyimpan data login. Pindai QR code, lalu tunggu hingga nilai `connected` dan `session.ready` di `/health` sama-sama `true`. Container menjalankan Node.js dan Chrome, sehingga Anda bisa mengirim balasan dari bahasa pemrograman apa pun yang memiliki klien HTTP.
+
+Instal `requests` di host Docker. Isi `WA_API_KEY` dengan kunci API server dan `CHAT_ID` dengan ID chat yang sudah ada.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Response HTTP yang berhasil belum memastikan pesan sampai ke penerima. Untuk membalas pesan masuk, ikuti [panduan membuat bot Python](/docs/build/whatsapp-bot-python) atau impor [workflow n8n](/docs/guides/n8n-whatsapp).
+
+## Perbandingan langsung [#head-to-head-comparisons]
+
+- [open-wa vs Baileys](/docs/compare/baileys) membandingkan SDK berbasis browser dan Easy API dengan library yang menggunakan protokol secara langsung.
+- [open-wa vs wwebjs](/docs/compare/wwebjs) membandingkan dua pilihan untuk menjalankan WhatsApp Web di Node.js.
+- [open-wa vs WPPConnect](/docs/compare/wppconnect) membahas library WPPConnect dan server REST terpisahnya.
+- [open-wa vs Evolution API](/docs/compare/evolution-api) membahas server yang mendukung beberapa instans dengan konektor Baileys dan Meta.
+- [open-wa vs WAHA](/docs/compare/waha) membandingkan API HTTP self-hosted dan pilihan mesin WAHA.
+- [open-wa vs Meta Cloud API](/docs/compare/cloud-api) membandingkan otomatisasi perangkat tertaut dengan layanan pesan bisnis resmi.
+- [open-wa vs gateway yang dikelola penyedia](/docs/compare/hosted-gateways) membandingkan pengelolaan server sendiri dengan layanan seperti Whapi.Cloud dan Fonnte.
+
+Lihat [perbandingan cara menyiapkan WhatsApp Web API](/whatsapp-web-api) untuk pembahasan lebih luas tentang penyiapan, event masuk, dan lisensi.

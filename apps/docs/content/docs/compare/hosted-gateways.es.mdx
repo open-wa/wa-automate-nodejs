@@ -1,0 +1,112 @@
+---
+title: open-wa frente a las pasarelas alojadas por terceros
+seoTitle: "Alternativas a Whapi.Cloud y Fonnte | open-wa"
+description: "Compara open-wa autoalojado con Whapi.Cloud y Fonnte en precios por número, alojamiento de sesiones, webhooks y acceso a la cuenta."
+sourceHash: 4a54bca1c7a605032445757f016f46ffdc10cd12
+---
+
+# open-wa frente a las pasarelas alojadas por terceros
+
+open-wa (openwa.dev) automatiza una cuenta vinculada de WhatsApp. El paquete npm `@open-wa/wa-automate` incluye un SDK para Node.js y Easy API, un servidor HTTP autoalojado con webhooks y MCP.
+
+Elige Whapi.Cloud o Fonnte si quieres que un proveedor ejecute la sesión. Elige open-wa si quieres controlar dónde se ejecutan el navegador y la API y dónde se guardan los datos de inicio de sesión.
+
+## ¿Puedo ejecutar la pasarela en mi propio VPS? [#can-i-run-the-gateway-on-my-own-vps]
+
+Ejecuta [Easy API en Docker](/docs/getting-started/docker) en el VPS. Monta un volumen para los datos de inicio de sesión, escanea el QR code y espera a que la sesión esté lista. Tú administras Chrome y vuelves a conectar la cuenta si se desvincula. Tu aplicación puede llamar a la pasarela por HTTP desde cualquier lenguaje.
+
+Para usar Python en el mismo VPS, instala `requests`. Asigna la clave de API del servidor a `WA_API_KEY` y el ID de un chat existente a `CHAT_ID`. La guía de Docker configura el puerto para que solo se pueda acceder a él desde el propio servidor.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Para enviar respuestas automáticas, conecta el [bot en Python](/docs/build/whatsapp-bot-python) o importa el [flujo de n8n](/docs/guides/n8n-whatsapp). Para iniciar un chat nuevo necesitas una [licencia para el número remitente](/docs/licensing/licensed-features).
+
+## Comparación rápida [#at-a-glance]
+
+| Característica | open-wa | Pasarelas alojadas por terceros |
+| --- | --- | --- |
+| Conexión | Vincula una cuenta a través de un navegador que tú ejecutas | Whapi.Cloud y Fonnte vinculan un número al servicio del proveedor |
+| Lenguaje y entorno de ejecución | SDK de Node.js o cualquier cliente HTTP | Cualquier cliente HTTP |
+| ¿Ejecuta un navegador? | Sí, en tu servidor | Tu aplicación no necesita un navegador |
+| Autoalojamiento | Sí | Estos servicios alojados no lo ofrecen |
+| API HTTP/REST | Easy API | API HTTP alojada por el proveedor |
+| Webhooks y eventos | Listeners del SDK, flujo de eventos y plugin de webhooks | Whapi.Cloud y Fonnte ofrecen webhooks |
+| Varias sesiones | Sesiones con nombre y datos de inicio de sesión independientes | Canales de Whapi.Cloud o dispositivos de Fonnte |
+| Agentes de IA y MCP | MCP de Easy API y MCP Events | Whapi.Cloud ofrece un servidor MCP local que llama a la API que aloja el proveedor. Fonnte documenta una API HTTP. |
+| Mensajes interactivos (botones y listas) | Botones y listas con licencia | Whapi.Cloud documenta botones y listas. Fonnte marca los botones como obsoletos. |
+| Licencia | Hippocratic + Do Not Harm 1.1 | Condiciones del servicio del proveedor |
+| Costo | Alojamiento propio y clave de pago opcional por número para ciertas funciones | Whapi.Cloud ofrece planes por número y Fonnte, paquetes por dispositivo. |
+
+## Cuándo conviene elegir una pasarela alojada por terceros [#when-hosted-gateways-are-the-better-choice]
+
+- Elige una pasarela alojada por terceros si tu aplicación necesita llamar a una API y quieres que el proveedor gestione la infraestructura de los dispositivos vinculados.
+- Usa Whapi.Cloud si una suscripción fija por número conectado se ajusta a tu presupuesto. Su página de precios describe el entorno de pruebas y los planes de pago.
+- Usa Fonnte si sus paquetes por dispositivo y sus cuotas de mensajes cubren tu volumen de trabajo. La disponibilidad de archivos adjuntos y otras funciones depende del paquete.
+- Considera Whapi.Cloud si quieres herramientas MCP para un número alojado por el proveedor. Su servidor `whapi-mcp` se ejecuta localmente mediante stdio y llama a la API que aloja Whapi. No hay un endpoint MCP remoto.
+
+## Cuándo conviene usar open-wa [#when-open-wa-fits-better]
+
+- Usa open-wa si quieres guardar los datos de inicio de sesión en infraestructura que tú administras. La [guía de autenticación de sesiones](/docs/sessions/authentication) explica cómo los almacena open-wa.
+- Elige Easy API si tu backend necesita una pasarela en una red privada y quieres administrar las credenciales de la API y los procesos de las sesiones.
+- Usa el SDK de Node.js si quieres ejecutar los callbacks de mensajes en tu aplicación junto con el código del bot.
+- Elige open-wa si la mayor parte de tus mensajes son respuestas en chats existentes. Los envíos normales no requieren una clave de licencia por número y tú pagas tu propio alojamiento.
+
+## Cómo cambiar de una opción a otra [#switching-between-them]
+
+Para pasar a open-wa, inicia [Easy API](/docs/getting-started/easy-api) y vincula la cuenta desde el teléfono. Asigna a cada número su propio ID de sesión y guarda el origen y la clave de su API en tu aplicación. Si ejecutas la pasarela en Docker, usa almacenamiento persistente para los datos de inicio de sesión.
+
+Adapta los envíos para usar la ruta, los campos de la solicitud y los ID de chat de open-wa. Configura el plugin de webhooks y actualiza el receptor para que procese los nuevos nombres de eventos y payloads. Consulta cómo [enviar un mensaje por HTTP](/docs/guides/send-message-api) y [recibir webhooks](/docs/guides/receive-webhooks).
+
+Para pasar a un servicio alojado por terceros, crea un canal o dispositivo por número y sigue el proceso de vinculación del proveedor. Ten en cuenta los límites del paquete y las diferencias entre las funciones antes de redirigir el tráfico de la aplicación. Una vez completado el cambio, revoca el acceso del servicio anterior como dispositivo vinculado.
+
+## Seguridad de la cuenta [#account-safety]
+
+open-wa y las pasarelas que se comparan aquí vinculan una cuenta personal o de empresa a través de WhatsApp Web o del sistema multidispositivo. WhatsApp puede restringir las cuentas por automatización no oficial u otros incumplimientos de sus condiciones. La Cloud API de Meta es la opción con soporte oficial para mensajería empresarial.
+
+## Preguntas frecuentes [#faq]
+
+### ¿Es open-wa una alternativa autoalojada a Whapi.Cloud y Fonnte? [#is-open-wa-a-self-hosted-alternative-to-whapicloud-and-fonnte]
+
+Sí. Tú ejecutas Easy API y mantienes la sesión en ese servidor. La [guía de Docker](/docs/getting-started/docker) muestra cómo conservar los datos de inicio de sesión al reemplazar el contenedor.
+
+### ¿Puedo usar un webhook en PHP o Python con open-wa? [#can-i-use-a-php-or-python-webhook-with-open-wa]
+
+Sí. El [plugin de webhooks](/docs/guides/receive-webhooks) envía solicitudes HTTP POST, así que puedes escribir el receptor en cualquier lenguaje de servidor.
+
+### ¿Tengo que pagar por cada número vinculado a open-wa? [#do-i-need-to-pay-for-every-linked-open-wa-number]
+
+La mayoría de las funciones se pueden usar sin clave, incluidos los envíos normales en chats existentes. Si una cuenta necesita funciones con licencia, la clave se asigna a ese número. Consulta los [precios](/docs/licensing/pricing).
+
+### ¿Usan las pasarelas alojadas por terceros la Cloud API oficial? [#do-hosted-gateways-use-the-official-cloud-api]
+
+Los productos de Whapi.Cloud y Fonnte para dispositivos vinculados usan un proceso de vinculación. Consulta la [comparación con Cloud API](/docs/compare/cloud-api) para conocer el proceso de registro y el modelo de mensajería oficiales de Meta.
+
+## Fuentes [#sources]
+
+- [Planes, precios y vinculación de cuentas de Whapi.Cloud](https://whapi.cloud/)
+- [Funciones y webhooks de Whapi.Cloud](https://whapi.cloud/features)
+- [Tipos de mensajes interactivos de Whapi.Cloud](https://whapi.readme.io/reference/sendmessageinteractive)
+- [MCP de Whapi.Cloud](https://whapi.cloud/mcp-whatsapp-api)
+- [Configuración de MCP de Whapi.Cloud](https://support.whapi.cloud/help-desk/ai-tools/mcp-model-context-protocol)
+- [Planes y preguntas frecuentes de Fonnte](https://fonnte.com/)
+- [Vinculación y gestión de dispositivos en Fonnte](https://docs.fonnte.com/device/)
+- [Paquetes por dispositivo de Fonnte](https://docs.fonnte.com/about-package)
+- [API de mensajes de Fonnte](https://docs.fonnte.com/api-send-message/)
+- [Webhooks de Fonnte](https://docs.fonnte.com/category/webhook/)
+- [Panel de Fonnte y obsolescencia de los botones](https://docs.fonnte.com/category/dashboard/)
+- [Condiciones del servicio de WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Guía de WhatsApp sobre dispositivos vinculados](https://faq.whatsapp.com/378279804439436/)
+- [WhatsApp Business Platform de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Última consulta el 12 de diciembre de 2026.

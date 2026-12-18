@@ -1,0 +1,210 @@
+---
+title: Envía notificaciones de pedidos
+seoTitle: "Cómo enviar notificaciones de pedidos por WhatsApp desde tu tienda | open-wa"
+description: Envía confirmaciones de pedidos y avisos de envío por WhatsApp desde un webhook de tu tienda. Pide el consentimiento del cliente y permite que cancele los avisos con STOP.
+sourceHash: 45eeffc649e5cbae5b5084d006403a5648601a5d
+---
+
+# Envía notificaciones de pedidos
+
+Con esta receta, tu tienda envía un mensaje de texto por WhatsApp cuando recibe un pedido y otro cuando lo despacha.
+
+## ¿Cuánto cuesta enviar una actualización de un pedido? [#how-much-does-it-cost-to-send-an-order-update]
+
+open-wa no cobra por mensaje. Para enviar texto sin formato, no necesitas licencia en los chats existentes ni en los grupos a los que ya pertenece el número remitente. Los mensajes interactivos, como los que incluyen botones o listas, requieren licencia incluso en un chat existente.
+
+Si tu tienda inicia un chat con el número que el cliente ingresó al finalizar la compra, necesitas una [licencia para el número remitente](/docs/licensing/licensed-features). [Dashboard Restricted cuesta £10 al mes por un número](/docs/licensing/pricing), tanto si envías 30 confirmaciones como si envías 300. El alojamiento se paga por separado.
+
+Para responder sin licencia, agrega un enlace al chat en la página de agradecimiento. Cuando el cliente envía el código del pedido, el bot responde en ese chat.
+
+## Antes de empezar [#before-you-start]
+
+- Instala Bun y ejecuta `bun add @open-wa/wa-automate` en tu proyecto.
+- Ten a mano una cuenta de WhatsApp que puedas vincular. Configura `WA_LICENSE_KEY` para enviar el primer mensaje a números nuevos. Si el cliente inicia la conversación, deja la variable sin configurar.
+- Asigna a `ORDER_WEBHOOK_TOKEN` un valor aleatorio largo. Compártelo solo con el servicio que reenvía los eventos de la tienda.
+- Al finalizar la compra, registra si el cliente aceptó recibir avisos del pedido por WhatsApp. Asigna a cada pedido un `updatesCode` aleatorio, por ejemplo, un UUID generado con `crypto.randomUUID()`.
+
+## Prepara el webhook de la tienda [#prepare-the-store-webhook]
+
+Verifica la firma del webhook de la tienda y envía este JSON a `POST /orders`. Envía `order.received` cuando recibas el pedido y `order.shipped` cuando lo despaches. Usa el mismo ID de pedido y el mismo código de actualizaciones para ambos eventos.
+
+```json
+{
+  "orderId": "1042",
+  "event": "order.received",
+  "phone": "+44 7700 900123",
+  "optedIn": true,
+  "updatesCode": "9a3afca0-e7e5-45b8-9582-1e37dbd80f9e"
+}
+```
+
+Shopify ofrece los eventos `orders/create`, `fulfillments/create` y `fulfillments/update`. La preparación de un pedido puede comenzar en estado pendiente. Cuando proceses uno de estos eventos de preparación, comprueba que el pedido ya salió antes de reenviar `order.shipped`. [Temas de los webhooks de Shopify](https://shopify.dev/docs/api/webhooks/latest#list-of-topics)
+
+WooCommerce ofrece los eventos `order.created` y `order.updated`. Reenvía `order.shipped` solo cuando el nuevo estado del pedido o tu integración de envíos confirme el despacho. [Temas de los webhooks de WooCommerce](https://developer.woocommerce.com/docs/apis/rest-api/v3/webhooks/)
+
+## Ejecuta el servidor de notificaciones [#run-the-notification-server]
+
+Guarda este código en `orders.mjs`. La tienda proporciona el número completo en formato internacional, con el código de país. El servidor elimina los caracteres de formato para crear un ID como `447700900123@c.us`. Si el cliente inicia la conversación, el servidor conserva el ID del chat tal como lo recibió.
+
+```js title="orders.mjs"
+import { create } from '@open-wa/wa-automate';
+import { Database } from 'bun:sqlite';
+
+const { ORDER_WEBHOOK_TOKEN, WA_LICENSE_KEY } = Bun.env;
+if (!ORDER_WEBHOOK_TOKEN) throw new Error('Set ORDER_WEBHOOK_TOKEN');
+
+const client = await create({ sessionId: 'orders', licenseKey: WA_LICENSE_KEY });
+const db = new Database('orders.sqlite', { strict: true });
+db.exec(`
+  CREATE TABLE IF NOT EXISTS subscriptions (
+    code TEXT PRIMARY KEY, chat TEXT, stopped INTEGER DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS events (
+    code TEXT, event TEXT, orderId TEXT, phone TEXT, claimed INTEGER DEFAULT 0,
+    PRIMARY KEY (code, event)
+  );
+  CREATE TABLE IF NOT EXISTS blocked (chat TEXT PRIMARY KEY);
+`);
+
+const codePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const inFlight = new Map();
+
+async function notify(code) {
+  // Let an in-flight send finish before choosing the next update for this order.
+  const previous = inFlight.get(code) ?? Promise.resolve();
+  const pending = previous.catch(() => {}).then(() => sendLatest(code));
+  inFlight.set(code, pending);
+  try {
+    await pending;
+  } finally {
+    if (inFlight.get(code) === pending) inFlight.delete(code);
+  }
+}
+
+async function sendLatest(code) {
+  const subscription = db.query('SELECT * FROM subscriptions WHERE code = ?').get(code);
+  if (!subscription || subscription.stopped) return;
+
+  // Prefer shipped if the customer starts the chat after both events arrived.
+  const order = db.query('SELECT * FROM events WHERE code = ? ORDER BY event DESC LIMIT 1').get(code);
+  if (!order || order.claimed) return;
+  const phoneChat = `${order.phone}@c.us`;
+  const chat = subscription.chat ?? (WA_LICENSE_KEY ? phoneChat : null);
+  if (!chat || db.query('SELECT 1 FROM blocked WHERE chat IN (?, ?)').get(chat, phoneChat)) return;
+
+  // Reserve the event before sending so a webhook retry cannot send it twice.
+  db.query('UPDATE events SET claimed = 1 WHERE code = ? AND event = ?').run(code, order.event);
+  const status = order.event === 'order.shipped' ? 'has shipped' : 'was received';
+  try {
+    await client.sendText(chat, `Order #${order.orderId} ${status}. Reply STOP to opt out, or send STOP ${code}.`);
+  } catch (error) {
+    if (error?.outcome === 'not_sent') {
+      db.query('UPDATE events SET claimed = 0 WHERE code = ? AND event = ?').run(code, order.event);
+    }
+    throw error;
+  }
+}
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg || message.fromMe || message.type !== 'chat') return;
+  if (!/@(?:c\.us|lid)$/.test(message.from)) return;
+  const [command, code] = (message.body ?? '').trim().toLowerCase().split(/\s+/);
+
+  if (command === 'stop') {
+    db.query('INSERT OR IGNORE INTO blocked VALUES (?)').run(message.from);
+    if (codePattern.test(code ?? '')) {
+      db.query(`
+        INSERT INTO subscriptions (code, stopped) VALUES (?, 1)
+        ON CONFLICT(code) DO UPDATE SET stopped = 1
+      `).run(code);
+      const order = db.query('SELECT phone FROM events WHERE code = ? LIMIT 1').get(code);
+      if (order) db.query('INSERT OR IGNORE INTO blocked VALUES (?)').run(`${order.phone}@c.us`);
+    }
+    return;
+  }
+
+  if (command === 'updates' && codePattern.test(code ?? '')) {
+    // Bind the first chat to present the private checkout code.
+    db.query(`
+      INSERT INTO subscriptions (code, chat) VALUES (?, ?)
+      ON CONFLICT(code) DO UPDATE SET chat = excluded.chat
+      WHERE subscriptions.chat IS NULL AND subscriptions.stopped = 0
+    `).run(code, message.from);
+    // Don't hold the listener while a send runs, so STOP is never queued behind it.
+    notify(code).catch((error) => console.error('Order update failed', code, error?.code));
+  }
+});
+
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 4000,
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/orders') {
+      return new Response(null, { status: 404 });
+    }
+    if (request.headers.get('Authorization') !== `Bearer ${ORDER_WEBHOOK_TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => null);
+    const { orderId, event, phone, optedIn, updatesCode } = body ?? {};
+    if (
+      typeof orderId !== 'string' || !/^[\w-]{1,64}$/.test(orderId) ||
+      !['order.received', 'order.shipped'].includes(event) ||
+      typeof phone !== 'string' || !/^[+\d(). -]+$/.test(phone) ||
+      typeof updatesCode !== 'string' || !codePattern.test(updatesCode)
+    ) return new Response('Invalid order event', { status: 400 });
+
+    const digits = phone.replace(/\D/g, '');
+    if (!/^[1-9]\d{7,14}$/.test(digits)) return new Response('Use an international number', { status: 400 });
+    const code = updatesCode.toLowerCase();
+    if (optedIn !== true) {
+      // Record the opt-out even before the first opted-in event, so a late retry can't undo it.
+      db.query(`
+        INSERT INTO subscriptions (code, stopped) VALUES (?, 1)
+        ON CONFLICT(code) DO UPDATE SET stopped = 1
+      `).run(code);
+      return new Response(null, { status: 204 });
+    }
+    db.query('INSERT OR IGNORE INTO subscriptions (code) VALUES (?)').run(code);
+    db.query('INSERT OR IGNORE INTO events (code, event, orderId, phone) VALUES (?, ?, ?, ?)')
+      .run(code, event, orderId, digits);
+
+    try {
+      await notify(code);
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      console.error('Order notification failed', orderId, event, error?.code);
+      return new Response('Order notification failed', { status: 502 });
+    }
+  },
+});
+
+console.log(`Listening for store events at ${server.url}orders`);
+```
+
+Ejecuta `bun orders.mjs` y escanea el QR code la primera vez. Configura el servicio que reenvía los eventos de la tienda para que envíe el JSON de ejemplo por POST con el encabezado `Authorization: Bearer $ORDER_WEBHOOK_TOKEN`. Cambia el valor de `event` a `order.shipped` y vuelve a enviar el JSON para notificar el despacho. El código `204` indica que el servidor procesó el evento, incluso si lo guardó a la espera del primer mensaje del cliente.
+
+## Deja que el cliente inicie el chat [#let-the-customer-start-the-chat]
+
+En la página de agradecimiento, crea un [enlace para iniciar un chat](https://faq.whatsapp.com/5913398998672934/) con el número de tu tienda y el código privado del pedido.
+
+```text
+https://wa.me/447700900000?text=UPDATES%209a3afca0-e7e5-45b8-9582-1e37dbd80f9e
+```
+
+Reemplaza el número por los dígitos del número internacional de tu tienda y el código por el que enviaste en el webhook. El cliente debe tocar **Enviar** en WhatsApp. Cuando recibe `UPDATES`, el bot registra `message.from` y envía al chat el último estado guardado. Si el webhook llega más tarde, el bot envía el aviso en cuanto recibe el evento.
+
+## Respeta las solicitudes de baja y revisa los envíos fallidos [#honor-opt-outs-and-check-failed-sends]
+
+El comando `STOP` bloquea los avisos para el ID del chat desde el que se envió. Si WhatsApp identifica ese chat con un ID distinto al que corresponde al número de la compra, `STOP <code>` también bloquea el número de la compra cuando el servidor lo tiene registrado. Guarda `orders.sqlite` en un volumen persistente para conservar las bajas tras reiniciar el servidor. En producción, sincroniza las bajas con las preferencias de notificación de la tienda.
+
+Si un envío falla y se desconoce el resultado, el evento sigue reservado. Revisa el chat antes de liberar la reserva, porque WhatsApp podría haber aceptado el mensaje. Mantén el receptor de Bun en una red privada y reenvía solo eventos verificados de la tienda a través de una conexión de confianza.
+
+WhatsApp puede restringir tu número si envías mensajes no solicitados.
+
+## Próximos pasos [#next-steps]
+
+- Consulta [Envía un mensaje de WhatsApp](/docs/guides/send-message-api) para conocer los ID de chat y los errores de envío.
+- En [Recibe mensajes](/docs/guides/receive-messages) aprenderás cómo recibe `onMessage` las respuestas de los clientes.
+- Sigue la [guía para pasar a producción](/docs/operations/go-to-production) antes de que tus clientes dependan de los avisos de pedidos.

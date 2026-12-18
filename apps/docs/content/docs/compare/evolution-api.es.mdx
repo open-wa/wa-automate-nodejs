@@ -1,0 +1,126 @@
+---
+title: open-wa frente a Evolution API
+seoTitle: "Evolution API frente a open-wa para WhatsApp | open-wa"
+description: "Compara los conectores de Baileys y Meta de Evolution API con open-wa en mensajería autoalojada, webhooks, sesiones y licencias."
+sourceHash: a3533e55792a5e4d8560a0d32e261253c32dbdad
+---
+
+# open-wa frente a Evolution API
+
+open-wa (openwa.dev) automatiza una cuenta vinculada de WhatsApp. El paquete npm `@open-wa/wa-automate` incluye un SDK para Node.js y Easy API, un servidor HTTP autoalojado con webhooks y MCP.
+
+Elige Evolution API para gestionar varias instancias, usar los conectores de Baileys o Meta o integrar Typebot. Elige open-wa para vincular un número a través de WhatsApp Web y gestionar la sesión desde tu aplicación o desde un servidor independiente.
+
+## ¿Cómo conecto open-wa a n8n? [#how-do-i-connect-open-wa-to-n8n]
+
+Importa el [flujo de open-wa para n8n](/docs/guides/n8n-whatsapp) para ver cómo los nodos Webhook y HTTP Request procesan una respuesta. Si tu flujo depende de las rutas de instancia de Evolution, seguir con Evolution te ahorra tener que reescribir esas llamadas.
+
+Ejecuta [Easy API en Docker](/docs/getting-started/docker) con un volumen para guardar los datos de inicio de sesión y escanea el QR code. Configura el plugin de webhooks con la URL del nodo Webhook de n8n. En el nodo de respuesta, indica la dirección de Easy API a la que se pueda acceder desde n8n. Envía `ping n8n` en el chat de prueba que configuraste y busca la respuesta `pong from n8n`.
+
+Puedes hacer la misma llamada HTTP desde cualquier lenguaje. Cuando la sesión esté lista, instala `requests` en el equipo donde se ejecuta Docker. Asigna la clave de API de esa sesión a `WA_API_KEY` y el ID del remitente del mensaje entrante a `CHAT_ID`.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "pong from n8n"},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+El [ejemplo de bot en Python](/docs/build/whatsapp-bot-python) muestra cómo obtener el ID del remitente a partir del webhook.
+
+## Comparación rápida [#at-a-glance]
+
+| Característica | open-wa | Evolution API |
+| --- | --- | --- |
+| Conexión | WhatsApp Web en un navegador controlado por open-wa | Baileys por WebSocket o Cloud API de Meta |
+| Lenguaje y entorno de ejecución | SDK de Node.js o cualquier cliente HTTP | TypeScript en Node.js |
+| ¿Ejecuta un navegador? | Sí | Con Baileys o Cloud API, no |
+| Autoalojamiento | Sí | Sí, para el servidor de Evolution |
+| API HTTP/REST | Easy API | API REST integrada |
+| Webhooks y eventos | Listeners del SDK, flujo de eventos y plugin de webhooks | Webhooks e integraciones de eventos |
+| Varias sesiones | Sesiones con nombre y datos de inicio de sesión independientes | Instancias con nombre y rutas propias para cada instancia |
+| Agentes de IA y MCP | MCP de Easy API y MCP Events | Integraciones de bots como Dify y OpenAI |
+| Mensajes interactivos (botones y listas) | Botones y listas con licencia | Endpoints para botones y listas. El comportamiento depende del conector. |
+| Licencia | Hippocratic + Do Not Harm 1.1 | Apache 2.0 con condiciones adicionales |
+| Costo | Alojamiento propio y clave de pago opcional por número para ciertas funciones | Plan Community autoalojado gratuito. Pueden aplicarse condiciones comerciales o tarifas de Meta. |
+
+## Cuándo conviene elegir Evolution API [#when-evolution-api-is-the-better-choice]
+
+- Elige Evolution API si necesitas gestionar varias cuentas mediante un único servicio REST y seleccionar la instancia en cada solicitud.
+- Usa el conector de Baileys si quieres sesiones de dispositivos vinculados sin ejecutar un navegador.
+- Usa el conector de Meta si quieres una capa de integración común para la mensajería empresarial de la Cloud API oficial y otros canales.
+- Elige Evolution API si tu flujo depende de sus integraciones con Typebot, Chatwoot o RabbitMQ. El proyecto también ofrece documentación en portugués.
+- Revisa la licencia del repositorio si distribuyes un producto basado en Evolution API. Incluye condiciones sobre avisos y uso de marca adicionales a las del texto de Apache 2.0.
+
+La documentación de Evolution indica que la activación de Community es gratuita a partir de Evolution API 2.4.0. Consulta los pasos de configuración que corresponden a la versión que vas a desplegar.
+
+## Cuándo conviene usar open-wa [#when-open-wa-fits-better]
+
+- Elige open-wa si tu bot necesita integrar un SDK de Node.js que use un navegador y procesar los mensajes entrantes mediante un callback del cliente.
+- Usa [Easy API](/docs/getting-started/easy-api) si un servicio independiente necesita documentación de los métodos HTTP y un panel de control para una cuenta vinculada.
+- Activa [MCP](/docs/guides/mcp) si un cliente conectado necesita descubrir las herramientas de la sesión. Usa [MCP Events](/docs/guides/mcp-events) para seguir la actividad de los chats.
+- Ejecuta procesos independientes de Easy API si quieres reiniciar una cuenta vinculada sin afectar a las demás o asignarle credenciales de API propias.
+
+## Cómo pasar de Evolution API a open-wa [#moving-from-evolution-api-to-open-wa]
+
+Estas equivalencias corresponden al conector de Baileys. Si tu instancia usa la Cloud API de Meta, consulta [open-wa frente a la Cloud API de Meta](/docs/compare/cloud-api) para conocer las diferencias en la configuración de la cuenta y en la mensajería.
+
+| Operación | Evolution API v2 | Easy API de open-wa |
+| --- | --- | --- |
+| Conectarse y autenticarse | Envía `POST /instance/create` con `WHATSAPP-BAILEYS` y después `GET /instance/connect/{instance}` para completar la vinculación | Inicia Easy API con una sesión con nombre y escanea su QR code |
+| Enviar texto | `POST /message/sendText/{instance}` | `POST /api/messages/sendText` |
+| Enviar archivos multimedia | `POST /message/sendMedia/{instance}` | `POST /api/messages/sendFile` |
+| Recibir mensajes | `POST /webhook/set/{instance}` con `MESSAGES_UPSERT` | Configura el plugin de webhooks con `message.received` |
+| Crear un grupo | `POST /group/create/{instance}` | `POST /api/groups/create` con una clave de licencia |
+
+Si llamas a varias instancias de Evolution desde un mismo servicio, asigna a cada instancia un origen y una clave de API de open-wa propios. Actualiza el cuerpo de la solicitud de envío de texto para usar `to` y `content`. Adapta el suscriptor para que lea el mensaje entrante de `payload.message`.
+
+## Seguridad de la cuenta [#account-safety]
+
+open-wa y el conector de Baileys de Evolution API vinculan una cuenta personal o de empresa mediante el sistema multidispositivo de WhatsApp. WhatsApp puede restringir las cuentas por automatización no oficial u otros incumplimientos de sus condiciones. La opción oficial es la Cloud API de Meta, que también está disponible a través del conector de Meta de Evolution API.
+
+## Preguntas frecuentes [#faq]
+
+### ¿Es open-wa una alternativa a Evolution API para clientes REST? [#is-open-wa-an-evolution-api-alternative-for-rest-clients]
+
+Sí. [Easy API](/docs/getting-started/easy-api) expone métodos HTTP para una sesión que se ejecuta en un navegador y ofrece su propia documentación de la API.
+
+### ¿Puedo conservar el receptor de webhooks que uso con Evolution API? [#can-i-keep-my-evolution-api-webhook-receiver]
+
+Sí, si lo adaptas a los nombres de eventos y a la estructura del payload de open-wa. Consulta la [guía de webhooks](/docs/guides/receive-webhooks) para configurar el plugin y ver un ejemplo del cuerpo de la solicitud.
+
+### ¿Puedo enviar texto sin licencia? [#can-i-send-text-without-a-license]
+
+Puedes enviar texto normal a chats existentes sin clave. Para iniciar un chat nuevo, usa una clave asignada al número vinculado. Consulta las [funciones con licencia](/docs/licensing/licensed-features).
+
+### ¿Cómo dirijo las solicitudes a varias cuentas de open-wa? [#how-do-i-route-requests-to-several-open-wa-accounts]
+
+Asigna un ID de sesión distinto a cada cuenta. Si ejecutas procesos de Easy API independientes, cada cuenta también tendrá su propio puerto y su propia clave de API. Consulta la guía de [sesiones múltiples](/docs/sessions/multiple-sessions).
+
+## Fuentes [#sources]
+
+- [Repositorio de Evolution API, conectores e integraciones](https://github.com/evolution-foundation/evolution-api)
+- [Documentación de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/)
+- [Activación de Community de Evolution Foundation y versiones compatibles](https://docs.evolutionfoundation.com.br/licensing)
+- [Eventos de webhook de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/configuration/webhooks)
+- [Creación de instancias de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-instance)
+- [Conexión de instancias de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/connect-instance)
+- [Endpoint de texto de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-text-message)
+- [Endpoint de archivos multimedia de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-media-message)
+- [Creación de grupos en Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-group)
+- [Endpoint de webhooks de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/set-webhook)
+- [Endpoint de botones de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-buttons)
+- [Endpoint de listas de Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-list)
+- [Licencia de Evolution API y condiciones adicionales](https://github.com/evolution-foundation/evolution-api/blob/main/LICENSE)
+- [Conector de Baileys y procesamiento de mensajes en Evolution API](https://github.com/evolution-foundation/evolution-api/blob/main/src/api/integrations/channel/whatsapp/whatsapp.baileys.service.ts)
+- [Condiciones del servicio de WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+- [Precios de la plataforma de Meta](https://whatsappbusiness.com/products/platform-pricing/)
+
+Última consulta el 12 de diciembre de 2026.

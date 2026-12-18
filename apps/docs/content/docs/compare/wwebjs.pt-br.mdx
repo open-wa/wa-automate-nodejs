@@ -1,0 +1,92 @@
+---
+title: "open-wa vs wwebjs"
+seoTitle: "whatsapp-web.js vs open-wa para Node.js | open-wa"
+description: "Compare o whatsapp-web.js e o open-wa para criar bots em Node.js, gerenciar sessões no navegador, usar HTTP e webhooks e acessar recursos que exigem licença."
+sourceHash: a193d608453b9324105779d22663b314d56e4bf3
+---
+
+# open-wa vs wwebjs
+
+O open-wa (openwa.dev) automatiza uma conta vinculada do WhatsApp. O pacote npm `@open-wa/wa-automate` inclui um SDK para Node.js e a Easy API, um servidor HTTP auto-hospedado com webhooks e MCP.
+
+Escolha o whatsapp-web.js (wwebjs) se a sua aplicação já executar o bot com o Puppeteer. Escolha o open-wa se também quiser executar a sessão como um serviço separado.
+
+## Visão geral [#at-a-glance]
+
+| Critério | open-wa | whatsapp-web.js |
+| --- | --- | --- |
+| Como se conecta | WhatsApp Web em um navegador controlado pelo open-wa | WhatsApp Web via Puppeteer |
+| Linguagem e ambiente de execução | JavaScript ou TypeScript no Node.js | JavaScript no Node.js |
+| Executa um navegador? | Sim | Sim |
+| Auto-hospedagem | Sim | Sim, na sua aplicação |
+| API HTTP/REST | Easy API | Você adiciona uma camada HTTP |
+| Webhooks e eventos | Listeners do SDK, fluxo de eventos e plugin de webhook | Eventos do cliente na sua aplicação |
+| Várias sessões | Sessões nomeadas com dados de login separados | Clientes separados com IDs de autenticação distintos |
+| Suporte a agentes de IA e MCP | MCP da Easy API e MCP Events | A biblioteca não documenta nenhuma interface MCP |
+| Mensagens interativas (botões e listas) | Botões e listas com licença | O envio de botões e listas está obsoleto |
+| Licença | Hippocratic + Do Not Harm 1.1 | Apache 2.0 |
+| Custo | Hospedagem própria e chave de licença paga opcional por número | Hospedagem própria, sem custo pela biblioteca |
+
+## Quando escolher o wwebjs [#when-wwebjs-is-the-better-choice]
+
+- Use o wwebjs se o seu bot em Node.js já usar os objetos `Client`, `Message` e `Chat` da biblioteca. Seus handlers atuais podem continuar usando esses objetos.
+- Escolha o wwebjs se a estratégia de autenticação local ou remota for adequada ao local onde a aplicação já armazena os dados da sessão do navegador.
+- Use o wwebjs se quiser manter a biblioteca dentro de um único serviço Node.js e já cuidar do roteamento HTTP, dos eventos e do deploy nesse serviço.
+- Escolha o wwebjs se a política de dependências exigir os termos da licença Apache 2.0 e você precisar de uma forma simples de trocar mensagens no mesmo processo.
+
+## Quando escolher o open-wa [#when-open-wa-fits-better]
+
+- Use a Easy API se um serviço em Python, PHP ou outra linguagem precisar enviar mensagens sem incorporar um cliente Node.js.
+- Escolha o plugin de webhook se o seu backend já receber requisições HTTP POST. O SDK também oferece [listeners no próprio processo](/docs/reference/client/events).
+- Escolha o open-wa se o seu fluxo incluir o envio de botões ou listas e você puder adquirir uma licença para o número vinculado.
+- Use a Easy API se quiser um painel para acompanhar a sessão em execução e documentação gerada para os serviços que chamam os métodos HTTP.
+
+## Como migrar do wwebjs para o open-wa [#moving-from-wwebjs-to-open-wa]
+
+A tabela mostra as chamadas equivalentes para tarefas comuns. Mantenha a lógica de cada bot que usa essas chamadas. Em seguida, ajuste a leitura das mensagens e a inicialização da sessão.
+
+| Operação | whatsapp-web.js | SDK do open-wa |
+| --- | --- | --- |
+| Conectar e autenticar | Crie `new Client({ authStrategy: new LocalAuth({ clientId }) })`, chame `client.initialize()` e trate os eventos `qr` e `ready` | Chame `create({ sessionId })` e vincule a conta na primeira execução |
+| Enviar texto | `client.sendMessage(chatId, text)` | `client.sendText(chatId, text)` |
+| Enviar mídia | `client.sendMessage(chatId, MessageMedia.fromFilePath(path))` | `client.sendFile(chatId, file, filename)` |
+| Receber mensagens | `client.on('message', handler)` | `client.onMessage(handler)` |
+| Criar um grupo | `client.createGroup(title, participants)` | `client.createGroup(name, contacts)` com uma chave de licença |
+
+No open-wa, a promessa retornada por `create()` só se resolve quando a sessão está pronta. Abra o WhatsApp no celular e escaneie o primeiro QR code. Guarde os dados de login para que a sessão se reconecte sem precisar escanear outro código ao reiniciar.
+
+Para enviar um arquivo, o open-wa aceita um buffer ou uma string em um dos formatos compatíveis. Consulte os [métodos de mensagens](/docs/reference/client/messages) para ver as assinaturas do SDK e da API HTTP.
+
+## Segurança da conta [#account-safety]
+
+O whatsapp-web.js e o open-wa vinculam uma conta pessoal ou comercial pelo WhatsApp Web. O WhatsApp pode restringir contas por automação não oficial ou outras violações dos termos de serviço. A Cloud API da Meta é a opção com suporte oficial para mensagens comerciais.
+
+## Perguntas frequentes [#faq]
+
+### O open-wa é uma alternativa ao whatsapp-web.js para Node.js? [#is-open-wa-a-whatsapp-webjs-alternative-for-nodejs]
+
+Sim. Comece com o [SDK para Node.js](/docs/getting-started/custom-code) para executar a sessão dentro da sua aplicação ou use a Easy API para acessá-la a partir de outro processo.
+
+### Posso enviar botões e listas com o open-wa? [#can-i-send-buttons-and-lists-with-open-wa]
+
+Sim, com uma chave de licença atribuída ao número vinculado. Veja quais métodos e outros [recursos exigem licença](/docs/licensing/licensed-features).
+
+### Posso responder de graça em conversas existentes? [#can-i-reply-to-existing-chats-for-free]
+
+Sim. Você pode enviar mensagens comuns em conversas existentes sem chave de licença. Consulte a [página de preços](/docs/licensing/pricing) para saber quando precisa de uma chave paga.
+
+### O open-wa inclui um navegador no Docker? [#does-open-wa-include-a-browser-in-docker]
+
+Sim. A [imagem Docker](/docs/getting-started/docker) inclui o Chrome e as bibliotecas de sistema que ele usa. Monte um volume para preservar os dados de login ao substituir o contêiner.
+
+## Fontes [#sources]
+
+- [Repositório e tabela de recursos do whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js)
+- [Métodos e eventos do cliente do whatsapp-web.js](https://docs.wwebjs.dev/Client.html)
+- [Estratégias de autenticação do whatsapp-web.js](https://wwebjs.dev/guide/creating-your-bot/authentication.html)
+- [Funções auxiliares para mídia do whatsapp-web.js](https://docs.wwebjs.dev/MessageMedia.html)
+- [Licença Apache 2.0 do whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js/blob/main/LICENSE)
+- [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Plataforma do WhatsApp Business da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Fontes consultadas em 12 de dezembro de 2026.

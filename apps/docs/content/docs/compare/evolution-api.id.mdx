@@ -1,0 +1,126 @@
+---
+title: open-wa vs Evolution API
+seoTitle: "Perbandingan Evolution API dan open-wa untuk WhatsApp | open-wa"
+description: Bandingkan konektor Baileys dan Meta di Evolution API dengan open-wa dari segi pengiriman pesan secara self-hosted, webhook, sesi, dan lisensi.
+sourceHash: a3533e55792a5e4d8560a0d32e261253c32dbdad
+---
+
+# open-wa vs Evolution API
+
+open-wa (openwa.dev) mengotomatiskan aktivitas akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih Evolution API untuk mengelola beberapa instance, menggunakan konektor Baileys atau Meta, atau mengintegrasikan Typebot. Pilih open-wa untuk menautkan nomor melalui WhatsApp Web dan menjalankan sesinya dari aplikasi Anda atau server terpisah.
+
+## Bagaimana cara menghubungkan open-wa ke n8n? [#how-do-i-connect-open-wa-to-n8n]
+
+Impor [alur kerja n8n untuk open-wa](/docs/guides/n8n-whatsapp) untuk melihat cara node Webhook dan HTTP Request menangani balasan. Jika alur kerja Anda bergantung pada rute instance Evolution, Anda dapat tetap menggunakan Evolution agar tidak perlu menulis ulang panggilan tersebut.
+
+Jalankan [Easy API di Docker](/docs/getting-started/docker) dengan volume untuk menyimpan data login, lalu pindai QR code. Arahkan plugin webhook ke URL Webhook n8n. Atur node balasan agar menggunakan alamat Easy API yang dapat dijangkau n8n. Kirim `ping n8n` di chat uji yang sudah Anda siapkan dan perhatikan apakah ada balasan `pong from n8n`.
+
+Anda dapat melakukan panggilan HTTP yang sama dari bahasa pemrograman apa pun. Setelah sesi siap, instal `requests` di host Docker. Isi `WA_API_KEY` dengan kunci API sesi tersebut dan `CHAT_ID` dengan ID pengirim pesan masuk.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "pong from n8n"},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+[Contoh bot Python](/docs/build/whatsapp-bot-python) menunjukkan cara membaca ID pengirim dari webhook.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | Evolution API |
+| --- | --- | --- |
+| Cara terhubung | WhatsApp Web di browser yang dikendalikan open-wa | Baileys melalui WebSocket atau Meta Cloud API |
+| Bahasa dan runtime | SDK Node.js atau klien HTTP apa pun | TypeScript di Node.js |
+| Menjalankan browser? | Ya | Tidak untuk Baileys atau Cloud API |
+| Self-hosted | Ya | Ya, untuk server Evolution |
+| API HTTP/REST | Easy API | REST API bawaan |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Webhook dan integrasi event |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Instance bernama dengan rute masing-masing |
+| Dukungan agen AI dan MCP | Easy API MCP dan MCP Events | Integrasi bot seperti Dify dan OpenAI |
+| Pesan interaktif (tombol/daftar) | Tombol dan daftar yang memerlukan lisensi | Endpoint tombol dan daftar. Cara kerjanya bergantung pada konektor. |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Apache 2.0 dengan ketentuan tambahan |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar opsional per nomor | Paket Community self-hosted gratis. Ketentuan komersial atau biaya dari Meta mungkin berlaku. |
+
+## Kapan sebaiknya memilih Evolution API? [#when-evolution-api-is-the-better-choice]
+
+- Pilih Evolution API jika Anda perlu mengakses beberapa akun melalui satu layanan REST dan memilih instance untuk setiap request.
+- Gunakan konektor Baileys jika Anda menginginkan sesi perangkat tertaut tanpa menjalankan proses browser.
+- Gunakan konektor Meta jika Anda ingin menggunakan satu lapisan integrasi untuk pesan bisnis melalui Cloud API resmi dan saluran lainnya.
+- Pilih Evolution API jika alur kerja Anda bergantung pada integrasinya dengan Typebot, Chatwoot, atau RabbitMQ. Proyek ini juga menyediakan dokumentasi dalam bahasa Portugis.
+- Pelajari lisensi di repositori jika Anda mendistribusikan produk yang dibangun dengan Evolution API. Lisensi tersebut memuat ketentuan tambahan tentang pemberitahuan dan penggunaan merek di luar ketentuan Apache 2.0.
+
+Dokumentasi Evolution menyebutkan bahwa aktivasi Community gratis untuk Evolution API 2.4.0 dan versi yang lebih baru. Periksa petunjuk penyiapan untuk versi yang akan Anda deploy.
+
+## Kapan open-wa lebih cocok? [#when-open-wa-fits-better]
+
+- Pilih open-wa jika bot Anda perlu menyematkan SDK Node.js berbasis browser dan menggunakan callback klien untuk menerima pesan.
+- Gunakan [Easy API](/docs/getting-started/easy-api) jika layanan terpisah memerlukan dokumentasi metode HTTP dan dasbor untuk akun tertaut.
+- Aktifkan [MCP](/docs/guides/mcp) jika klien yang terhubung perlu menemukan alat yang tersedia untuk sesi tersebut. Gunakan [MCP Events](/docs/guides/mcp-events) untuk memantau chat.
+- Jalankan proses Easy API terpisah jika Anda ingin memulai ulang satu akun tertaut secara independen atau memberi akun tersebut kredensial API tersendiri.
+
+## Beralih dari Evolution API ke open-wa [#moving-from-evolution-api-to-open-wa]
+
+Tabel ini membandingkan operasi pada konektor Baileys dengan operasi di open-wa. Jika instance Anda menggunakan Meta Cloud API, lihat [open-wa vs Meta Cloud API](/docs/compare/cloud-api) untuk mengetahui perbedaan dalam penyiapan akun dan pengiriman pesan.
+
+| Operasi | Evolution API v2 | open-wa Easy API |
+| --- | --- | --- |
+| Hubungkan dan autentikasi | Panggil `POST /instance/create` dengan `WHATSAPP-BAILEYS`, lalu `GET /instance/connect/{instance}` untuk menautkan akun | Jalankan Easy API dengan sesi bernama dan pindai QR code |
+| Kirim teks | `POST /message/sendText/{instance}` | `POST /api/messages/sendText` |
+| Kirim media | `POST /message/sendMedia/{instance}` | `POST /api/messages/sendFile` |
+| Terima pesan | `POST /webhook/set/{instance}` dengan `MESSAGES_UPSERT` | Konfigurasikan plugin webhook untuk event `message.received` |
+| Buat grup | `POST /group/create/{instance}` | `POST /api/groups/create` dengan kunci fitur |
+
+Jika Anda memanggil beberapa instance Evolution dari satu layanan, petakan setiap instance ke origin dan kunci API open-wa masing-masing. Ubah body request pengiriman teks agar menggunakan `to` dan `content`. Sesuaikan penerima event agar membaca pesan masuk dari `payload.message`.
+
+## Keamanan akun [#account-safety]
+
+open-wa dan konektor Baileys di Evolution API menautkan akun pribadi atau bisnis melalui sistem multiperangkat WhatsApp. WhatsApp dapat membatasi akun yang menggunakan otomatisasi tidak resmi atau melanggar ketentuan lainnya. Jalur resminya adalah Cloud API dari Meta, yang juga tersedia melalui konektor Meta di Evolution API.
+
+## Pertanyaan umum [#faq]
+
+### Apakah open-wa bisa menggantikan Evolution API untuk klien REST? [#is-open-wa-an-evolution-api-alternative-for-rest-clients]
+
+Bisa. [Easy API](/docs/getting-started/easy-api) menyediakan metode HTTP untuk sesi berbasis browser serta dokumentasi API sendiri.
+
+### Bisakah saya tetap menggunakan penerima webhook Evolution API? [#can-i-keep-my-evolution-api-webhook-receiver]
+
+Bisa, asalkan Anda menyesuaikannya dengan nama event dan struktur payload open-wa. Ikuti [panduan webhook](/docs/guides/receive-webhooks) untuk melihat konfigurasi plugin dan contoh body request.
+
+### Bisakah saya mengirim teks tanpa lisensi? [#can-i-send-text-without-a-license]
+
+Anda dapat mengirim teks biasa ke chat yang sudah ada tanpa kunci. Untuk memulai chat baru, gunakan kunci yang berlaku untuk nomor yang ditautkan. Lihat [fitur berlisensi](/docs/licensing/licensed-features).
+
+### Bagaimana cara mengarahkan request ke beberapa akun open-wa? [#how-do-i-route-requests-to-several-open-wa-accounts]
+
+Beri setiap akun ID sesi tersendiri. Jika setiap akun menggunakan proses Easy API terpisah, setiap akun juga memiliki port dan kunci API sendiri. Lihat [beberapa sesi](/docs/sessions/multiple-sessions).
+
+## Sumber [#sources]
+
+- [Repositori Evolution API dan gambaran umum konektor serta integrasi](https://github.com/evolution-foundation/evolution-api)
+- [Dokumentasi Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/)
+- [Aktivasi Community dan versi yang didukung oleh Evolution Foundation](https://docs.evolutionfoundation.com.br/licensing)
+- [Event webhook Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/configuration/webhooks)
+- [Pembuatan instance Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-instance)
+- [Koneksi instance Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/connect-instance)
+- [Endpoint teks Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-text-message)
+- [Endpoint media Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-media-message)
+- [Pembuatan grup di Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-group)
+- [Endpoint webhook Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/set-webhook)
+- [Endpoint tombol Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-buttons)
+- [Endpoint daftar Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-list)
+- [Lisensi Evolution API dan ketentuan tambahan](https://github.com/evolution-foundation/evolution-api/blob/main/LICENSE)
+- [Konektor Baileys dan penanganan pesan di Evolution API](https://github.com/evolution-foundation/evolution-api/blob/main/src/api/integrations/channel/whatsapp/whatsapp.baileys.service.ts)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+- [Tarif platform Meta](https://whatsappbusiness.com/products/platform-pricing/)
+
+Diperiksa pada 12 Desember 2026.

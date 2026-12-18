@@ -1,0 +1,115 @@
+---
+title: open-wa vs WAHA
+seoTitle: "Perbandingan API HTTP WhatsApp dari WAHA dan open-wa | open-wa"
+description: Bandingkan WAHA dan open-wa dari segi server HTTP self-hosted, engine berbasis browser dan WebSocket, pengelolaan sesi, MCP, dan lisensi.
+sourceHash: de07a7845c87894f80fe22426400a6d8bded32f3
+---
+
+# open-wa vs WAHA
+
+open-wa (openwa.dev) mengotomatiskan aktivitas akun WhatsApp yang ditautkan. Paket npm `@open-wa/wa-automate` menyertakan SDK Node.js dan Easy API, server HTTP self-hosted yang mendukung webhook dan MCP.
+
+Pilih WAHA jika Anda memerlukan server Docker dengan pilihan engine berbasis browser atau WebSocket. Pilih open-wa jika Anda menginginkan gateway berbasis browser dan opsi untuk menyematkan SDK ke dalam aplikasi.
+
+## Perbandingan singkat [#at-a-glance]
+
+| Aspek | open-wa | WAHA |
+| --- | --- | --- |
+| Cara terhubung | WhatsApp Web di browser yang dikendalikan open-wa | Melalui browser atau langsung lewat WebSocket, tergantung engine |
+| Bahasa dan runtime | SDK Node.js atau klien HTTP apa pun | Server Node.js dengan opsi engine Go |
+| Menjalankan browser? | Ya | Ya untuk WEBJS dan WPP. Tidak untuk NOWEB dan GOWS. |
+| Self-hosted | Ya | Ya |
+| API HTTP/REST | Easy API | REST API bawaan |
+| Webhook dan event | Listener SDK, aliran event, dan plugin webhook | Webhook sesi dan event WebSocket |
+| Beberapa sesi | Sesi bernama dengan data login terpisah | Beberapa sesi bernama dalam satu container |
+| Dukungan agen AI dan MCP | Easy API MCP dan MCP Events | Aplikasi MCP dengan akses yang dibatasi per sesi |
+| Pesan interaktif (tombol/daftar) | Tombol dan daftar yang memerlukan lisensi | Tombol balasan di WEBJS, daftar di NOWEB dan GOWS |
+| Lisensi | Hippocratic + Do Not Harm 1.1 | Apache 2.0 untuk Core |
+| Biaya | Biaya hosting sendiri dan kunci fitur berbayar opsional per nomor | Biaya hosting sendiri. Perangkat lunak Core gratis. |
+
+## Kapan sebaiknya memilih WAHA? [#when-waha-is-the-better-choice]
+
+- Gunakan WAHA jika Anda memerlukan engine yang terhubung langsung lewat WebSocket. Pilih NOWEB untuk engine Node.js atau GOWS untuk engine Go. Keduanya menggunakan API HTTP yang sama.
+- Gunakan WAHA jika Anda ingin membuat dan mengelola beberapa sesi bernama di dalam satu container melalui REST.
+- Pilih WAHA jika Anda perlu melihat tabel dukungan fitur tiap engine di dokumentasi sebelum menyusun alur kerja yang bergantung pada operasi tertentu.
+- Gunakan WAHA Core jika Anda memerlukan lisensi Apache 2.0 untuk deployment Anda. Mulai versi 2026.6.1, WAHA memindahkan fitur yang sebelumnya tersedia di Plus ke Core.
+
+## Kapan open-wa lebih cocok? [#when-open-wa-fits-better]
+
+- Pilih open-wa jika Anda ingin aplikasi Node.js Anda sendiri yang mengelola sesi. [SDK](/docs/getting-started/custom-code) menyediakan metode dan listener yang berjalan dalam proses aplikasi.
+- Gunakan Easy API jika layanan lain memerlukan HTTP dan Anda juga ingin menyediakan metode sesi tersebut melalui MCP.
+- Jalankan satu proses Easy API per akun jika Anda ingin mengelola siklus hidup browser dan kredensial untuk setiap sesi secara terpisah.
+- Gunakan open-wa jika Anda ingin mendefinisikan integrasi sebagai [plugin](/docs/plugins/getting-started) dan memuatnya dari konfigurasi sesi.
+
+## Beralih dari WAHA ke open-wa [#moving-from-waha-to-open-wa]
+
+Tetap gunakan layanan penerima Anda. Sesuaikan rute pengiriman, nama event, dan cara memilih sesi. Setiap proses Easy API memiliki origin dan kunci API sendiri. WAHA menggunakan beberapa sesi bernama pada satu API bersama.
+
+| Operasi | WAHA | open-wa Easy API |
+| --- | --- | --- |
+| Hubungkan dan autentikasi | Panggil `POST /api/sessions/` dengan nama sesi dan opsi start aktif, lalu `GET /api/{session}/auth/qr` | Jalankan Easy API dengan ID sesi dan pindai QR code |
+| Kirim teks | `POST /api/sendText` | `POST /api/messages/sendText` |
+| Kirim file | `POST /api/sendFile` | `POST /api/messages/sendFile` |
+| Terima pesan | Gunakan webhook sesi untuk berlangganan event `message` | Konfigurasikan plugin webhook untuk event `message.received` |
+| Buat grup | `POST /api/{session}/groups` | `POST /api/groups/create` dengan kunci fitur |
+
+Untuk pengiriman teks, ganti kolom `chatId` dan `text` di WAHA dengan `to` dan `content`. Untuk pengiriman file, lihat [input sendFile](/docs/reference/client/messages#sendfile) untuk mengetahui data yang diterima. Untuk pesan masuk, sesuaikan handler agar dapat membaca [isi event](/docs/guides/receive-webhooks) open-wa.
+
+### Kirim balasan dari Python [#send-a-reply-from-python]
+
+Jalankan [Easy API di Docker](/docs/getting-started/docker) dengan volume untuk menyimpan data login. Pindai QR code dan tunggu hingga sesi siap. Anda dapat memanggil API melalui HTTP dari bahasa pemrograman apa pun.
+
+Di host Docker, instal `requests` dan atur `WA_API_KEY` serta `CHAT_ID` untuk chat yang sudah ada. Alamat server menentukan sesi, jadi jangan sertakan `session` dalam body request.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Untuk menangani pesan masuk, gunakan [contoh bot Python](/docs/build/whatsapp-bot-python) atau impor [alur kerja n8n](/docs/guides/n8n-whatsapp).
+
+## Keamanan akun [#account-safety]
+
+WAHA dan open-wa menautkan akun pribadi atau bisnis melalui WhatsApp Web atau protokol multiperangkat. WhatsApp dapat membatasi akun yang menggunakan otomatisasi tidak resmi atau melanggar ketentuan lainnya. Cloud API dari Meta merupakan jalur resmi yang didukung untuk pengiriman pesan bisnis.
+
+## Pertanyaan umum [#faq]
+
+### Bisakah saya menggunakan klien HTTP yang sama untuk open-wa dan WAHA? [#can-i-use-open-wa-from-the-same-http-client-i-use-for-waha]
+
+Bisa. Perbarui origin API, kunci, path, dan kolom pada body request. [Panduan pengiriman pesan](/docs/guides/send-message-api) menunjukkan format request untuk mengirim teks.
+
+### Bisakah saya menonaktifkan browser di open-wa? [#can-i-switch-off-the-browser-in-open-wa]
+
+open-wa menggunakan driver browser untuk menjalankan sesi. Lihat [createClient dan driver](/docs/concepts/create-client-and-drivers) untuk mengetahui opsi yang didukung dan yang masih eksperimental.
+
+### Apakah open-wa memerlukan kunci untuk tombol dan daftar? [#does-open-wa-need-a-key-for-buttons-and-lists]
+
+Ya. Metode tersebut memerlukan kunci fitur untuk nomor yang ditautkan. Lihat [fitur berlisensi](/docs/licensing/licensed-features) untuk mengetahui cakupan kunci tersebut.
+
+### Bisakah klien MCP memantau chat di open-wa? [#can-an-mcp-client-watch-chats-in-open-wa]
+
+Bisa. Easy API menyediakan metode melalui [MCP](/docs/guides/mcp). Dengan [MCP Events](/docs/guides/mcp-events), klien dapat memantau pesan baru dalam chat.
+
+## Sumber [#sources]
+
+- [Repositori server WAHA](https://github.com/devlikeapro/waha)
+- [Engine WAHA dan tabel dukungan fitur](https://waha.devlike.pro/docs/how-to/engines/)
+- [Lisensi WAHA Core](https://github.com/devlikeapro/waha/blob/core/LICENSE)
+- [Riwayat WAHA Core dan Plus](https://waha.devlike.pro/docs/how-to/waha-plus/)
+- [Sesi WAHA dan autentikasi dengan QR code](https://waha.devlike.pro/docs/how-to/sessions/)
+- [Pengiriman teks dan file di WAHA](https://waha.devlike.pro/docs/how-to/send-messages/)
+- [Operasi grup di WAHA](https://waha.devlike.pro/docs/how-to/groups/)
+- [Event pesan dan webhook WAHA](https://waha.devlike.pro/docs/how-to/events/)
+- [Aplikasi MCP WAHA](https://waha.devlike.pro/docs/apps/mcp/)
+- [Ketentuan Layanan WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [WhatsApp Business Platform dari Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Diperiksa pada 12 Desember 2026.

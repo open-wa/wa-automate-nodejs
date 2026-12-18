@@ -1,0 +1,93 @@
+---
+title: "open-wa vs Baileys"
+seoTitle: "Baileys vs open-wa para automação do WhatsApp | open-wa"
+description: "Compare o Baileys, que dispensa navegador, com o SDK do open-wa e a Easy API em relação a sessões, mensagens, eventos e licenciamento."
+sourceHash: 132e98bdf794809c0fb70158d3252733f8209595
+---
+
+# open-wa vs Baileys
+
+O open-wa (openwa.dev) automatiza uma conta vinculada do WhatsApp. O pacote npm `@open-wa/wa-automate` inclui um SDK para Node.js e a Easy API, um servidor HTTP auto-hospedado com webhooks e MCP.
+
+Escolha o Baileys para se conectar diretamente via WebSocket sem usar um navegador. Escolha o open-wa para executar o WhatsApp Web em um navegador e usar o SDK ou a API HTTP do open-wa.
+
+## Visão geral [#at-a-glance]
+
+| Critério | open-wa | Baileys |
+| --- | --- | --- |
+| Como se conecta | WhatsApp Web em um navegador controlado pelo open-wa | Protocolo multidispositivo do WhatsApp Web via WebSocket |
+| Linguagem e ambiente de execução | JavaScript ou TypeScript no Node.js | Biblioteca TypeScript para Node.js |
+| Executa um navegador? | Sim | Não |
+| Auto-hospedagem | Sim | Sim, na sua aplicação |
+| API HTTP/REST | Easy API | Você adiciona uma camada HTTP |
+| Webhooks e eventos | Listeners do SDK, fluxo de eventos e plugin de webhook | Eventos tipados do socket |
+| Várias sessões | Sessões nomeadas com dados de login separados | Sockets e dados de autenticação separados |
+| Suporte a agentes de IA e MCP | MCP da Easy API e MCP Events | A biblioteca não documenta nenhuma interface MCP |
+| Mensagens interativas (botões e listas) | Botões e listas com licença | Botões de resposta e listas na API de envio |
+| Licença | Hippocratic + Do Not Harm 1.1 | MIT |
+| Custo | Hospedagem própria e chave de licença paga opcional por número | Hospedagem própria, sem custo pela biblioteca |
+
+## Quando escolher o Baileys [#when-baileys-is-the-better-choice]
+
+- Escolha o Baileys se o ambiente de implantação não puder executar um navegador. Você pode executar o socket dentro do seu serviço Node.js.
+- Use o Baileys se a aplicação precisar de eventos de conexão tipados e de controle sobre como salvar e restaurar os dados de autenticação.
+- Continue com o Baileys se a aplicação já consumir eventos do socket e gerenciar a própria fila ou camada HTTP. Você pode manter a interface atual.
+- Escolha o Baileys se precisar de uma dependência com licença MIT. Consulte os termos do software e, separadamente, as regras que se aplicam à conta que você vincular.
+
+## Quando escolher o open-wa [#when-open-wa-fits-better]
+
+- Comece com a Easy API se um serviço em Python ou outro backend precisar enviar mensagens. Sua aplicação faz chamadas HTTP e o open-wa mantém a sessão.
+- Use o plugin de webhook se a aplicação receber eventos em um endpoint HTTP. Use o fluxo de eventos se ela mantiver uma conexão de streaming aberta.
+- Use o SDK para executar o navegador a partir da aplicação e chamar os handlers de mensagens no mesmo processo Node.js.
+- Ative o MCP se um cliente conectado precisar descobrir os métodos da Easy API ou acompanhar a atividade das conversas por meio de uma assinatura do MCP Events.
+
+## Como migrar do Baileys para o open-wa [#moving-from-baileys-to-open-wa]
+
+Mantenha as regras de negócio do bot e substitua as chamadas que leem ou gravam dados no WhatsApp. Vincule a conta pelo open-wa e salve os dados de login em uma sessão com nome próprio.
+
+| Operação | Baileys | SDK do open-wa |
+| --- | --- | --- |
+| Conectar e autenticar | Chame `makeWASocket({ auth })`, trate `connection.update` e salve os dados de `creds.update` | Chame `create({ sessionId })` e vincule a conta na primeira execução |
+| Enviar texto | `sock.sendMessage(jid, { text })` | `client.sendText(chatId, text)` |
+| Enviar uma imagem | `sock.sendMessage(jid, { image: { url } })` | `client.sendImage(chatId, image)` |
+| Receber mensagens | `sock.ev.on('messages.upsert', handler)` | `client.onMessage(handler)` |
+| Criar um grupo | `sock.groupCreate(subject, participants)` | `client.createGroup(name, contacts)` com uma chave de licença |
+
+Na primeira operação da tabela, escaneie o QR code enquanto `create()` aguarda a sessão ficar pronta. Nas próximas inicializações, o open-wa reutiliza os dados de login salvos.
+
+O Baileys passa um objeto de evento para o handler de `messages.upsert`. As mensagens ficam no array `messages` desse objeto. Acesse `event.messages` e percorra o array. No SDK do open-wa, o callback recebe uma mensagem por vez. O evento `messages.upsert` também inclui as mensagens que a conta enviou, mas `onMessage` só recebe as que chegaram. Use [`onAnyMessage`](/docs/reference/client/events#anymessage) se o handler também registrar as mensagens enviadas. Consulte os [IDs de conversa](/docs/reference/client/chatids) e o [modelo de mensagem](/docs/concepts/data-models) antes de reutilizar IDs de destinatários ou campos de eventos que você já armazenou.
+
+## Segurança da conta [#account-safety]
+
+O Baileys e o open-wa vinculam uma conta pessoal ou comercial por meio de uma sessão do WhatsApp Web ou de uma sessão multidispositivo. O WhatsApp pode restringir contas por automação não oficial ou outras violações dos termos de serviço. A Cloud API da Meta é a opção com suporte oficial para mensagens comerciais.
+
+## Perguntas frequentes [#faq]
+
+### O open-wa é gratuito? [#is-open-wa-free]
+
+A maioria dos recursos funciona sem chave. Você nunca precisa de uma chave para enviar mensagens comuns em conversas existentes. A chave por número permite iniciar conversas, enviar mensagens interativas, publicar histórias e Status, fazer algumas consultas e realizar chamadas. Confira os [recursos que exigem licença](/docs/licensing/licensed-features).
+
+### Posso usar o open-wa com Python ou PHP? [#can-i-use-open-wa-from-python-or-php]
+
+Sim. Mantenha a Easy API em execução no seu servidor e acesse-a com qualquer cliente HTTP. O [guia de envio de mensagens](/docs/guides/send-message-api) mostra os campos da requisição.
+
+### O open-wa precisa do Chrome? [#does-open-wa-need-chrome]
+
+O driver padrão usa o Chrome ou o Chromium. A imagem Docker inclui o Chrome. Consulte os [drivers de navegador](/docs/concepts/create-client-and-drivers) para conhecer outras opções.
+
+### Posso usar mais de um número? [#can-i-run-more-than-one-number]
+
+Sim. Atribua um ID de sessão diferente a cada conta. Se usar processos separados da Easy API, defina uma porta e uma chave diferentes para cada um. Veja como usar [várias sessões](/docs/sessions/multiple-sessions).
+
+## Fontes [#sources]
+
+- [Visão geral e ambiente de execução do Baileys](https://baileys.wiki/introduction)
+- [Exemplo de socket, autenticação e eventos no Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/Example/example.ts)
+- [Envio de mensagens com o Baileys](https://baileys.wiki/messaging/sending-messages)
+- [Tipos de mensagens interativas do Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/src/Types/Message.ts)
+- [Chamadas de métodos para grupos no Baileys](https://baileys.wiki/features/groups)
+- [Licença MIT do Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/LICENSE)
+- [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service)
+- [Plataforma do WhatsApp Business da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Fontes consultadas em 12 de dezembro de 2026.

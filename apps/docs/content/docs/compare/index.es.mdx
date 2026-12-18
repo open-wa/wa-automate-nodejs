@@ -1,0 +1,63 @@
+---
+title: Comparaciones
+seoTitle: "Comparación de bibliotecas y API de WhatsApp | open-wa"
+description: "Compara open-wa con otras bibliotecas de WhatsApp, servidores REST autoalojados, la Cloud API de Meta y pasarelas alojadas por terceros."
+sourceHash: a74c1c8b328a69c732cc8411bb87a8323a94c287
+---
+
+# Comparaciones
+
+open-wa (openwa.dev) automatiza una cuenta vinculada de WhatsApp. El paquete de npm `@open-wa/wa-automate` incluye un SDK para Node.js y la Easy API, un servidor HTTP autoalojado con webhooks y MCP.
+
+Elige el [SDK](/docs/getting-started/custom-code) para gestionar la cuenta vinculada dentro de tu aplicación. Elige la Easy API para acceder a ella desde otro servicio. [OpenWA de open-wa.org](/openwa) es un proyecto independiente.
+
+Las bibliotecas que usan un navegador ejecutan WhatsApp Web en tu servidor. Las que implementan el protocolo se comunican con WhatsApp por WebSocket sin abrir un navegador. Los adaptadores REST ofrecen una API HTTP para acceder a uno o varios motores de conexión. Meta aloja la Cloud API oficial para números comerciales registrados. Los proveedores de pasarelas no oficiales alojadas gestionan el dispositivo vinculado en su propia infraestructura.
+
+## Comparación rápida [#at-a-glance]
+
+| Opción | Conexión | Lenguaje | ¿Se puede autoalojar? | API REST | Licencia o costo |
+| --- | --- | --- | --- | --- | --- |
+| open-wa | WhatsApp Web en un navegador controlado por open-wa | SDK para Node.js o cualquier cliente HTTP | Sí | Easy API | Hippocratic + Do Not Harm 1.1. La mayoría de las funciones son gratuitas. Las de pago requieren una clave por número. |
+| Baileys | Protocolo de WhatsApp Web por WebSocket | TypeScript en Node.js | Sí | Debes crearla | MIT. La biblioteca es gratuita. |
+| whatsapp-web.js | WhatsApp Web con Puppeteer | JavaScript en Node.js | Sí | Debes crearla | Apache 2.0. La biblioteca es gratuita. |
+| WPPConnect | WA-JS en un navegador controlado por Puppeteer | TypeScript en Node.js | Sí | WPPConnect Server por separado | Biblioteca con licencia LGPL-3.0-or-later. Servidor con licencia Apache 2.0. |
+| Evolution API | Conector de Baileys o de la Cloud API de Meta | TypeScript en Node.js | Sí, el adaptador | Integrada | Apache 2.0 con condiciones adicionales. Si usas el conector de Meta, se aplican sus tarifas. |
+| WAHA | Navegador o conexión directa por WebSocket, según el motor | Servidor en Node.js con la opción de usar un motor en Go | Sí | Integrada | Core tiene licencia Apache 2.0. El software de Core es gratuito. |
+| Cloud API de Meta | Graph API para números comerciales registrados | Cualquier cliente HTTP | Meta aloja la API | Graph API | Se aplican las condiciones de la plataforma y las tarifas por mensajes entregados sujetos a cobro. |
+| Whapi.Cloud | El proveedor aloja la conexión del dispositivo vinculado | Cualquier cliente HTTP | No | API alojada por el proveedor | Planes de pago por número conectado y un entorno de pruebas. |
+| Fonnte | El proveedor aloja la conexión del dispositivo vinculado | Cualquier cliente HTTP | No | API alojada por el proveedor | Planes gratuitos y de pago por dispositivo conectado. |
+
+Cada clave de licencia cubre un número vinculado. La mayoría de las funciones son gratuitas. Los mensajes normales en chats existentes no requieren clave. Para iniciar chats, enviar mensajes interactivos, publicar historias y Estados, hacer ciertas consultas y realizar llamadas, necesitas una [licencia](/docs/licensing/licensed-features).
+
+## ¿Cómo respondo desde Python? [#how-do-i-send-a-reply-from-python]
+
+Ejecuta la [Easy API en Docker](/docs/getting-started/docker) y monta un volumen para guardar los datos de inicio de sesión. Escanea el QR code y espera a que `connected` y `session.ready` tengan el valor `true` en `/health`. El contenedor ejecuta Node.js y Chrome, así que puedes responder desde cualquier lenguaje que tenga un cliente HTTP.
+
+Instala `requests` en el equipo donde ejecutas Docker. Asigna la clave de API del servidor a `WA_API_KEY` y el ID de un chat existente a `CHAT_ID`.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+Una respuesta HTTP exitosa no confirma que el mensaje se haya entregado. Para responder a los mensajes entrantes, sigue la [receta del bot en Python](/docs/build/whatsapp-bot-python) o importa el [flujo de trabajo de n8n](/docs/guides/n8n-whatsapp).
+
+## Comparaciones por producto [#head-to-head-comparisons]
+
+- [open-wa vs. Baileys](/docs/compare/baileys) compara el SDK que usa un navegador y la Easy API con una biblioteca que implementa directamente el protocolo.
+- [open-wa vs. wwebjs](/docs/compare/wwebjs) compara dos opciones para Node.js que ejecutan WhatsApp Web.
+- [open-wa vs. WPPConnect](/docs/compare/wppconnect) describe la biblioteca WPPConnect y su servidor REST independiente.
+- [open-wa vs. Evolution API](/docs/compare/evolution-api) describe un servidor que gestiona varias instancias con conectores para Baileys y Meta.
+- [open-wa vs. WAHA](/docs/compare/waha) compara las API HTTP autoalojadas y los motores que ofrece WAHA.
+- [open-wa vs. la Cloud API de Meta](/docs/compare/cloud-api) compara la automatización de un dispositivo vinculado con la mensajería empresarial oficial.
+- [open-wa vs. pasarelas alojadas por terceros](/docs/compare/hosted-gateways) compara el autoalojamiento con servicios como Whapi.Cloud y Fonnte.
+
+Consulta la [comparación de opciones para configurar una API de WhatsApp Web](/whatsapp-web-api) para conocer más detalles sobre la configuración, los eventos entrantes y las licencias.
