@@ -1,0 +1,121 @@
+---
+title: "السجلات والتدقيق"
+description: "احفظ سجلات open-wa، ودوّر ملفات سجلات التطبيق دوريًا، واحتفظ بأقل قدر لازم من بيانات الرسائل التي عالجتها."
+sourceHash: 2bda9d50affb3d61d0699b60768d5e820f56eac0
+---
+
+# السجلات والتدقيق
+
+يكتب open-wa وإضافاته السجلات في مجريَي الإخراج القياسي `stdout` والأخطاء القياسية `stderr` للعملية. يمكن لتطبيقك الاحتفاظ بسجلاته الخاصة أيضًا. هذان المصدران منفصلان، فتوجيه `stdout` إلى ملف لا يحفظ ما يكتبه مسجّل تطبيقك، ومسجّل التطبيق لا يلتقط مخرجات open-wa. حدّد أين ستسجّل كل حدث قبل وضع سياسة الاحتفاظ بالسجلات.
+
+## حفظ سجلات open-wa [#capture-open-was-logs]
+
+تحصل كل إضافة على مسجّل خاص بها، وتذهب سجلاتها إلى مجرى الإخراج نفسه.
+
+```ts
+init: async ({ logger }) => {
+  logger.info('Plugin initialized', { version: '1.0.0' });
+  logger.warn('API key is missing');
+  logger.error('Failed to connect', { code: 'ECONNREFUSED' });
+};
+```
+
+استخدم مدير العمليات لحفظ هذه المخرجات أو أعد توجيهها من سطر الأوامر.
+
+```bash
+mkdir -p ./logs
+npx @open-wa/wa-automate --session-id sales >> ./logs/open-wa.log 2>&1
+```
+
+أضف `--log-level debug` أو `--verbose` عند تشخيص مشكلة. أضف `--log-console` لتضمين مخرجات وحدة تحكم المتصفح.
+
+## تدوير ملفات سجلات التطبيق [#keep-rotating-application-logs]
+
+```bash
+npm install winston winston-daily-rotate-file
+```
+
+```ts
+import winston from 'winston';
+import DailyRotateFile from 'winston-daily-rotate-file';
+
+const rotate = new DailyRotateFile({
+  filename: './logs/app-%DATE%.log',
+  datePattern: 'YYYY-MM-DD',
+  maxFiles: '14d',
+  maxSize: '50m',
+  zippedArchive: true,
+});
+rotate.on('error', (error) => console.error('rotating log transport failed', error));
+
+const logger = winston.createLogger({ level: 'info', format: winston.format.json(), transports: [rotate] });
+
+client.onMessage((message) => {
+  logger.info('message.received', {
+    messageId: message.id,
+    chatId: message.chatId,
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+يسجّل هذا المثال المعرّفات وحقول التوجيه فقط. لا تضف نص الرسالة إلا إذا تطلب ذلك غرض محدد للعمل وسياسة الوصول إلى البيانات. عندما تكون المخرجات بصيغة JSON، يمكنك تصفية محتوى الملفات باستخدام `jq`.
+
+```bash
+jq 'select(.message == "message.received")' ./logs/app-*.log
+```
+
+## الاحتفاظ بسجل تدقيق مختصر [#store-a-minimal-audit-record]
+
+يمكنك استخدام SQLite للاحتفاظ بسجل صغير للمعرّفات والطوابع الزمنية من دون نسخ نصوص الرسائل.
+
+```ts
+import Database from 'better-sqlite3';
+
+const db = new Database('./logs/audit.sqlite');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS message_audit (
+    session_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, message_id)
+  )
+`);
+const insertAudit = db.prepare(
+  'INSERT OR IGNORE INTO message_audit (session_id, message_id, chat_id, observed_at) VALUES (?, ?, ?, ?)',
+);
+
+client.onMessage((message) => {
+  insertAudit.run('sales', message.id, message.chatId, Date.now());
+});
+```
+
+ثبّت المكتبة باستخدام `npm install better-sqlite3`. يوفّر هذا الجدول سجلًا لتطبيقك، لكنه لا يثبت الامتثال للمتطلبات التنظيمية. حدّد من يستطيع قراءة البيانات وحذفها ومدة الاحتفاظ بها. حدّد أيضًا ما إذا كنت بحاجة إلى وسيلة لكشف التلاعب أو إلى حفظ البيانات بأمر قانوني أو تخزينها في منطقة جغرافية محددة. لا تضع فيه رموز الوصول أو رموز QR أو بيانات اعتماد الجلسة أو النصوص الكاملة للرسائل.
+
+## حذف السجلات القديمة [#delete-old-records]
+
+شغّل مهمة دورية لحذف السجلات وفقًا لسياسة الاحتفاظ بالبيانات لديك.
+
+```ts
+const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+const result = db.prepare('DELETE FROM message_audit WHERE observed_at < ?').run(cutoff);
+console.info('expired audit rows removed', result.changes);
+```
+
+مدة التسعين يومًا في المثال ليست متطلبًا قانونيًا. اختر مدة تناسب البيانات التي تحتفظ بها والتزاماتك تجاه العملاء وطلبات الحذف.
+
+## استكشاف الأخطاء وإصلاحها [#troubleshooting]
+
+| المشكلة | ما يجب فحصه | الحل |
+| --- | --- | --- |
+| لا تظهر سجلات open-wa في الملف | نفّذ أمر إعادة التوجيه أعلاه وراجع `./logs/open-wa.log`. | تحقّق من مجلد العمل وصلاحيات الملف وكيفية التقاط مدير العمليات لمخرجات `stdout`. |
+| ملف السجل الدوري فارغ | `ls -lh ./logs; tail -n 50 ./logs/app-*.log` | تأكد من تثبيت `winston-daily-rotate-file` ومن أن التطبيق يستدعي المسجّل فعلًا. |
+| ظهور `rotating log transport failed` في `stderr` | تحدّد رسالة الخطأ المسار أو المشكلة في نظام الملفات. | صحّح ملكية المجلد أو وفّر مساحة على القرص، ثم أعد التشغيل. |
+| `Webhook delivery failed (attempt 1/4), retrying…` | لم تُرجع الخدمة المستقبِلة لإشعار webhook استجابة `2xx` في الوقت المحدّد. | اضبط الخدمة لتردّ بسرعة. راجع [استقبال إشعارات webhook](/docs/guides/receive-webhooks). |
+
+## مواضيع ذات صلة [#related]
+
+- [الأمان والنشر](/docs/operations/security-and-deployment)
+- [تخزين الوسائط في S3](/docs/guides/s3-media)
+- [استقبال إشعارات webhook](/docs/guides/receive-webhooks)

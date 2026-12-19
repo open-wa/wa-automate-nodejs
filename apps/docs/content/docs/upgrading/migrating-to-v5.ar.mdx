@@ -1,0 +1,442 @@
+---
+title: "الترقية من v4 إلى v5"
+description: "رقِّ تطبيق open-wa الحالي إلى v5. قارن أمثلة بدء التشغيل والإعدادات ومستمعي الأحداث والرسائل والمجموعات وEasy API قبل الترقية وبعدها."
+sourceHash: 16b5634f220045ce3e8bbfb558ce7b1e19df7c3f
+---
+
+# الترقية من v4 إلى v5
+
+يستخدم هذا الدليل Bun وTypeScript لنقل تطبيق قائم من v4 إلى v5. إذا كنت تنشئ تطبيقًا جديدًا، فاستخدم [أداة إنشاء المشاريع](/docs/getting-started/quickstart/generator-options).
+
+**لا يزال مسح رمز QR الطريقة الافتراضية لربط حساب واتساب.** افتح **الأجهزة المرتبطة** على هاتفك وامسح رمز QR المعروض في الطرفية. ويمكنك اختيار تسجيل الدخول برمز الربط.
+
+تغيّرت طريقة حفظ بيانات الدخول. يحفظ الإصدار الحالي من v5 ملف جلسة مشفّرًا بدلًا من الاحتفاظ بملف تعريف المتصفح كاملًا. احتفظ بهذا الملف لإعادة استخدام بيانات الدخول عند تشغيل التطبيق لاحقًا. عند الانتقال من v4، استخدم مجلدًا منفصلًا وامسح الرمز مرة واحدة لإنشاء ملف الجلسة الجديد الخاص بـ v5.
+
+أصبح v4 وما سبقه من الإصدارات القديمة. يعتمد open-wa على واتساب ويب الذي يتغيّر بشكل مستقل عن الحزمة المثبّتة لديك. قد يتوقف إصدار قديم عن إتمام المصادقة أو إرسال الرسائل أو استقبال الأحداث حتى لو لم تغيّر شيئًا في تطبيقك. تثبيت إصدار محدّد من الحزمة يُبقي تطبيقك على كود ذلك الإصدار فقط. لا يمكنك بهذه الطريقة تثبيت إصدار واتساب ويب أو ضمان استمرار التكامل في العمل. ينطبق ذلك أيضًا على إصدارات v5 الأقدم، لذا خطّط لتحديث open-wa بانتظام.
+
+تتطلّب الترقية تغييرات في الكود إلى جانب تعديل رقم الإصدار. بقيت بعض الدوال كما تعرفها، وتغيّرت مدخلات دوال أخرى أو نتائجها، ولا تتوفر بدائل مدعومة لبعض ميزات v4 حتى الآن. ابدأ بالتغييرات التالية، ثم راجع [القيود المعروفة](#known-gaps) قبل نقل أي سير عمل يعتمد على تلك الميزات.
+
+## ما الذي يجب تغييره؟ [#what-needs-to-change]
+
+ينطبق هذا الجدول على تطبيق يستورد `@open-wa/wa-automate` ويدير جلسة واتساب في متصفحه بنفسه. إذا كان تطبيقك يتصل بخادم منفصل، فراجع أيضًا [تغييرات Easy API وSocketClient](#migrate-easy-api-and-socketclient).
+
+| ما تستخدمه في v4 | ما عليك فعله في v5 |
+| --- | --- |
+| `import { create } from '@open-wa/wa-automate'` | أبقِ الاستيراد كما هو. تعيد `create()` عميلًا جاهزًا للمراسلة. لا حاجة إلى استبدالها بـ `createClient()`. |
+| `client.onMessage(callback)` و`client.onAnyMessage(callback)` | استمر في استخدام دالة رد النداء. حدّث أي كود يستخدم نتيجة التسجيل أو يزيل مستمعي الأحداث. |
+| `client.sendText(to, text)` | مرّر الوسيطات نفسها وعالج الاستثناء عند الفشل بدلًا من البحث عن النتيجة `false`. |
+| `client.kill()` | استخدم `client.stop()` لإغلاق المتصفح. |
+| `ConfigObject` أو `AdvancedConfig` | استخدم النوع `CreateOptions` للخيارات التي تمرّرها إلى `create()`. راجع جدول الإعدادات أدناه. |
+| `ev.on(...)` عند استيراد `ev` من الحزمة مباشرة | أبقِ الاستدعاء واستورد الكائن المشترك نفسه في كل ملف. |
+| `onAck((message) => ...)` | أبقِ دالة رد النداء التي تتلقى الرسالة بما فيها `message.id` و`message.ack` وتفاصيل الرسالة. |
+| البحث عن الحالة `CONNECTED` في `onStateChanged` | اقرأ حالة النواة باستدعاء `client.getState()` وتحقّق من أنها `READY`. |
+| `getGroupMembers()` و`getGroupMembersId()` | احتفظ بالدالتين. تعيد الأولى جهات الاتصال، وتعيد الثانية المعرّفات. |
+| الربط برمز QR | استمر في استخدامه. افتح **الأجهزة المرتبطة** على هاتفك وامسح رمز QR المعروض في الطرفية. |
+| ملف `.data.json` محفوظ من v4 أو سلسلة جلسة بترميز base64 | احتفظ بنسخة احتياطية. خصّص مجلدًا منفصلًا لجلسات v5 وامسح رمز QR لحفظ ملف الدخول الجديد. |
+
+## 1. تحديث الحزمة [#1-update-the-dependency]
+
+أوقف البوت القديم واحتفظ بنسخة احتياطية من إعداداته وبيانات جلساته. خصّص مجلدًا منفصلًا لبيانات جلسات v5 وامسح رمز QR لإعادة ربط الحساب. إذا شغّلت البوتين على المحادثات نفسها وفعّلت معالجات الرد في كليهما، فقد تصل الردود مرتين.
+
+بعد [تثبيت Bun](https://bun.sh/docs/installation)، شغّل الأمر التالي من مجلد تطبيقك الحالي.
+
+```bash
+bun add @open-wa/wa-automate@latest
+```
+
+لا تحتاج إلى تشغيل أداة إنشاء المشاريع على تطبيق قائم. إذا كان تطبيقك يعتمد مباشرة على حزم أخرى من `@open-wa`، فحدّثها أيضًا إلى إصدارات متوافقة من v5. لا توصل عميلًا بعيدًا من v4 بخادم من v5. يوضّح [دليل الحزم](/docs/concepts/packages) ما توفّره كل حزمة.
+
+استورد فقط ما تتيحه الحزمة عبر واجهتها العامة. استبدل أي استيراد من مسار داخلي مثل `@open-wa/wa-automate/dist/...` بنظيره العام. يسرد [مرجع العميل](/docs/reference/client) الأنواع والدوال العامة.
+
+## 2. الإبقاء على create وتحديث طريقة الإيقاف [#2-keep-create-and-update-shutdown]
+
+هذا مثال شائع لبوت يعمل على v4.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', multiDevice: true });
+
+await client.onMessage(async (message) => {
+  if (message.body === '!ping') {
+    await client.sendText(message.from, 'Pong!');
+  }
+});
+
+process.once('SIGINT', () => void client.kill());
+```
+
+في v5، يمكنك تشغيل البوت نفسه باستخدام ملف `index.ts` الكامل التالي.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+});
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.body !== '!ping') return;
+
+  try {
+    await client.sendText(message.from, 'Pong!');
+  } catch (error) {
+    console.error('Reply failed. Check the chat before retrying:', error);
+  }
+});
+
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+
+console.log('Ready. Send !ping to this account from another chat.');
+```
+
+شغّله بهذا الأمر.
+
+```bash
+bun run index.ts
+```
+
+يحفظ التطبيق ملف الجلسة الجديد في `./v5-sessions`، وهو مسار نسبي يبدأ من المجلد الذي تشغّل منه التطبيق. عند أول تشغيل، يظهر رمز QR. على iPhone، افتح واتساب وانتقل إلى **الإعدادات ← الأجهزة المرتبطة**. على Android، افتح قائمة واتساب واختر **الأجهزة المرتبطة**. اضغط على **ربط جهاز** ثم امسح رمز QR المعروض في الطرفية. بعد ظهور رسالة `Ready`، أرسل `!ping` من محادثة أخرى وانتظر الرد `Pong!`.
+
+بعد الربط، احتفظ بالملف `./v5-sessions/support.data.json`. أعد تشغيل التطبيق بمعرّف الجلسة نفسه ومن المجلد نفسه لاستعادة بيانات الدخول المحفوظة. لا تحتاج إلى مسح رمز QR عند كل إعادة تشغيل.
+
+تختار الدالة [`create()`](/docs/reference/create) مكتبة Puppeteer وتجهّز المتصفح المتوافق معها عند الحاجة، وتتولى الربط عبر الطرفية، وتكتمل عند جاهزية الجلسة. لا تحتاج إلى استدعاء `client.start()` بعدها. تجهيز المتصفح لا يثبّت مكتبات نظام التشغيل الناقصة. تغلق [`stop()`](/docs/reference/create#stop) المتصفح وتحتفظ ببيانات الدخول للتشغيل التالي من دون تسجيل الخروج من واتساب.
+
+استمر في استخدام `create()` للبوت. إذا أردت تمرير برنامج تشغيل المتصفح الخاص بك أو تنفيذ كل خطوة من خطوات بدء التشغيل بنفسك، فراجع [createClient وبرامج تشغيل المتصفح](/docs/concepts/create-client-and-drivers). لمتابعة بدء التشغيل، يمكنك الاشتراك في الأحداث عبر الكائن المشترك `ev` قبل استدعاء `create()`. راجع قسم [الأحداث العامة](#keep-the-global-ev-import) أدناه.
+
+## 3. مراجعة الإعدادات والجلسات المحفوظة [#3-review-configuration-and-saved-sessions]
+
+استخدم [`CreateOptions`](/docs/reference/create) مع `create()`. بقيت أسماء معظم خيارات v4 كما هي. راجع الخيارات التالية.
+
+| الإعداد | ما عليك فعله في v5 |
+| --- | --- |
+| `sessionId`، `headless`، `executablePath`، `chromiumArgs` | احتفظ بهذه الأسماء. |
+| `qrTimeout`، `authTimeout`، `oorTimeout` | احتفظ بها وحدّد القيم بالثواني. تضبط `create()` قيمة `qrTimeout` افتراضيًا على `0`، أي بلا مهلة نهائية لمسح الرمز. |
+| `linkCode`، `qrMax`، `licenseKey` | احتفظ بهذه الأسماء. |
+| `eventMode` | القيمة الافتراضية `true`، وبهذا تُمرَّر أحداث المستمعين المدعومة إلى `ev`. |
+| `multiDevice` | احذفه. لم يعد يحدّد طريقة المصادقة. |
+| `sessionDataPath` | حدّد مجلدًا أو مسار ملف `.data.json` لحفظ بيانات الدخول. |
+| `sessionData` | مرّر جلسة مشفّرة صدّرها v5 في صورة كائن أو JSON أو JSON بترميز base64. |
+| `userDataDir`، `ephemeral` | لا تعتمد عليهما لحفظ بيانات الدخول. يعاد إنشاء ملف تعريف المتصفح مع كل تشغيل. |
+| `skipSessionSave` | يعطّل حفظ ملف الجلسة محليًا ويتطلّب مخزنًا بعيدًا دائمًا. |
+| `sessionDataEncryptionKey`، `sessionDataEncryptionKeyFile` | يمكنك تحديد مفتاح خاص بك أو ملف مفتاح موصول بنظام الملفات. اختر أحدهما فقط. |
+| `onError`، `pQueueDefault` | عالج الأخطاء صراحةً ومرّر خيارات قائمة الانتظار إلى كل مستمع على حدة. |
+| `messagePreprocessor`، `preprocFilter` | استخدم `hooks.beforeEvent` للتصفية قبل توزيع الأحداث و`hooks.chatFilter.allow` لتحديد المحادثات المتاحة للإضافات. |
+
+### الاحتفاظ ببيانات الدخول للتشغيل لاحقًا [#keep-the-saved-login-for-later-runs]
+
+بعد الربط، يحفظ v5 بيانات الدخول في الملف `<sessionId>.data.json` داخل المجلد المحدد في `sessionDataPath`. في المثال السابق، يُحفظ الملف المشفّر `support.data.json` في `./v5-sessions`.
+
+أعد التشغيل بمعرّف الجلسة نفسه ومسار التخزين نفسه، واستخدم مفتاح التشفير نفسه إذا كنت قد حدّدت مفتاحًا خاصًا بك. تتيح بيانات الدخول المحفوظة لـ v5 إعادة الاتصال من دون مسح رمز QR مجددًا. إذا لم تحدّد مفتاحًا، تستخدم بيئة التشغيل إعدادات التشفير الافتراضية.
+
+ينشئ v5 ملف تعريف جديدًا للمتصفح ويستعيد بيانات الدخول من ملف الجلسة. لا تحتاج إلى الاحتفاظ بمجلد ملف تعريف المتصفح. احفظ ملف الجلسة في مساحة تخزين خاصة ودائمة لأنه يحتوي على بيانات اعتماد الحساب. تغلق [`stop()`](/docs/reference/create#stop) المتصفح من دون إلغاء ربط الحساب أو حذف بيانات الدخول المحفوظة.
+
+لا يمكن استعادة بيانات دخول v5 باستخدام ملف تعريف قديم أو ملف رموز مصادقة من v4. احتفظ بالبيانات القديمة كنسخة احتياطية واربط الحساب مرة واحدة من مجلد v5 المنفصل. ستحتاج إلى إعادة الربط إذا فُقد الملف الجديد أو تعذّر استخدامه أو ألغيت ربط الحساب.
+
+### إذا لم يظهر رمز QR [#if-no-qr-code-appears]
+
+إذا استعاد v5 بيانات دخول محفوظة، فلن تحتاج إلى مسح الرمز. إذا ظهرت رسالة `Bootstrap failed` عند بدء التشغيل، فقد تعثّر التطبيق قبل إتمام الربط. لا يزال الربط برمز QR متاحًا.
+
+قد يتسبب ملف جلسة غير صالح في ظهور الخطأ `PORTABLE_SESSION_PROVISION_FAILED` قبل ظهور رمز QR. استخدم مجلد v5 المنفصل الموضّح أعلاه لإبقاء الملفات القديمة خارج مسار بيانات الدخول الجديد.
+
+### تمرير الإعدادات إلى تطبيق يستخدم العميل المضمّن [#pass-configuration-to-an-embedded-application]
+
+تقرأ واجهة سطر الأوامر ملف `wa.config.ts` ومتغيرات البيئة `WA_*`. عند استدعاء `create()` من تطبيقك، لا تحمّل الدالة الإعدادات العامة من هذه المصادر. مرّر القيم التي يحتاج إليها التطبيق مباشرة. لمفاتيح تشفير الجلسات آلية خاصة لتحميل الأسرار. يمكن أيضًا قراءتها من `OPENWA_SESSION_DATA_ENCRYPTION_KEY` أو `WA_SESSION_DATA_ENCRYPTION_KEY` أو من المتغيرات المقابلة التي تنتهي بـ `_FILE`.
+
+```ts
+import { create, type CreateOptions } from '@open-wa/wa-automate';
+
+const options = {
+  sessionId: 'support',
+  sessionDataPath: './v5-sessions',
+  licenseKey: process.env.WA_LICENSE_KEY,
+} satisfies CreateOptions;
+
+const client = await create(options);
+```
+
+راجع [خيارات الجلسة وتسجيل الدخول](/docs/reference/create#session-and-login-options) و[دليل الإعدادات](/docs/guides/configuration-and-cli) لضبط إعدادات النشر. احذف القيم السرية من أي أمثلة تنسخها.
+
+## 4. تحديث مستمعي الأحداث ودوال المعالجة [#4-update-listeners-and-event-handlers]
+
+لا تزال الدالتان [`onMessage` و`onAnyMessage`](/docs/guides/messages#receive-messages) تمرّران الرسالة إلى دالة رد النداء. أبقِ شرط التحقّق من `fromMe` في دوال معالجة الردود حتى لا يردّ البوت على رسائله.
+
+تُعيد عملية التسجيل الآن كائنًا للتحكم في المستمع فورًا. لإلغاء هذا الاشتراك تحديدًا، استخدم `handle.off()` بدلًا من الاعتماد على النتيجة القديمة `Promise<Listener | boolean>` أو استدعاء `removeListener(SimpleListener.Message)`.
+
+```ts
+const subscription = client.onMessage((message) => {
+  console.log('Received message:', message.id);
+});
+
+// When this part of your application no longer needs the subscription:
+subscription.off();
+```
+
+لا حاجة إلى إضافة `await` عند التسجيل. مرّر [خيارات قائمة الانتظار](/docs/operations/best-practices#queue-your-work) إلى كل مستمع على حدة. لا تعتمد على خيار `pQueueDefault` من v4 لضبطها.
+
+### الاحتفاظ بالرسالة الكاملة عند تغيّر حالة التسليم [#keep-the-full-acknowledgement-message]
+
+يمكن لدالة معالجة إشعارات التسليم التي كتبتها في v4 الاستمرار في قراءة الرسالة.
+
+```ts
+const subscription = client.onAck((message) => {
+  console.log(message.id, message.ack, message.body);
+  if (message.sender) console.log('Sender:', message.sender.id);
+});
+```
+
+تتلقى دالة رد النداء نسخة من بيانات الرسالة المتاحة لحظة تغيّر حالة تسليمها. يحتفظ open-wa بنص الرسالة والمرسل والمحادثة وأي حقول إضافية متاحة من واتساب. لا يجلب الرسالة لاحقًا ولا يختزلها في معرّف وحالة فقط. قد تغيب بعض التفاصيل أثناء تحميل واتساب للرسالة. استخدم `subscription.off()` عندما تنتفي الحاجة إلى دالة المعالجة.
+
+إذا كنت قد عدّلت دالة رد النداء لاستقبال `{ messageId, ack }` في إصدارات v5 الأولى، فاستخدم `message.id` بدلًا من `messageId`. راجع [إشعارات التسليم](/docs/guides/messages#acknowledgements) لمعرفة حالات التسليم.
+
+### حالات الاتصال ودورة حياة النواة [#connection-states-describe-the-core-lifecycle]
+
+تمرّ نواة v5 بالحالات `STARTING` و`AUTHENTICATING` و`READY` و`DISCONNECTED` و`STOPPED`. اقرأ الحالة باستخدام `client.getState()`. لا يكفي وصول إشعار `CONNECTED` مباشرة من واتساب ويب للتأكّد من الجاهزية. لا تنقل استدعاءات `forceRefocus()` إلى الإصدار الجديد ما لم تجد لها بديلًا مدعومًا.
+
+```ts
+client.onStateChanged(() => {
+  const state = client.getState();
+  if (state === 'READY') console.log('WhatsApp is ready');
+  if (state === 'DISCONNECTED') console.warn('WhatsApp disconnected');
+});
+```
+
+تكتمل `create()` بعد بدء التشغيل، لذلك لا يرى المستمع الذي تضيفه بعدها إلا التغييرات اللاحقة في الحالة. إذا كنت بحاجة إلى رصد الانتقال الأول، فاشترك عبر `ev` المشترك قبل استدعاء `create()`. تغيّرت أيضًا [`onLogout`](/docs/sessions/session-events)، إذ تتلقى دالة رد النداء الآن `{ reason?, timestamp }` بدلًا من القيمة المنطقية الاختيارية في v4.
+
+### الإبقاء على استيراد الكائن العام ev [#keep-the-global-ev-import]
+
+تشترك جميع الملفات التي تستورد `ev` ضمن العملية نفسها في كائن واحد. سجّل المستمعين قبل استدعاء `create()` إذا كنت تحتاج إلى أحداث بدء التشغيل. يمكنك أيضًا استخدام هذا الكائن لتمرير أحداث تطبيقك بين الملفات.
+
+ضع المستمع في `events.ts`.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+ev.on('onAck.**', ({ data: message, sessionId }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+استورد الملف في `index.ts` قبل بدء التشغيل.
+
+```ts
+import './events';
+import { create, ev } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support', sessionDataPath: './v5-sessions' });
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+يطابق النمط `onAck.**` الاسم `onAck.<sessionId>.<instanceId>`. تمرّر الأسماء البديلة المدعومة لأحداث المستمعين بنية v4 نفسها `{ ts, sessionId, id, event, data }`. تستدعي الأسماء البديلة لأحداث دورة الحياة مثل `qr.**` و`linkCode.**` و`sessionData.**` المستمع بالوسيطات `(data, sessionId, namespace)`. يطابق `*` جزءًا واحدًا من الاسم، ويطابق `**` صفرًا أو أكثر من الأجزاء، بما في ذلك أنماط مثل `**.support`.
+
+تحتوي `sessionData` الآن على كائن الجلسة المشفّر بدلًا من حقول رموز المصادقة القديمة في v4. قيم QR سلاسل نصية لربط الحساب عبر واجهتك الخاصة. لا ترسل قيم QR أو بيانات الجلسة أو رموز الربط إلى سجلات مشتركة.
+
+يعطّل `eventMode: false` الأسماء البديلة التلقائية لـ SimpleListener، وتبقى أحداث دورة الحياة والأحداث المخصّصة متاحة. استخدم `client.events` لمتابعة تدفق الأحداث الأصلي لعميل واحد. استخدم `ev.off(name, callback)` لإلغاء اشتراك عام واحد. عند إيقاف جلسة ينقطع تمرير أحداثها من دون إزالة المستمعين العامّين التابعين لوحدة أخرى. راجع [أحداث الجلسة](/docs/sessions/session-events) لمعرفة أسماء الأحداث الأصلية والاشتراكات الاختيارية التي يرتبط عمرها بنطاق Effect.
+
+## 5. مراجعة بيانات الرسائل والمجموعات التي يقرأها التطبيق [#5-review-the-message-and-group-data-you-read]
+
+لا تحتاج إلى تغيير أسماء جميع حقول الرسالة. تحتفظ بنية الرسالة في v5 بالحقول `id` و`body` و`type` و`from` و`to` و`chatId` و`fromMe` و`isGroupMsg` و`sender` و`chat` و`timestamp` و`t`. راجع بالخصوص ما يفترضه الكود بشأن توافر الحقول الاختيارية والكائن الذي يتلقاه كل نوع من المستمعين.
+
+| البيانات المطلوبة في دالة المعالجة | ما تستخدمه في v5 |
+| --- | --- |
+| محتوى رسالة نصية | استخدم `message.body` عندما يكون `message.type === 'chat'`. لا يضمن مخطط v5 وجود الحقل المختصر القديم `text`. |
+| التعليق المرفق بملف وسائط | استخدم `message.caption ?? ''` لأن التعليق اختياري. |
+| المحادثة التي تريد الرد فيها | أعد استخدام `message.chatId` أو `message.from` من الرسالة الواردة كما هو. لا تُنشئ المعرّف من رقم الهاتف. |
+| صاحب الرسالة في المجموعة | راجع `message.author` أو `message.senderId` أو `message.sender.id`. لا تخلط بينها وبين معرّف محادثة المجموعة. |
+| تصنيفات جهات الاتصال أو أسماؤها الظاهرة | تعامل مع `sender.name` و`sender.pushname` ومصفوفات التصنيفات كحقول اختيارية. |
+| البيانات الوصفية للمجموعة | قد يغيب `message.chat.groupMetadata` أو تكون قيمته `null`. تحقّق منه قبل قراءة `subject` أو `participants`. |
+| بيانات جهة الاتصال في المحادثة | قد تكون قيمة `chat.contact` هي `null`. |
+
+يشرح [دليل الرسائل](/docs/guides/messages#message-object) و[دليل معرّفات المحادثات](/docs/guides/chatid-primer) هذه الحقول. احتفظ باللاحقة `@lid` في المعرّفات عندما يرسلها واتساب. لكل من معرّفات الرسائل وجهات الاتصال والمحادثات والمجموعات نوع مستقل في TypeScript. استخدم القيم التي تعيدها الواجهة البرمجية المعنيّة وتحقّق من أن القيم الواردة من الخارج تتوافق مع [مواصفات المعرّف](/docs/guides/chatid-primer) المناسب. تجنّب تحويل نوع كل سلسلة نصية إلى `any`.
+
+### الإبقاء على دالتَي جلب أعضاء المجموعة [#keep-the-two-group-member-methods]
+
+تؤدي كلتا الدالتين الوظيفة نفسها التي كانت تؤديها في v4.
+
+```ts
+const contacts = await client.getGroupMembers(groupId);
+for (const contact of contacts) {
+  console.log(contact.id, contact.name ?? contact.pushname ?? 'Unnamed contact');
+}
+
+const ids = await client.getGroupMembersId(groupId);
+```
+
+في هذا المثال، يمثّل `groupId` معرّف المجموعة الذي حصلت عليه عند البحث عن مجموعة أو إنشائها أو الانضمام إليها. تعيد `getGroupMembers()` مصفوفة من النوع `Contact[]`، وتعيد `getGroupMembersId()` مصفوفة من النوع `ContactId[]`. لا تحتاج إلى استدعاء `getContact()` لكل معرّف بنفسك. استخدم الدالة التي تعيد المعرّفات فقط للتحقّق من العضوية عندما لا تحتاج إلى تفاصيل جهات الاتصال. إذا تعذّر على واتساب تحديد جهة اتصال أحد الأعضاء، يفشل طلب جلب جهات الاتصال بدلًا من استبعاد العضو من النتيجة من دون تنبيه. راجع [مرجع المجموعات](/docs/reference/client/groups).
+
+إذا عدّلت كودك لاستخدام `getGroupMembers()` التي كانت تعيد المعرّفات في إصدارات v5 الأولى، فاستبدل هذا الاستدعاء بـ `getGroupMembersId()` لتستمر في تلقّي المعرّفات.
+
+تقبل الدوال `addParticipant` و`promoteParticipant` و`demoteParticipant` في العميل المضمّن في v5 معرّف جهة اتصال واحدة لكل استدعاء. إذا كنت تمرّر مصفوفة في v4، فاستخدم حلقة تكرار تستدعي الدالة لكل معرّف وعالج كل نتيجة على حدة. تقبل `removeParticipant` أيضًا معرّفًا واحدًا. لا يزال الحساب المتصل بحاجة إلى الصلاحيات المناسبة في المجموعة.
+
+## 6. استبدال الدوال التي تغيّرت أسماؤها ومعالجة النتائج الجديدة [#6-replace-renamed-methods-and-handle-changed-results]
+
+تخصّ هذه التغييرات العميل المضمّن. يفصل [مرجع الدوال](/docs/reference/client/client) بين أمثلة العميل المضمّن وSocketClient وEasy API لأن مدخلاتها ونتائجها قد تختلف.
+
+| الاستخدام في v4 | البديل أو الإجراء المطلوب في عميل v5 المضمّن |
+| --- | --- |
+| `getSessionId()` | اقرأ `client.sessionId`. |
+| `kill(reason)` | استدعِ [`stop(reason)`](/docs/reference/create#stop). يكتمل الاستدعاء من دون إعادة القيمة المنطقية السابقة. |
+| `logout(preserveSessionData)` | لا يوفّر العميل المضمّن دالة مماثلة لتسجيل الخروج. تغلق `stop()` المتصفح وتحتفظ ببيانات الدخول. لإلغاء ربط الجلسة، استخدم شاشة الأجهزة المرتبطة في واتساب. |
+| `getConnectionState()` | استخدم الدالة المتزامنة `getState()` لقراءة حالة دورة الحياة في v5. الدالة ذات الاسم القديم غير مدعومة. |
+| `getAllMessagesInChat(chatId, includeMe, includeNotifications)` | استخدم [`getAllMessages(chatId, includeMe, includeNotifications)`](/docs/reference/client/messages#getallmessages). |
+| `getAllChats(true)` | استدعِ `getAllChats()` ثم صفِّ النتائج. على سبيل المثال، استخدم `(chat.unreadCount ?? 0) > 0` لعرض المحادثات التي تتضمن رسائل غير مقروءة. لم تعد الدالة تقبل الوسيط المنطقي القديم. |
+| `archiveChat(chatId, true)` / `archiveChat(chatId, false)` | استدعِ [`archiveChat(chatId)` / `unarchiveChat(chatId)`](/docs/reference/client/chats#archivechat). |
+| `getProfilePicFromServer(contactId)` | استخدم [`getProfilePic(contactId)`](/docs/reference/client/contacts#getprofilepicture) في العميل المضمّن. |
+| `sendLocation(to, '51.5', '-0.1', label)` | مرّر الإحداثيات كأرقام كما في [`sendLocation(to, 51.5, -0.1, label)`](/docs/reference/client/messages#sendlocation). |
+| `sendImage(to, localPathOrUrl, filename, caption)` | استدعِ `sendImage(to, file, filename, { caption })`. يمكن أن يكون الملف مسارًا محليًا أو عنوان URL أو عنوان بيانات URL أو سلسلة بترميز base64 أو كائن `Buffer`. راجع [الوسائط](/docs/guides/media). |
+| `sendImageAsSticker(...)` | راجع [`sendSticker(...)`](/docs/reference/client/messages#sendsticker) التي تقبل بيانات ملصق مُجهّزة مسبقًا. لا تؤدي هذه الدالة وظيفة أداة تحويل الصور العامة القديمة. |
+| `decryptMedia(message)` المستوردة من الحزمة مباشرة | استخدم [`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) للحصول على عنوان بيانات URL أو `client.downloadMedia(message, path)` لحفظ البايتات. لا تعيد الدالة كائن `Buffer`. |
+| `sendText(...)` تعيد `false` عند الفشل | التقط الاستثناء [`SendTextError`](/docs/guides/messages#send-text-and-replies). عند النجاح، تعيد الدالة معرّف رسالة تحقّقت من صلاحيته. |
+
+### قد يتعذّر الجزم بنتيجة الإرسال عند حدوث خطأ [#a-send-failure-may-have-an-uncertain-outcome]
+
+استبدل تعليمات مثل `if (!await client.sendText(...)) retry()` بمعالجة صريحة للأخطاء. قد ينقطع الاتصال بالمتصفح بعد تقديم الرسالة للإرسال، لذلك قد تؤدي إعادة المحاولة من دون تحقّق إلى إرسال الرسالة مرتين.
+
+```ts
+import { SendTextError } from '@open-wa/wa-automate';
+
+// Inside your existing message handler:
+try {
+  const messageId = await client.sendText(message.from, 'Request received!');
+  console.log('Submitted:', messageId);
+} catch (error) {
+  if (error instanceof SendTextError && error.outcome === 'unknown') {
+    console.error('The send could not be confirmed. Check the chat before retrying.');
+  } else {
+    console.error('Send failed:', error);
+  }
+}
+```
+
+يؤكّد معرّف الرسالة تقديمها للإرسال فقط. لمعرفة ما إذا وصلت الرسالة أو قُرئت، استخدم إشعارات التسليم. ينطبق التغيير السابق في معالجة الأخطاء على `sendText`. لا تفترض أن جميع دوال الإرسال الأخرى تعيد النوع نفسه من النتائج.
+
+## ترقية Easy API وSocketClient [#migrate-easy-api-and-socketclient]
+
+إذا كان البوت يستخدم العميل المضمّن، فلا تحتاج إلى تحويله إلى عميل HTTP للترقية. يخصّ هذا القسم التطبيقات التي تتصل أصلًا بعملية open-wa منفصلة.
+
+### تشغيل خادم v5 [#start-the-v5-server]
+
+ابدأ من مجلد جديد حتى لا يقرأ v5 ملف جلسة قديمًا. حدّد اسم الجلسة صراحةً واختر عنوانًا خاصًا ليستمع عليه الخادم.
+
+```bash
+mkdir open-wa-v5
+cd open-wa-v5
+bunx --bun @open-wa/wa-automate@latest --session-id migration --host 127.0.0.1 --port 8080
+```
+
+افتح **الأجهزة المرتبطة** على هاتفك وامسح رمز QR المعروض في الطرفية. احتفظ بملف الجلسة الجديد واستخدم المجلد نفسه في مرات التشغيل اللاحقة. تسجيل الدخول برمز الربط اختياري.
+
+إذا كنت تحدّث خادمًا قائمًا، فراجع ملف `wa.config.ts` ومسار بيانات الجلسة ومفتاح API و[خيارات سطر الأوامر](/docs/guides/configuration-and-cli#command-line-flags) قبل تحويل الطلبات إلى الخادم الجديد. أكمل أولًا [خطوات الربط والتحقّق من الجاهزية](/docs/getting-started/quickstart). قبل المراسلة، يجب أن تظهر القيمتان `connected: true` و`session.ready: true` في استجابة `/health`. مجرّد استقبال الخادم طلبات HTTP لا يعني أن واتساب جاهز.
+
+### تحديث طلبات HTTP ومعالجة الاستجابات [#update-http-requests-and-response-handling]
+
+استخدم طريقة HTTP والمسار المحدّدين في [مستكشف API](http://localhost:8080/api-docs/) على الخادم الذي شغّلته. لا تفترض أن كل عملية تتطلّب طلب `POST` إلى مسار يقتصر على `/<method>`. على سبيل المثال، لإرسال نص استخدم `POST /api/messages/sendText` مع حقول مسمّاة. ستجد النتيجة داخل كائن الاستجابة.
+
+```ts
+// send.ts: run with bun run send.ts after replacing the recipient.
+const recipient = 'REPLACE_WITH_AN_EXISTING_CHAT_ID';
+if (recipient.startsWith('REPLACE_')) throw new Error('Set recipient first');
+
+const response = await fetch('http://127.0.0.1:8080/api/messages/sendText', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ to: recipient, content: 'Hello from v5!' }),
+});
+const result = await response.json();
+if (!response.ok || !result.success) {
+  throw new Error(`Send failed: ${JSON.stringify(result)}`);
+}
+console.log('Submitted:', result.data);
+```
+
+اختر محادثة يتوقّع فيها المستلم وصول الرسالة. إذا كان للخادم مفتاح API، فأرسله في ترويسة الطلب `X-API-Key`. يوضّح [مرجع sendText](/docs/reference/client/messages#sendtext) مواصفات الطلب البعيد. تنظيم مسارات HTTP ضمن نطاقات أسماء لا يتطلّب تغيير `client.sendText(...)` إلى `client.messages.sendText(...)` في العميل المضمّن.
+
+### استبدال آلية الاتصال البعيد القديمة [#replace-the-old-remote-transport]
+
+يستخدم [`SocketClient`](/docs/guides/socket-client) في v5 بروتوكول HTTP للأوامر وتقنية Server-Sent Events للأحداث. لم يعد الاتصال يعتمد على Socket.IO. حدّث قواعد الوكيل العكسي وأي كود مخصّص لـ Socket.IO بما يتوافق مع هذا التغيير.
+
+```bash
+bun add @open-wa/socket-client@latest
+```
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const client = await SocketClient.connect(
+  'http://127.0.0.1:8080',
+  process.env.WA_API_KEY,
+);
+
+client.socket.on('message.received', ({ message }) => {
+  console.log('Received message:', message.id);
+});
+
+process.once('SIGINT', () => client.close());
+process.once('SIGTERM', () => client.close());
+```
+
+في الاتصال البعيد، تجد الرسالة داخل الحقل `message` في بيانات الحدث. أما دالة رد النداء المسجّلة عبر `client.onMessage()` في العميل المضمّن فتتلقى الرسالة مباشرة.
+
+استخدم إصدارات متوافقة من الخادم والعميل. عند إغلاق التطبيق المتصل عن بُعد ينتهي اتصاله ويستمر متصفح واتساب في العمل على الخادم. إذا كنت تستخدم Webhook، فراجع [بنية الحدث](/docs/guides/receive-webhooks#the-envelope) في v5. تجد القيمة الخاصة بالحدث في `payload` والرسالة الواردة في `payload.message` بدلًا من الحقل `data` في v4. لم يعد الخيار `--webhook` يضبط إرسال الأحداث. حمّل الإضافة `@open-wa/integration-webhook` عبر `plugins` و`pluginConfig` في ملف الإعدادات كما يوضّح دليل [استقبال طلبات Webhook](/docs/guides/receive-webhooks).
+
+## الإبقاء على دوال الملفات والرسائل والمجموعات [#keep-the-file-message-and-group-methods]
+
+تحتفظ الدوال التالية في العميل بأسمائها من v4.
+
+| الدالة | سلوكها في عميل v5 |
+| --- | --- |
+| `sendFile(to, file, filename, options)` | تقبل مسار ملف أو عنوان URL أو عنوان بيانات URL أو سلسلة بترميز base64 أو كائن `Buffer`. ضع التعليق المرفق في `options.caption`. |
+| `sendFileFromUrl(to, url, filename, caption, headers)` | تنزّل الملف على الجهاز المضيف ثم ترسله بالطريقة نفسها التي تستخدمها `sendFile`. |
+| `editMessage(messageId, newContent)` | تعدّل رسالة أرسلها هذا الحساب. |
+| `react(messageId, emoji)` | تضيف تفاعلًا إلى رسالة. |
+| `getGroupInfo(groupId)` | تعيد اسم المجموعة ووصفها. قبل قراءة النتيجة، تحقّق مما إذا كانت الدالة قد أعادت رسالة خطأ نصية. |
+| `setGroupTitle(groupId, title)` | تغيّر اسم المجموعة. |
+| `setGroupDescription(groupId, description)` | تغيّر وصف المجموعة. |
+| `onParticipantsChanged(groupId, callback)` | تشترك في أحداث تغيّر العضوية في مجموعة واحدة. استخدم `handle.off()` لإلغاء الاشتراك. |
+| `onGlobalParticipantsChanged(callback)` | تشترك في أحداث تغيّر العضوية في جميع مجموعات الجلسة. |
+
+تظل الحقول `who` و`chat` و`action` و`by` من v4 متاحة لدوال رد النداء الخاصة بالأعضاء، ويضاف إليها `groupId` و`participantIds`. يمكنك متابعة التغيير نفسه عبر الحدث `group.participants.changed.global` في `client.events` أو الأسماء البديلة لأحداث المستمعين عبر `ev` المشترك.
+
+## القيود المعروفة [#known-gaps]
+
+لم تتوفر بعد بدائل في v5 لكل ميزات v4. تنطبق القيود التالية على عميل v5. ظهور اسم دالة أو حدث في أحد المخططات لا يعني أن العميل يدعمه.
+
+| الميزة التي قد يعتمد عليها تطبيقك | القيود في v5 |
+| --- | --- |
+| دوال المجموعات الأخرى | لا يوفّر `Client` المضمّن الدالة `getGroupAdmins`. |
+| إشعارات الإضافة إلى مجموعة | لا يوفّر العميل المضمّن الدالة المختصرة `onAddedToGroup`. يمكنك استخدام الحدث الاختياري `group.addedToGroup` عبر `client.events` للحصول على `groupId` فقط، من دون كائن المحادثة الكامل الذي كان متاحًا في v4. |
+| إشعارات حذف الرسائل | تطرح `onMessageDeleted` خطأً يفيد بأن المستمع غير مدعوم. |
+| مستمعو الأحداث الآخرون في v4 | لا يوفّر العميل دوال للاستماع إلى أحداث البطارية والتفاعلات والتصنيفات والتجارة. استخدم `onPollVote` للاستطلاعات و`onIncomingCall` و`onCallState` للمكالمات. |
+| إعدادات المحادثات وتشخيص الجلسات | تطرح الدوال `pinChat` و`unpinChat` و`muteChat` و`unmuteChat` و`getBlockedContacts` و`getCommonGroups` و`getConnectionState` و`getFeatures` و`getProcessStats` خطأً يفيد بأن الدالة غير مدعومة. |
+| دوال الأزرار والقوائم المساعدة في v4 | لا يوفّر العميل الدالتين `sendAdvancedButtons` و`sendListMessage`. استخدم [`sendInteractive`](/docs/guides/interactive-messages) التي تتطلّب ترخيصًا. |
+| تكاملات سطر الأوامر القديمة | تكتفي الخيارات `--webhook` و`--ready-webhook` و`--tunnel` وخيارات Chatwoot وTwilio وBotPress القديمة بعرض تحذير. حمّل إضافتَي Webhook وChatwoot من ملف الإعدادات. |
+
+حدّد أي ميزة غير مدعومة يعتمد عليها سير عمل أساسي قبل نقله. العودة إلى v4 لا تضمن التوافق، فقد تؤثّر تغييرات واتساب ويب نفسها في ذلك الإصدار القديم. أبلغ عن العملية الناقصة بالتحديد في [صفحة المشكلات](https://github.com/open-wa/wa-automate-nodejs/issues) واذكر الإصدار المثبّت لديك وما إذا كنت تستخدم العميل المضمّن أو Easy API. لا ترفق ملفات الجلسات أو رموز QR أو مفاتيح API أو محتوى الرسائل الخاصة.
+
+## قبل تحويل تطبيقك إلى الإصدار الجديد [#before-switching-your-application-over]
+
+أكمل الترقية باستخدام خطوات العمل الفعلية في تطبيقك.
+
+1. **شغّل الجلسة ثم أعد تشغيلها.** اربط الحساب في v5، ثم أوقف الجلسة وأعد تشغيلها بمعرّف الجلسة وملفها نفسيهما وبمفتاح التشفير نفسه إن كنت قد حدّدته. تأكّد من أن واتساب يستعيد الجلسة.
+2. **استقبل رسالة وأرسل ردًا.** تأكّد من وصول الرد في محادثة المستلم. راجع المعرّفات والحقول الاختيارية التي تعتمد عليها دالة المعالجة.
+3. **جرّب الميزات التي تستخدمها.** اختبر عمليات المجموعات والوسائط وإشعارات التسليم والطلبات البعيدة والتكاملات بحسب ما يستخدمه تطبيقك. نجاح الرد النصي وحده لا يؤكّد توافر تلك الميزات.
+4. **حوّل الطلبات بعد التأكّد من عمل البدائل.** أوقف دوال معالجة الردود القديمة ووجّه الطلبات إلى خادم v5. احتفظ بنسخة احتياطية من الإعدادات وملف تعريف المتصفح القديمين للرجوع إليها عند تشخيص المشكلات. احتفظ بملف الجلسة الجديد في مكان منفصل.
+
+تابع التغييرات اللاحقة في [ملاحظات الإصدارات على GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
