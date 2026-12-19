@@ -1,0 +1,238 @@
+---
+title: "نشر إضافة"
+description: "جهّز الإضافة كحزمة وحدّد إصدارها وانشرها على npm ليتمكن الآخرون من تحميلها."
+sourceHash: 725d78f54de8d12b55dcf66c31df784278fc2b93
+---
+
+# نشر إضافة
+
+جهّز إضافتك كوحدة npm ليتمكن المستخدمون من تثبيتها وتحميلها من إعدادات open-wa.
+
+## كيفية مشاركة إضافة [#how-to-share-a-plugin]
+
+<Callout type="info">
+**لا يوجد متجر عام للإضافات.** لمشاركة إضافة، انشرها كحزمة npm يستطيع المستخدمون تثبيتها وتحميلها.
+</Callout>
+
+اتبع هذه الخطوات.
+
+1. ابنِ إضافتك كحزمة npm.
+2. انشرها على npm أو في سجل خاص.
+3. يثبّتها المستخدمون عبر `npm install` أو `pnpm add`.
+4. يحمّلها المستخدمون عبر مصفوفة `plugins` في `wa.config.js`.
+
+## بنية الحزمة [#package-structure]
+
+### package.json [#packagejson]
+
+```json
+{
+  "name": "@myorg/my-plugin",
+  "version": "1.0.0",
+  "description": "A plugin that does X",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  }
+}
+```
+
+### الحقول الرئيسية [#key-fields]
+
+- **`name`** استخدم اسمًا ضمن نطاق، مثل `@myorg/my-plugin`، لتقليل احتمالات تعارض الأسماء.
+- **`main`** حدّد نقطة دخول الحزمة للأدوات التي تقرأ هذا الحقل القديم.
+- **`exports`** عرّف نقطة دخول ESM وتصريحات الأنواع. أضف مدخل `require` إذا كنت تدعم مستخدمي CommonJS.
+- **`types`** حدّد لمستخدمي TypeScript مسار تصريحات الأنواع المولّدة.
+- **`files`** انشر فقط الملفات التي يحتاجها المستخدمون، مثل محتوى `dist`.
+- **`peerDependencies`** حدّد إصدارات SDK التي تدعمها إضافتك.
+
+### ترجمة كود TypeScript [#typescript-compilation]
+
+ترجم كود الإضافة قبل نشرها.
+
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true
+  },
+  "include": ["src"]
+}
+```
+
+## إدارة الإصدارات [#versioning]
+
+### الترقيم الدلالي للإصدارات [#semantic-versioning]
+
+اتبع نظام semver بالصيغة `MAJOR.MINOR.PATCH`.
+
+- **MAJOR** للتغييرات التي تكسر التوافق، مثل إزالة نقطة ربط أو تغيير حقل إلزامي في الإعدادات.
+- **MINOR** للميزات المتوافقة مع الإصدارات السابقة، مثل إضافة حقل اختياري للإعدادات.
+- **PATCH** للإصلاحات المتوافقة مع الإصدارات السابقة.
+
+### التوافق مع إصدارات open-wa [#compatibility-with-open-wa-versions]
+
+اذكر إصدارات open-wa التي تتوافق معها إضافتك.
+
+```json
+{
+  "peerDependencies": {
+    "@open-wa/plugin-sdk": ">=5.0.0 <6.0.0"
+  },
+  "engines": {
+    "node": ">=22.21.1"
+  }
+}
+```
+
+### إبلاغ المستخدمين بالتغييرات التي تكسر التوافق [#communicating-breaking-changes]
+
+عند نشر إصدار رئيسي، أدرج تعليمات الانتقال في ملف README وسجل التغييرات. إذا كنت تخطّط لإزالة ميزة، فأعلن عن إيقاف دعمها مسبقًا وأمهل المستخدمين وقتًا للانتقال متى أمكن.
+
+## شرح طريقة تحميل الإضافة للمستخدمين [#telling-users-how-to-load-it]
+
+### التثبيت [#installation]
+
+```bash
+npm install @myorg/my-plugin
+# or
+pnpm add @myorg/my-plugin
+```
+
+### الإعداد [#configuration]
+
+وثّق بدقة ما يحتاج المستخدمون إلى إدراجه في `wa.config.mjs`.
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    '@myorg/my-plugin',
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // Document each field here
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      enabled: true,
+    },
+  },
+};
+```
+
+استخدم اسم الحزمة في `plugins`. يجب أن يطابق المفتاح في `pluginConfig` قيمة `meta.name` الخاصة بالإضافة.
+
+## توثيق الإضافة [#documenting-your-plugin]
+
+### قالب README [#readme-template]
+
+يجب أن يشتمل ملف README الخاص بالإضافة على العناصر التالية.
+
+````markdown
+# @myorg/my-plugin
+
+Brief description of what the plugin does.
+
+## Installation
+
+```bash
+npm install @myorg/my-plugin
+```
+
+## Configuration
+
+Add to your `wa.config.mjs`:
+
+```js
+export default {
+  plugins: ['@myorg/my-plugin'],
+  pluginConfig: {
+    'my-plugin': {
+      // necessary: Description
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+      // optional: Description (default: value)
+      optionName: 'default',
+    },
+  },
+};
+```
+
+### Configuration Options
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| apiKey | string | Yes | - | Your API key |
+| optionName | string | No | "default" | Description |
+
+## Features
+
+- Feature 1
+- Feature 2
+
+## Troubleshooting
+
+### Common issue 1
+Solution...
+
+### Common issue 2
+Solution...
+````
+
+## فحص الحزمة محليًا قبل النشر [#check-the-published-package-locally]
+
+### تحميل نسخة من الحزمة مبنية محليًا [#load-a-local-package-build]
+
+اختبر الحزمة محليًا قبل نشرها على npm.
+
+```js
+// wa.config.mjs
+export default {
+  plugins: [
+    new URL('./path/to/my-plugin/dist/index.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'my-plugin': {
+      // test config
+    },
+  },
+};
+```
+
+### استخدام جلسة باسم محدّد [#use-a-named-session]
+
+استخدم جلسة باسم محدّد عند تجربة الإضافة.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id plugin-test
+```
+
+### التوافق مع تعدّد الجلسات [#multi-session-compatibility]
+
+إذا كانت إضافتك تخزّن بيانات تخصّ كل جلسة، فشغّل جلستين باسمين مختلفين وتحقق من أن كل نسخة من الإضافة تقرأ بيانات جلستها وتكتب فيها وحدها.
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** لمعرفة نقاط الربط المتاحة.
+- **[نموذج أمان الإضافات](/docs/plugins/security-model)** لفهم صلاحيات الإضافات وكيفية عزلها.

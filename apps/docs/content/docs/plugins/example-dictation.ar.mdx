@@ -1,0 +1,263 @@
+---
+title: "مثال على تحويل الرسائل الصوتية إلى نص"
+description: "أنشئ إضافة تتعرّف على الرسائل الصوتية وترسل الصوت إلى خدمة تحويل الكلام إلى نص ثم تردّ بالنص."
+sourceHash: f49019f6441fa3c1ecf02d5a5617a840989cd51b
+---
+
+# مثال على تحويل الرسائل الصوتية إلى نص
+
+ينشئ هذا المثال إضافة تستمع إلى الرسائل الصوتية الواردة عبر واتساب. ترسل الإضافة الصوت بعد فك تشفيره إلى واجهة OpenAI لتحويل الكلام إلى نص، ثم ترسل النص إلى صاحب الرسالة.
+
+## التعرّف على الرسائل الصوتية [#detect-voice-notes]
+
+تتميّز الرسائل الصوتية الواردة بالخصائص التالية.
+
+```ts
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+'message.received': async ({ message, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  logger.info('Voice note received');
+}
+```
+
+## فك تشفير الوسائط [#decrypt-media]
+
+تعيد `client.decryptMedia` الوسائط بعد فك تشفيرها على شكل عنوان بيانات URL. فكّ ترميز محتواه من base64 قبل رفع الصوت.
+
+```ts
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+'message.received': async ({ message, client, logger }) => {
+  const voiceNote = getVoiceNote(message);
+
+  if (!voiceNote) return;
+
+  try {
+    const mediaData = await client.decryptMedia(message);
+    // mediaData is a data:audio/ogg;base64,... URL.
+    logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+  } catch (error) {
+    logger.error('Failed to decrypt media', { error: errorMessage(error) });
+  }
+}
+```
+
+## استدعاء واجهة تحويل الكلام إلى نص [#call-the-transcription-api]
+
+أرسل الصوت إلى خدمة تحويل الكلام إلى نص. يستخدم هذا المثال نقطة النهاية المخصّصة لذلك في OpenAI.
+
+```ts
+async function transcribe(audioDataUrl: string, apiKey: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+```
+
+## الإضافة كاملة [#complete-plugin]
+
+```ts
+// src/voice-transcriber.ts
+import { createPlugin, z } from '@open-wa/plugin-sdk';
+
+type VoiceNoteMessage = {
+  type: 'audio';
+  mimetype: string;
+  from: string;
+  id: string;
+};
+
+function getVoiceNote(message: unknown): VoiceNoteMessage | null {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as {
+    type?: unknown;
+    mimetype?: unknown;
+    from?: unknown;
+    id?: unknown;
+  };
+
+  if (candidate.type !== 'audio') return null;
+  if (typeof candidate.mimetype !== 'string' || !candidate.mimetype.includes('ogg')) return null;
+  if (typeof candidate.from !== 'string' || typeof candidate.id !== 'string') return null;
+
+  return {
+    type: 'audio',
+    mimetype: candidate.mimetype,
+    from: candidate.from,
+    id: candidate.id,
+  };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'STT API key is required'),
+  language: z.string().default('en'),
+  enabled: z.boolean().default(true),
+});
+
+async function transcribe(audioDataUrl: string, apiKey: string, language: string): Promise<string> {
+  const match = /^data:([^;,]+);base64,(.+)$/.exec(audioDataUrl);
+  if (!match) throw new Error('Decrypted media was not a base64 data URL');
+
+  const [, mimeType, encodedAudio] = match;
+  const audioBuffer = Buffer.from(encodedAudio, 'base64');
+  const formData = new FormData();
+  formData.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'audio.ogg');
+  formData.append('model', 'whisper-1');
+  formData.append('language', language);
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`STT API error: ${response.status} ${response.statusText}`);
+  }
+
+  const result = await response.json() as { text?: unknown };
+
+  if (typeof result.text !== 'string') {
+    throw new Error('STT API response did not include text');
+  }
+
+  return result.text;
+}
+
+export default createPlugin({
+  meta: { name: 'voice-transcriber' },
+  configSchema,
+  init: async ({ events, logger, config, client }) => {
+    if (!config.enabled) {
+      logger.info('Voice transcriber disabled');
+      return;
+    }
+
+    logger.info('Voice transcriber loaded');
+
+    events.on('message.received', async ({ message }) => {
+      const voiceNote = getVoiceNote(message);
+
+      if (!voiceNote) return;
+
+      try {
+        const mediaData = await client.decryptMedia(message);
+        logger.info('Media decrypted', { hasMedia: mediaData.startsWith('data:') });
+
+        const transcription = await transcribe(mediaData, config.apiKey, config.language);
+        logger.info('Transcription complete', { length: transcription.length });
+
+        await client.reply(voiceNote.from, transcription, voiceNote.id);
+      } catch (error) {
+        logger.error('Transcription failed', { error: errorMessage(error) });
+      }
+    });
+  },
+});
+```
+
+## ترجمة الكود وتحميل الإضافة [#compile-and-load-it]
+
+استخدم إعدادات TypeScript الموضّحة في [نشر إضافة](/docs/plugins/publishing) لترجمة `src/voice-transcriber.ts` إلى `dist/voice-transcriber.js`. احفظ الإعدادات التالية في ملف `wa.config.mjs` بجوار المجلدين `src` و`dist`.
+
+```js
+export default {
+  plugins: [
+    new URL('./dist/voice-transcriber.js', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'voice-transcriber': {
+      apiKey: process.env.STT_API_KEY,
+      language: 'en',
+      enabled: true,
+    },
+  },
+};
+```
+
+ابدأ جلسة باسم محدّد باستخدام هذه الإعدادات.
+
+```bash
+npx @open-wa/wa-automate --config ./wa.config.mjs --session-id dictation-test
+```
+
+أرسل رسالة صوتية بصيغة OGG إلى الحساب المتصل. تردّ الإضافة بالنص الذي استخرجته من التسجيل. إذا لم يصل الرد، فراجع سجلات Easy API وتأكّد من ضبط `STT_API_KEY`.
+
+## الأخطاء المحتملة [#what-can-go-wrong]
+
+يسجّل المثال الأخطاء لكل رسالة على حدة ويواصل معالجة الأحداث التالية.
+
+- **فشل فك التشفير** يسجّل الخطأ ويتخطّى الرسالة.
+- **فشل استدعاء API** يسجّل الخطأ ويتخطّى الرسالة.
+- **نص فارغ** يرسل الرد حتى لو أعادت الواجهة نصًا فارغًا.
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[مرجع PluginClient](/docs/plugins/plugin-client)** للاطّلاع على دوال العميل المتاحة.
+- **[أنماط التكامل مع واجهات API الخارجية](/docs/plugins/external-api-patterns)** لاستدعاء خدمات خارجية.

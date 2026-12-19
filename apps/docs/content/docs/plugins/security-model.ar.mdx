@@ -1,0 +1,284 @@
+---
+title: "نموذج أمان الإضافات"
+description: "حدّد ما إذا كان تحميل الإضافة آمنًا وما يمكنها الوصول إليه وكيف تحمي أسرارها من الظهور في السجلات والكود المصدري."
+sourceHash: e8d80dcd7b33fc0d8a333fbf950b5438cc29ccc4
+---
+
+# نموذج أمان الإضافات
+
+تُحمَّل الإضافات كوحدات JavaScript داخل عملية Node.js التي تشغّل open-wa، وتعمل بصلاحيات تلك العملية على نظام التشغيل. لا توفّر SDK بيئة معزولة لنظام الملفات أو الشبكة أو العمليات، لذا راجع الإضافة وتبعياتها قبل تحميلها.
+
+## قيود واجهة API [#api-restrictions]
+
+### لا يمكن للإضافات بثّ الأحداث عبر واجهة الأحداث [#plugins-cant-emit-events]
+
+يتيح الكائن `events` الذي تتلقّاه `init()` الدوال `on()` و`once()` و`off()` ولا يتضمن دالة `emit()`. يحدّ ذلك من الوصول عبر هذا الكائن، لكن بإمكان كود الإضافة استيراد وحدات Node.js واستخدام الإمكانات الأخرى للعملية المضيفة.
+
+```ts
+// This is NOT possible:
+events.emit('custom.event', data); // No emit method exists
+```
+
+### الأحداث الداخلية والحساسة [#internal-and-sensitive-events]
+
+تفحص البوابة البيانات الوصفية للأحداث التي سجّلها المضيف. إذا حاولت إضافة الاشتراك في حدث يحمل التصنيف `internal` أو `sensitive`، تتجاهل البوابة الطلب وتسجّله. تعتمد السياسة على البيانات الوصفية ولا تحظر كل الأسماء التي تبدأ ببادئة معيّنة. تمرّر البوابة أسماء الأحداث غير المعروفة إلى باعث الأحداث الأساسي، لذا لا تعتمد عليها لعزل الكود أو لضبط صلاحيات أي كود قد تشغّله.
+
+### لا تتيح SDK الوصول المباشر إلى المتصفح [#no-direct-browser-access-through-the-sdk]
+
+يتضمن `PluginInput` **وسيطًا للعميل** ولا يمنحك مقبضًا للمتصفح أو لبروتوكول CDP. يستدعي العميل دوال عميل الجلسة المتصلة. تمرّر `ask(method, args)` أي اسم دالة ولا تفرض قائمة سماح. لا توفّر واجهة العميل دوال لتنفيذ المهام التالية.
+
+- تنفيذ أوامر CDP.
+- تعديل شجرة DOM للمتصفح مباشرةً.
+- الوصول المباشر إلى ملفات تعريف الارتباط أو مساحة تخزين المتصفح.
+- تشغيل سكربتات داخل صفحة واتساب ويب.
+
+## ما لا تعزله SDK [#what-the-sdk-does-not-isolate]
+
+يشغّل الاستيراد الديناميكي `import()` في Node كود المستوى الأعلى للإضافة ودالة `init()` داخل العملية المضيفة. تحدّد بوابة الأحداث ووسيط العميل واجهات SDK المتاحة، ولا يقيّدان عمليات استيراد Node.js أو صلاحيات الإضافة في نظام التشغيل.
+
+راجع الكود المصدري للإضافة وتبعياتها غير المباشرة والصلاحيات التي تطلبها قبل التثبيت. إذا كان عليك التعامل مع الكود على أنه غير موثوق، فشغّله في خدمة تُدار بصورة منفصلة واعزله على مستوى نظام التشغيل أو الحاوية. تواصل مع الخدمة عبر واجهة API خارجية. اضبط هذا العزل في بيئة النشر، فالمشروع open-wa لا يوفّر بيئة معزولة للإضافات.
+
+## ما تستطيع الإضافات فعله [#what-plugins-can-do]
+
+### الاشتراك في الأحداث التي تسمح بها البوابة [#subscribe-to-events-the-gateway-allows]
+
+```ts
+events.on('message.received', (payload) => { ... });
+events.once('client.ready', () => { ... });
+```
+
+### استدعاء دوال واتساب عبر وسيط العميل [#call-whatsapp-methods-through-the-client-proxy]
+
+تستدعي الدوال المختصرة و`ask()` دوال الجلسة المتصلة.
+
+```ts
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.ask('getAllChats');
+```
+
+### تسجيل مسارات HTTP [#mount-http-routes]
+
+```ts
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/health', (c) => c.json({ ok: true }));
+    return app;
+  },
+})
+```
+
+يسجّل المضيف تطبيق Hono الذي تعيده الإضافة على المسار `/plugins/<name>/`.
+
+### تعريف أدوات الذكاء الاصطناعي [#declare-ai-tools]
+
+```ts
+init: async () => ({
+  tool: {
+    myTool: {
+      description: 'Does something useful',
+      args: { input: z.string() },
+      execute: async (args, ctx) => { ... },
+    },
+  },
+})
+```
+
+يعرّف هذا المثال أداة ضمن نقاط ربط الإضافة. لا تتيح نقطة نهاية MCP الحالية الأدوات التي تعرّفها الإضافات. راجع [أدوات الذكاء الاصطناعي](/docs/plugins/ai-tools) لمعرفة متطلبات التكامل مع المضيف.
+
+### إضافة صفحات إلى لوحة التحكم [#add-dashboard-pages]
+
+```ts
+init: async () => ({
+  pages: [{ path: '/', title: 'Status', icon: '📊' }],
+})
+```
+
+تقرأ لوحة التحكم هذه التعريفات من ملف تعريف الإضافة وتعرض صفحة الحالة القياسية للإضافة. لا تمنح هذه التعريفات الإضافة مكوّن React مخصّصًا أو عملية منفصلة.
+
+## التحقّق من الإعدادات [#config-validation]
+
+### آلية العمل [#how-it-works]
+
+إذا أدرجت `configSchema` في تعريف إضافتك، يتحقّق المضيف من الإعدادات **قبل** استدعاء `init()`.
+
+```ts
+export default createPlugin({
+  meta: { name: 'my-plugin' },
+  configSchema: z.object({
+    apiUrl: z.string().url(),
+    apiKey: z.string().min(1),
+  }),
+  init: async ({ config }) => {
+    // config is guaranteed to match the schema
+  },
+});
+```
+
+### عند فشل التحقّق [#if-validation-fails]
+
+- **لن تُسجَّل الإضافة**.
+- يُسجَّل خطأ يوضّح تفاصيل الإخفاق.
+- أثناء إنشاء العميل، يوقف خطأ التسجيل إعداد الإضافات وبدء تشغيل العميل. لا يتخطّى المضيف الحالي الإضافة غير الصالحة لمتابعة بقية القائمة.
+
+### التعامل مع الإعدادات الناقصة [#handling-missing-config-gracefully]
+
+استخدم القيم الافتراضية والحقول الاختيارية في Zod.
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url().default('https://api.example.com'),
+  apiKey: z.string().optional(),
+  retries: z.number().int().positive().default(3),
+});
+```
+
+إذا كان `apiKey` اختياريًا، فيجب أن تقبل إضافتك القيمة `undefined`.
+
+```ts
+init: async ({ config }) => {
+  if (!config.apiKey) {
+    logger.warn('No API key configured, some features will be disabled');
+  }
+}
+```
+
+## إدارة الأسرار [#secret-management]
+
+### متغيرات البيئة [#environment-variables]
+
+ارجع إلى متغيرات البيئة في ملف `wa.config.js`.
+
+```js
+// wa.config.js
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+### قراءة القيم من ملف `.env` [#read-values-from-a-env-file]
+
+إذا كان تطبيقك يحمّل القيم باستخدام dotenv، فاحتفظ بها في ملف `.env` في المجلد الرئيسي للمشروع.
+
+```
+MY_PLUGIN_API_KEY=sk-abc123...
+```
+
+يمكن لملف الإعدادات قراءة القيم من `process.env`، الذي يتلقّى قيم `.env` إذا كانت بيئتك تحمّلها.
+
+### هل تُسجَّل قيم الإعدادات؟ [#are-config-values-logged]
+
+**لا** تُسجَّل قيم إعدادات الإضافة تلقائيًا. لكن إذا سجّلت الإضافة كائن الإعدادات مباشرةً، فستظهر الأسرار في السجلات. أخفِ قيم الحقول الحساسة دائمًا.
+
+```ts
+// BAD: logs the API key
+logger.info('Config loaded', { config });
+
+// GOOD: logs only non-sensitive fields
+logger.info('Config loaded', { apiUrl: config.apiUrl, hasKey: !!config.apiKey });
+```
+
+### التحقّق من وجود مفاتيح API [#validating-api-keys-are-present]
+
+```ts
+const configSchema = z.object({
+  apiKey: z.string().min(1, 'API key is required'),
+});
+```
+
+يفشل التحقّق مع ظهور رسالة خطأ واضحة إذا كان المفتاح مفقودًا أو فارغًا.
+
+### هل يمكن استبدال المفاتيح من دون إعادة التشغيل؟ [#rotating-keys-without-restart]
+
+حاليًا، يجري التحقّق من الإعدادات مرة واحدة عند تهيئة الإضافة. لاستبدال المفاتيح، اتبع هذه الخطوات.
+
+1. حدّث متغير البيئة أو ملف الإعدادات.
+2. أعد تشغيل الجلسة.
+3. تُحمَّل الإضافة مجددًا بالمفتاح الجديد.
+
+## أنماط معالجة الأخطاء [#error-handling-patterns]
+
+### أخطاء API مثل تجاوز حدود المعدّل وانتهاء المهلة والرمز 401 [#api-failures-rate-limits-timeouts-401]
+
+```ts
+'message.received': async ({ message }) => {
+  try {
+    const result = await fetchExternalAPI(message);
+  } catch (error) {
+    if (error.status === 429) {
+      logger.warn('Rate limited, will retry', { retryAfter: error.retryAfter });
+      // Queue for retry
+    } else if (error.status === 401) {
+      logger.error('Invalid API key');
+      // Notify admin or disable feature
+    } else {
+      logger.error('API call failed', { error: error.message });
+      // Continue processing other messages
+    }
+  }
+}
+```
+
+### أخطاء الشبكة [#network-errors]
+
+```ts
+try {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+} catch (error) {
+  if (error.name === 'TimeoutError') {
+    logger.warn('Request timed out');
+  } else if (error.code === 'ECONNREFUSED') {
+    logger.error('Connection refused');
+  }
+}
+```
+
+### الرسائل ذات البنية غير الصالحة [#malformed-messages]
+
+تحقّق دائمًا من صحة بيانات الرسالة قبل معالجتها.
+
+```ts
+'message.received': async ({ message }) => {
+  const msg = message as { body?: string; from?: string };
+  if (!msg.body || !msg.from) {
+    logger.debug('Skipping malformed message');
+    return;
+  }
+  // Process the message
+}
+```
+
+### انقطاع الاتصال بواتساب [#whatsapp-connection-drops]
+
+استخدم نقاط ربط دورة الحياة لمعرفة حالة الاتصال.
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+},
+
+'client.ready': async ({ sessionId }) => {
+  logger.info('Reconnected', { sessionId });
+  // Resume processing
+},
+```
+
+### متى تُطلق خطأ ومتى تواصل العمل؟ [#throw-an-error-or-continue]
+
+- **استخدم `logger.error()` ثم واصل العمل** عند وقوع أخطاء يمكن التعافي منها، مثل انتهاء مهلة طلب الشبكة أو تجاوز حد المعدّل، لتستمر الإضافة في معالجة الرسائل الأخرى.
+- **إطلاق خطأ من معالج حدث** يجعل المضيف يلتقط الرفض ويسجّل `plugin_hook_error`. لا يعيد المضيف المحاولة ولا يلغي التسجيل تلقائيًا.
+- **إطلاق خطأ من `init()`** يُفشل التسجيل ويوقف بدء تشغيل العميل، لذا استخدمه لأخطاء التهيئة التي يتعذّر التعافي منها.
+- **`dispose()`** استخدم نقطة الربط هذه لتحرير الموارد عند إغلاق المضيف. لا توفّر الواجهة الحالية عملية لإلغاء تسجيل إضافة بعينها.
+- **وضع المهام في طابور لإعادة المحاولة** عند وقوع أخطاء مؤقتة مثل أعطال الشبكة أو تجاوز حد المعدّل، أعد المحاولة بفترات انتظار تتزايد أُسّيًا.
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[مدخلات الإضافة PluginInput](/docs/plugins/plugin-input)** لمعرفة ما تتلقّاه إضافتك.
+- **[أنماط التكامل مع واجهات API الخارجية](/docs/plugins/external-api-patterns)** لاستدعاء الخدمات الخارجية من الإضافات.

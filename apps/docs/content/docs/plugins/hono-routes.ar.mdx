@@ -1,0 +1,163 @@
+---
+title: "مسارات HTTP في الإضافات"
+description: "أضف نقاط نهاية HTTP خاصة بك إلى Easy API من داخل إضافة باستخدام Hono."
+sourceHash: 6bc0fef5c906c3cfe4c2461f53d7606675791414
+---
+
+# مسارات HTTP في الإضافات
+
+يمكن للإضافات تسجيل مسارات Hono إلى جانب Easy API لاستقبال إشعارات الويب أو فحص حالة الخدمة أو تنفيذ مهام إدارية. تعيد الدالة غير المتزامنة `init()` في الإضافة نقطة ربط للمسارات، ثم تسجّل البيئة المضيفة تطبيق Hono الفرعي على المسار `/plugins/<meta.name>/`.
+
+## إضافة مسار إلى الإضافة الأولى [#add-a-route-to-the-starter-plugin]
+
+للحصول على مثال كامل يجمع نقطة ربط الأحداث والمسار وتعريف صفحة لوحة التحكم في ملف `plugins/greeting-bot.mjs` واحد، ابدأ بدليل [إنشاء إضافتك الأولى](/docs/plugins/getting-started). يوضّح المثال التالي نقطة الربط `routes` نفسها بمفردها.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin } from '@open-wa/plugin-sdk';
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  init: async () => ({
+    routes: () => {
+      const app = new Hono();
+      app.get('/health', (c) => c.json({ status: 'ok' }));
+      return app;
+    },
+  }),
+});
+```
+
+يتيح هذا المثال طلب `GET /plugins/greeting-bot/health` كما في الإضافة الأولى. عرّف `routes` في الكائن الذي تعيده `init()`، واترك بيانات الإضافة الوصفية و`configSchema` ضمن خيارات `createPlugin()` في المستوى الأعلى.
+
+## أنماط المسارات [#route-patterns]
+
+ضع كل مسار داخل تطبيق Hono الذي تعيده `init()`.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => c.json({
+      plugin: 'greeting-bot',
+      version: '1.0.0',
+      enabled: true,
+    }));
+
+    app.post('/trigger', async (c) => {
+      const body = await c.req.json();
+      return c.json({ received: true, data: body });
+    });
+
+    app.get('/contact/:phone', (c) => {
+      const phone = c.req.param('phone');
+      return c.json({ phone, found: true });
+    });
+
+    return app;
+  },
+}),
+```
+
+ينتج عن ذلك نقاط النهاية `/plugins/greeting-bot/status` و`/plugins/greeting-bot/trigger` و`/plugins/greeting-bot/contact/:phone`.
+
+## المصادقة على طلبات المسارات [#route-authentication]
+
+تُسجّل مسارات الإضافة تحت `/plugins/<meta.name>`، بينما تعمل البرمجية الوسيطة للتحقق من مفتاح Easy API تحت `/api`. لذلك لا يحمي مفتاح Easy API مسارات الإضافة تلقائيًا. أضف آلية صريحة للتحقق من صلاحية الوصول أو احصر الوصول إلى المسار داخل شبكة موثوقة.
+
+للتحقق من سرّ مشترك، احتفظ داخل دالة التحقق بمرجع إلى إعدادات الإضافة التي تحقّقت منها `init()`.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin, defineConfig } from '@open-wa/plugin-sdk';
+
+const configSchema = defineConfig((z) => z.object({
+  webhookSecret: z.string().min(1),
+}));
+
+export default createPlugin({
+  meta: { name: 'greeting-bot', version: '1.0.0' },
+  configSchema,
+  init: async ({ config }) => ({
+    routes: () => {
+      const app = new Hono();
+
+      app.post('/webhook', async (c) => {
+        const suppliedSecret = c.req.header('X-Plugin-Secret');
+        if (!suppliedSecret || suppliedSecret !== config.webhookSecret) {
+          return c.json({ error: 'Unauthorized' }, 401);
+        }
+
+        const event = await c.req.json();
+        // Process the verified webhook event.
+        return c.json({ received: true, event });
+      });
+
+      return app;
+    },
+  }),
+});
+```
+
+أضف `webhookSecret` إلى `configSchema` الحالي، ثم احفظ الإعدادات الكاملة التالية في ملف `wa.config.mjs` بجوار مجلد `plugins`.
+
+```js
+export default {
+  sessionId: 'my-session',
+  plugins: [
+    new URL('./plugins/greeting-bot.mjs', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'greeting-bot': {
+      greeting: 'Hello! Welcome to our service.',
+      triggerWord: 'hello',
+      webhookSecret: process.env.GREETING_BOT_WEBHOOK_SECRET,
+    },
+  },
+};
+```
+
+خزّن السرّ في متغير بيئة ولا ترفع قيمته إلى مستودع الكود. يتحقق المثال من رمز Bearer سرّي لمسار خاص، ولا ينفّذ آلية توقيع الطلبات الخاصة بأي مزوّد. إذا اشترط مرسل إشعارات الويب بروتوكول توقيع يستخدم HMAC أو طابعًا زمنيًا، فطبّق ذلك البروتوكول على جسم الطلب الخام.
+
+## استخدامات شائعة [#common-uses]
+
+### فحص الحالة [#health-checks]
+
+أعِد استجابة JSON صغيرة لطلب `GET /health` حتى تتمكن خدمة مراقبة خارجية من التأكّد من تسجيل الإضافة.
+
+### استقبال إشعارات الويب [#webhook-receivers]
+
+حلّل جسم الطلب وتحقّق من صحته، ثم أعد استجابة بعد أن تقبل الإضافة الحدث. إذا كان المرسل قد يعيد محاولة التسليم، فاستخدم مفتاحًا لمنع معالجة الحدث نفسه أكثر من مرة.
+
+### مسارات إعادة التوجيه في OAuth [#oauth-callbacks]
+
+مسار عودة المستخدم بعد تفويض OAuth هو مسار API أيضًا، لذا سجّله عبر نقطة الربط `routes` التي تعيدها الإضافة. قبل استبدال الرمز برمز وصول، تحقّق من قيمة `state` التي أنشأها مسار بدء التفويض واستهلكها مرة واحدة. يوفّر تطبيقك الدالتين المساعدتين `consumeOAuthState` و`exchangeOAuthCode` في المثال التالي.
+
+```js
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+    app.get('/oauth/callback', async (c) => {
+      const code = c.req.query('code');
+      const state = c.req.query('state');
+      if (!code) return c.json({ error: 'Missing authorization code' }, 400);
+      if (!state || !await consumeOAuthState(state)) {
+        return c.json({ error: 'Invalid OAuth state' }, 400);
+      }
+
+      await exchangeOAuthCode(code);
+      return c.json({ connected: true });
+    });
+    return app;
+  },
+}),
+```
+
+خزّن حالة منفصلة لكل محاولة تفويض، واربطها بالمستخدم الذي بدأها وأبطلها بعد استخدامها. نفّذ عملية تبادل الرموز ومعالجة الأخطاء الخاصة بالمزوّد داخل الدالة المساعدة.
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لإنشاء `greeting-bot.mjs` وتحميله.
+- **[صفحات لوحة التحكم](/docs/plugins/dashboard-pages)** لإضافة بيانات وصفية إلى الإضافة لعرضها في لوحة التحكم.
+- **[أنماط التكامل مع واجهات API الخارجية](/docs/plugins/external-api-patterns)** لاستدعاء خدمات خارجية.

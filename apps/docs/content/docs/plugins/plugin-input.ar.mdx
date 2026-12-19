@@ -1,0 +1,182 @@
+---
+title: "مدخلات الإضافة PluginInput"
+description: "تعرّف على ما تتلقّاه دالة init() في إضافتك من أحداث ومسجّل وإعدادات ومعرّف جلسة وعميل وخدمات المضيف."
+sourceHash: 60a62fbdae7d5798953a76dbd83c06dcde970baa
+---
+
+# مدخلات الإضافة PluginInput
+
+يمرّر المضيف كائن `PluginInput` إلى دالة `init()` في إضافتك. يتضمن الكائن واجهة الأحداث والمسجّل وإعدادات الإضافة ومعرّف الجلسة وإشارة انتهاء عمر الإضافة ووسيط العميل.
+
+```ts
+interface PluginInput<TConfig = unknown> {
+  events: PluginEventEmitter;
+  logger: PluginLogger;
+  config: TConfig;
+  sessionId: string;
+  signal: AbortSignal;
+  client: PluginClient;
+  runtime: PluginRuntime;
+  services: PluginServices;
+}
+```
+
+تشرح الأقسام التالية كل حقل.
+
+## `events` لبث الأحداث بعد ترشيحها [#events-filtered-event-emitter]
+
+يوفّر الحقل `events` الدوال `on()` و`once()` و`off()`. تفحص بوابة المضيف البيانات الوصفية للأحداث وتتجاهل الأحداث المصنّفة على أنها داخلية أو حساسة. لا تعزل البوابة كود الإضافة.
+
+### ما يمكنك فعله [#what-you-can-do]
+
+- إدارة الاشتراك في الأحداث المسموح بها باستخدام `on()` و`once()` و`off()`.
+
+```ts
+events.on('message.received', (payload) => {
+  logger.info('Message received');
+});
+```
+
+### ما لا يمكنك فعله [#what-you-cannot-do]
+
+- **بثّ أحداث عبر هذا الكائن** فهو لا يوفّر الدالة `emit()`.
+- **الاشتراك في أحداث مصنّفة على أنها داخلية أو حساسة** فالبوابة تتجاهل هذه الطلبات وتسجّلها. يعتمد القرار على بيانات الأحداث الوصفية لدى المضيف، ولا يعتمد على بادئات الأسماء. تمرّ الأسماء غير المعروفة إلى باعث الأحداث الأساسي.
+
+يستورد المحمّل الإضافات ديناميكيًا داخل العملية المضيفة. تحتفظ الإضافات بصلاحيات تلك العملية في Node.js ونظام التشغيل، لذا راجع الكود المصدري للإضافات وتبعياتها قبل تحميلها. راجع [نموذج أمان الإضافات](/docs/plugins/security-model) لمعرفة خيارات العزل عند النشر.
+
+## `logger` لتسجيل أحداث الإضافة [#logger-scoped-logger]
+
+يوفّر `logger` تسجيلًا منظّمًا ويضيف اسم الإضافة تلقائيًا في بداية كل سجل.
+
+### الدوال [#methods]
+
+```ts
+logger.info('Plugin initialized', { version: '1.0.0' });
+logger.warn('API key is missing, using defaults');
+logger.error('Failed to connect', { error: 'ECONNREFUSED' });
+logger.debug('Processing message', { messageId: 'abc123' });
+```
+
+- `info(message, meta?)` للرسائل المعلوماتية.
+- `warn(message, meta?)` للتحذيرات.
+- `error(message, meta?)` للأخطاء.
+- `debug(message, meta?)` لمعلومات تصحيح الأخطاء، وتظهر فقط عند تفعيل تسجيل هذه المعلومات.
+
+### إضافة الاسم تلقائيًا [#automatic-prefix]
+
+يظهر اسم إضافتك تلقائيًا في بداية جميع مخرجات التسجيل.
+
+```
+[greeting-bot] Plugin initialized { version: '1.0.0' }
+```
+
+### حفظ السجلات [#log-persistence]
+
+تمرّ سجلات الإضافة عبر نظام التسجيل لدى المضيف. تحدّد إعدادات التسجيل لدى المضيف ما إذا كانت السجلات ستُحفظ بصورة دائمة. تُكتب السجلات افتراضيًا إلى stdout وstderr.
+
+## `config` للإعدادات التي جرى التحقّق منها [#config-validated-configuration]
+
+يحتوي الحقل `config` على إعدادات إضافتك من `wa.config.js` أو `wa.config.ts`. إذا وفّرت `configSchema`، يتحقّق المضيف من القيمة ويحلّلها قبل استدعاء `init()`. وإذا لم توفّر مخططًا، يمرّر المضيف القيمة المضبوطة كما هي أو `{}` عند غيابها.
+
+### قراءة الإعدادات [#reading-config]
+
+يمكن الوصول إلى إعدادات إضافتك عبر المفتاح `pluginConfig` في ملف الإعدادات العامة.
+
+```js
+// wa.config.js or wa.config.ts
+export default {
+  pluginConfig: {
+    'my-plugin': {
+      apiUrl: 'https://api.example.com',
+      apiKey: process.env.MY_PLUGIN_API_KEY,
+    },
+  },
+};
+```
+
+```ts
+// src/my-plugin.ts
+init: async ({ config }) => {
+  // config is { apiUrl: string; apiKey: string }
+  // Already validated against your configSchema
+  console.log(config.apiUrl);
+}
+```
+
+### استنتاج النوع [#type-inference]
+
+عند توفير `configSchema` يُستنتج نوع `config` تلقائيًا.
+
+```ts
+const configSchema = z.object({
+  apiUrl: z.string().url(),
+  apiKey: z.string().min(1),
+  retries: z.number().int().positive().default(3),
+});
+
+// config is typed as { apiUrl: string; apiKey: string; retries: number }
+init: async ({ config }) => { ... }
+```
+
+## `sessionId` لمعرّف الجلسة الحالية [#sessionid-current-session]
+
+سلسلة نصية تحدّد الجلسة الحالية.
+
+```ts
+init: async ({ sessionId }) => {
+  logger.info('Plugin loaded for session', { sessionId });
+}
+```
+
+استخدم هذا المعرّف في الحالات التالية.
+
+- تسجيل الأحداث وتصحيح الأخطاء.
+- حصر البيانات في نطاق جلسة محدّدة.
+- تخصيص السلوك لكل جلسة عند تشغيل عدة جلسات.
+
+## `signal` لمتابعة عمر الإضافة [#signal-plugin-lifetime]
+
+يرسل المضيف إشارة الإلغاء هذه عندما يبدأ تحرير موارد الإضافة. مرّرها إلى المهام القابلة للإلغاء أو افحص `signal.aborted` قبل بدء عملية أخرى.
+
+```ts
+init: async ({ signal, logger }) => {
+  if (signal.aborted) {
+    logger.debug('Plugin is already stopping');
+  }
+  return {};
+}
+```
+
+## `runtime` لدوال عميل المضيف [#runtime-host-client-methods]
+
+تستدعي `runtime.invoke()` دوال عميل SDK لدى المضيف مباشرةً. استخدمها لتجهيز الوسائط وفك التشفير والمكالمات التي تستخدم تدفقات البيانات، فهذه العمليات تحتاج إلى خدمات لدى المضيف لا يستطيع `client` الوصول إليها.
+
+```ts
+const audio = await runtime.invoke<string>('decryptMedia', [message]);
+const call = await runtime.invoke<Call | null>('getActiveCall');
+```
+
+يربط المضيف العميل بعد أن تصبح الجلسة جاهزة، لذا ابدأ عمليات `runtime` من `client.ready` أو حدث لاحق، وتجنّب البدء من `init()`. تعيد الاستدعاءات كائنات محلية مكتملة ويمكنها قبول تدفقات Web Streams. لا تحوّل هذه القيم إلى JSON. يعمل هذا الجسر داخل العملية بمستوى الثقة نفسه الممنوح للإضافة المثبّتة.
+
+## `client` لاستدعاء دوال واتساب عبر وسيط [#client-whatsapp-method-proxy]
+
+يمرّر `client` الاستدعاءات إلى دوال عميل الجلسة المتصلة. تمرّر الدالة `ask()` أي اسم دالة ووسائطها دون قائمة سماح. لا يقيّد العميل عمليات الاستيراد في Node.js ولا يعزل الإضافة.
+
+```ts
+init: async ({ client }) => {
+  await client.sendText('1234567890@c.us', 'Hello!');
+  const number = await client.getHostNumber();
+}
+```
+
+راجع **[مرجع PluginClient](/docs/plugins/plugin-client)** للاطّلاع على القائمة الكاملة للدوال المتاحة.
+
+## `services` لخدمات المضيف المشتركة [#services-shared-host-services]
+
+يمكن للإضافات التي تعمل معًا استخدام `services.getOrCreate(name, factory)` للحصول على نسخة واحدة لكل مضيف جلسة. تتلقّى دالة المصنع إشارة انتهاء عمر المضيف وتعيد `{ value, dispose }`. تتشارك طلبات الحصول المتزامنة الوعد نفسه. إذا فشل الإنشاء يُحذف الإدخال حتى يتمكن طلب لاحق من المحاولة مجددًا. عند الإغلاق يرسل المضيف إشارة الإلغاء إلى هذه الخدمات، ثم يحرّر موارد الإضافات، ثم موارد الخدمات المشتركة. لا تربط الخدمة المشتركة بإشارة أول إضافة طلبتها. يستخدم Jev وVoxtral هذه الآلية لمشاركة حالة المحادثة وسجل الإرسال.
+
+## مواضيع ذات صلة [#related]
+
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** لمعرفة ما يمكن أن تعيده إضافتك.
+- **[مرجع PluginClient](/docs/plugins/plugin-client)** لمعرفة دوال العميل المتاحة.
+- **[نموذج أمان الإضافات](/docs/plugins/security-model)** لمعرفة ما تستطيع الإضافات فعله وما لا تستطيع فعله.

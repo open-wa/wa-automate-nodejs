@@ -1,0 +1,178 @@
+---
+title: "أدوات الذكاء الاصطناعي"
+description: "تعرّف على طريقة تعريف أدوات الذكاء الاصطناعي في الإضافة والبيئات المضيفة التي يمكنها استدعاؤها حاليًا."
+sourceHash: 2750749ea5876381a32e968fa56da2523893e04a
+---
+
+# أدوات الذكاء الاصطناعي
+
+يمكن للإضافات تعريف أدوات في نقطة الربط `tool` التي تعيدها `init()`. لا يكتشف [خادم MCP](/docs/guides/mcp) في open-wa الأدوات التي تعرّفها الإضافات ولا يستدعيها. استخدم هذه الأمثلة عند إنشاء تكامل خاص بك يربط نقطة الربط بوكيل ذكاء اصطناعي عبر بيئة مضيفة.
+
+<Callout type="warning">
+تعريف الأداة وحده لا يتيحها للوكيل. اربطها ببيئة تستضيف الأدوات قبل الإعلان عن توفّرها.
+</Callout>
+
+## تعريف أداة [#declare-a-tool]
+
+لكل أداة اسم ووصف ومخطط للوسائط ودالة تنفيذ. يحدّد التكامل مع البيئة المضيفة ما إذا كان بإمكان الوكلاء اكتشاف الأداة واستدعاؤها وكيفية القيام بذلك.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    toolName: {
+      description: 'What this tool does',
+      args: {
+        argName: z.string().describe('Description of the argument'),
+      },
+      execute: async (args, context) => {
+        // Tool implementation
+        return 'result';
+      },
+    },
+  },
+})
+```
+
+### الحقول [#fields]
+
+- **description** يصف ما تفعله الأداة. يستخدمه وكلاء الذكاء الاصطناعي لتحديد متى يستدعون الأداة.
+- **args** مخطط Zod يحدّد الوسائط التي تقبلها الأداة.
+- **execute** الدالة التي تعمل عند استدعاء الأداة.
+
+## سياق الأداة ToolContext [#toolcontext]
+
+تتلقّى الدالة `execute` كائن `ToolContext` يتضمن دائمًا الحقول التالية.
+
+```ts
+execute: async (args, context) => {
+  context.logger.info('Tool called', { sessionId: context.sessionId });
+
+  if (context.abort.aborted) {
+    return 'Tool cancelled before work started.';
+  }
+
+  return `Tool ran for session ${context.sessionId}`;
+}
+```
+
+- `sessionId` معرّف الجلسة الحالية.
+- `logger` مسجّل مخصّص للإضافة.
+- `abort` إشارة `AbortSignal` للإلغاء.
+
+**لا** يتضمن سياق الأداة `client`. إذا احتاجت الأداة إلى استدعاء دوال واتساب، فاحتفظ بمرجع إلى `client` من مدخلات `init()` واستخدمه داخل معالجات `tool` التي تعيدها الإضافة.
+
+## مثال على البحث عن جهة اتصال [#example-look-up-a-contact]
+
+```ts
+export default createPlugin({
+  meta: { name: 'contact-tools' },
+  init: async ({ client }) => ({
+    tool: {
+      lookupContact: {
+        description: 'Look up a contact by phone number',
+        args: {
+          phone: z.string().describe('Phone number to look up'),
+        },
+        execute: async ({ phone }, context) => {
+          if (typeof phone !== 'string') {
+            return JSON.stringify({ success: false, error: 'phone must be a string' });
+          }
+
+          const chatId = `${phone}@c.us`;
+          const contact = await client.getContact(chatId);
+          context.logger.info('Contact looked up', { phone });
+          return JSON.stringify({ success: true, contact });
+        },
+      },
+    },
+  }),
+});
+```
+
+## مثال على إرسال رسالة [#example-send-a-message]
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendMessage: {
+      description: 'Send a WhatsApp message to a contact',
+      args: {
+        phone: z.string().describe('Phone number to send to'),
+        message: z.string().describe('Message text'),
+      },
+      execute: async ({ phone, message }, context) => {
+        if (typeof phone !== 'string' || typeof message !== 'string') {
+          return JSON.stringify({ success: false, error: 'phone and message must be strings' });
+        }
+
+        const chatId = `${phone}@c.us`;
+        const messageId = await client.sendText(chatId, message);
+        context.logger.info('Message sent', { phone, messageId });
+        return JSON.stringify({ success: true, messageId });
+      },
+    },
+  },
+})
+```
+
+## كتابة مواصفات مفيدة للأداة [#write-a-useful-tool-contract]
+
+### اختيار أسماء معبّرة [#descriptive-names]
+
+اختر اسمًا يوضّح الإجراء، مثل `lookupContact` أو `sendMessage`.
+
+### كتابة وصف واضح [#clear-descriptions]
+
+اشرح متى تُستخدم الأداة وما الذي تعيده.
+
+```ts
+description: 'Look up a contact by phone number. Returns the contact name and profile info.'
+```
+
+### وصف الوسائط [#argument-descriptions]
+
+صِف كل وسيط وحدّد الصيغة المتوقعة له.
+
+```ts
+args: {
+  phone: z.string().describe('Phone number with country code, e.g. 1234567890'),
+}
+```
+
+### معالجة الأخطاء [#error-handling]
+
+أعِد رسالة خطأ مفيدة إلى الجهة المستدعية وسجّل سبب الإخفاق.
+
+```ts
+execute: async (args, context) => {
+  try {
+    if (typeof args.chatId !== 'string' || typeof args.message !== 'string') {
+      return JSON.stringify({ success: false, error: 'chatId and message must be strings' });
+    }
+
+    const messageId = await client.sendText(args.chatId, args.message);
+    return JSON.stringify({ success: true, messageId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.logger.error('Failed to send message', { error: message });
+    return JSON.stringify({ success: false, error: message });
+  }
+}
+```
+
+### إعادة بيانات منظّمة [#return-structured-data]
+
+تعيد معالجات الأدوات سلاسل نصية. لإرجاع بيانات منظّمة إلى الوكيل، حوّل كائن JSON إلى نص.
+
+```ts
+return JSON.stringify({
+  success: true,
+  data: { name: 'John', phone: '1234567890' },
+});
+```
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[التكامل مع MCP](/docs/guides/mcp)** لربط وكلاء الذكاء الاصطناعي.
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** للاطّلاع على نقاط الربط المتاحة.

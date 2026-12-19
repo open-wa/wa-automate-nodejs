@@ -1,0 +1,176 @@
+---
+title: "بنية الإضافة"
+description: "تعرّف على طرق بناء الإضافات من خلال دراسة الكود المصدري لإضافتَي webhook وChatwoot."
+sourceHash: cc3dfa5c45c174fba40a1b10fccc9306fb6b7b51
+---
+
+# بنية الإضافة
+
+تشرح هذه الصفحة طرق التعامل مع الأحداث ودورة الحياة في تكاملَي webhook وChatwoot ضمن هذه النسخة من المستودع. ارجع إلى الملفات المصدرية لتحديد السلوك الدقيق عندما يضيف التكامل وظائف خاصة بمزوّد معيّن.
+
+## إضافة webhook [#the-webhook-plugin]
+
+ترسل إضافة webhook أحداث واتساب العامة إلى نقطة نهاية HTTP خارجية. توضّح كيفية تمرير جميع الأحداث وضبط الإعدادات وتحديد حدود التسليم وإعادة المحاولة وتحرير الموارد.
+
+### موقع الملف [#file-location]
+
+```
+integrations/webhook/src/plugin.ts
+```
+
+### تفاصيل البنية [#structure-breakdown]
+
+```ts
+export default createPlugin({
+  meta: { name: 'webhook' },
+  configSchema: webhookConfigSchema,
+  init: async ({ logger, config, sessionId }) => ({
+    event: async ({ event, payload }) => {
+      // The integration's deliverer applies filtering, queueing and retries.
+      await deliver(event, payload, config, sessionId);
+    },
+    dispose: async () => {
+      // Drain and close the delivery runtime.
+    },
+  }),
+});
+```
+
+### الأنماط الأساسية [#key-patterns]
+
+- **`meta.name`** يُستخدم كبادئة للسجلات ولربط الإضافة بمفتاح إعداداتها.
+- **`configSchema`** مخطط Zod يتحقّق من `pluginConfig.webhook` الوارد في `wa.config.js`.
+- **`init`** ينشئ بيئة تشغيل التسليم ويعيد كائن `Hooks` الخاص بالإضافة.
+- **`event`** يستقبل الأحداث العامة، ثم يرشّح التكامل الأحداث بحسب إعداداته ويضع الأحداث المختارة في طابور.
+- **`dispose`** يحرّر موارد بيئة تشغيل التسليم ويفرغ طابورها عند الإغلاق.
+
+### تمرير الأحداث [#event-forwarding-pattern]
+
+```ts
+event: async ({ event, payload }) => {
+  await fetch(config.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      event,
+      data: payload,
+      timestamp: Date.now(),
+    }),
+  });
+});
+```
+
+يوضّح هذا المثال بنية مستقبِل بسيط. يضيف التكامل المرفق إلى استدعاء HTTP ترشيح الأحداث وتحديد سعة الطابور وسياسة إعادة المحاولة ومهل الطلبات وخيار حفظ الأحداث لضمان تسليمها لاحقًا.
+
+## إضافة Chatwoot [#the-chatwoot-plugin]
+
+تربط إضافة Chatwoot حساب واتساب بالمحادثات في Chatwoot. توضّح طريقة معالجة الرسائل في الاتجاهين وإدارة جهات الاتصال وربط الوسائط بالمرفقات.
+
+### موقع الملف [#file-location-1]
+
+```
+integrations/chatwoot/src/plugin.ts
+```
+
+### تفاصيل البنية [#structure-breakdown-1]
+
+```ts
+export default createPlugin({
+  meta: { name: 'chatwoot' },
+  configSchema: chatwootConfigSchema,
+  init: async ({ events, logger, config, client }) => { ... },
+});
+```
+
+### الأنماط الأساسية [#key-patterns-1]
+
+- **المزامنة في الاتجاهين** تصل رسائل واتساب إلى Chatwoot وتعود ردود موظفي Chatwoot إلى واتساب.
+- **مطابقة جهات الاتصال** تُربط أرقام الهاتف بجهات الاتصال في Chatwoot.
+- **معالجة الوسائط** تُرفع الوسائط الواردة في الرسائل إلى Chatwoot كمرفقات.
+
+### مزامنة جهات الاتصال [#contact-sync-pattern]
+
+```ts
+async function getOrCreateContact(phoneNumber: string) {
+  // Check if contact exists in Chatwoot
+  // If not, create a new contact
+  // Return the contact ID
+}
+```
+
+### توجيه الرسائل [#message-routing-pattern]
+
+```ts
+events.on('message.received', async ({ message }) => {
+  const contactId = await getOrCreateContact(message.from);
+  await createChatwootMessage(contactId, message.body);
+});
+```
+
+## أنماط يمكنك إعادة استخدامها [#patterns-to-reuse]
+
+### 1. التحقّق من الإعدادات [#1-config-validation]
+
+وفّر دائمًا `configSchema`.
+
+```ts
+const configSchema = z.object({
+  url: z.string().url(),
+  apiKey: z.string().optional(),
+  enabled: z.boolean().default(true),
+});
+```
+
+### 2. الاشتراك في الأحداث [#2-event-subscription]
+
+اشترك في الأحداث المحدّدة التي تحتاج إليها وتجنّب الاشتراك العام في كل الأحداث.
+
+```ts
+events.on('message.received', handler);
+events.on('client.ready', handler);
+events.on('core.stopping', handler);
+```
+
+### 3. معالجة الأخطاء [#3-error-handling]
+
+ضع الاستدعاءات الخارجية داخل كتل `try-catch` وسجّل الأخطاء.
+
+```ts
+try {
+  await fetchExternalAPI(data);
+} catch (error) {
+  logger.error('External API failed', { error: error.message });
+}
+```
+
+### 4. استمرار العمل عند تعذّر بعض الخدمات [#4-graceful-degradation]
+
+حافظ على تشغيل المضيف عند تعطل خدمة خارجية وحدّد بوضوح سياسة إعادة المحاولة أو حفظ البيانات.
+
+```ts
+events.on('message.received', async ({ message }) => {
+  try {
+    await processMessage(message);
+  } catch (error) {
+    logger.error('Processing failed', { error: error.message });
+    // Add an explicit retry or durable queue if the event must not be lost.
+  }
+});
+```
+
+### 5. مراعاة دورة الحياة [#5-lifecycle-awareness]
+
+تعامل مع تغيّرات حالة الجلسة.
+
+```ts
+events.on('core.stopping', async () => {
+  // Flush queues, save state, close connections
+  logger.info('Plugin shutting down');
+});
+```
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** لمعرفة نقاط الربط المتاحة.
+- **[نموذج أمان الإضافات](/docs/plugins/security-model)** لفهم حدود الحماية.

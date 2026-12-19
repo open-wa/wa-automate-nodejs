@@ -1,0 +1,379 @@
+---
+title: "مرجع نقاط الربط"
+description: "اختر نقطة الربط المناسبة لأحداث دورة الحياة والمصادقة والرسائل واعتراضها والمسارات والصفحات والأدوات وتحرير الموارد."
+sourceHash: 2b2e6766dfac177976b49c7f18be9a7909bcf084
+---
+
+# مرجع نقاط الربط
+
+تصل نقاط الربط إضافتك ببيئة open-wa المضيفة. تعيد الدالة `init()` في إضافتك المعالجات والميزات التي تريد استخدامها.
+
+جميع نقاط الربط اختيارية. استخدم فقط ما تحتاج إليه مهمتك.
+
+## نقاط الربط في المضيف قبل تمرير الأحداث إلى الإضافات [#host-hooks-before-plugin-dispatch]
+
+اضبط `hooks` في إعدادات المضيف لتقييد الإضافات قبل تشغيل معالجاتها.
+
+```js
+export default {
+  hooks: {
+    chatFilter: {
+      allow: ['447123456789@c.us', '123456789@lid'],
+    },
+    beforeEvent: async ({ plugin, event, payload, sessionId }) => {
+      // Return false to skip this plugin handler.
+      return true;
+    },
+    beforeAction: async ({ plugin, method, args, sessionId }) => {
+      // Return false to block this plugin invocation before dispatch.
+      return true;
+    },
+  },
+};
+```
+
+تحتوي `chatFilter.allow` على معرّفات المحادثات المطابقة حرفيًا. أدرج صراحةً معرّفات أرقام الهاتف ومعرّفات LID التي تحقّقت منها. لا يفترض المرشّح أن معرّفين يعودان إلى الشخص نفسه. تمنع القائمة الفارغة جميع المحادثات. إذا أردت السماح بكل المحادثات، فاحذف `chatFilter`.
+
+يشمل المرشّح دوال الاستدعاء المسمّاة في الإضافة والدوال التي تتلقّى جميع الأحداث والاشتراكات المباشرة عبر `input.events`، بما فيها `once`. لا يستهلك الحدث المحظور اشتراكًا لمرة واحدة. تستمر أحداث دورة الحياة في الوصول إلى الإضافات. عند ضبط مرشّح للمحادثات، تُحظر أحداث المحادثات التي يتعذّر تحديد معرّفها.
+
+تمرّ استدعاءات `runtime.invoke` في الإضافة ودوال العميل و`client.ask` أيضًا عبر نقطة ربط الإجراءات. يتحقّق المضيف من معاملات المستلم المسجّلة في المخطط، وتحتفظ دوال المكالمة المرتبطة بها بنطاق محادثتها. عند تقييد المحادثات تُحظر العمليات المجهولة وعمليات الكتابة التي لا ترتبط بمحادثة. يؤدي رفض الاستدعاء إلى إطلاق الخطأ `PLUGIN_HOOK_REJECTED` بالنتيجة `not_sent`. إذا فشلت نقطة ربط حدث، فلن يعمل المعالج. لا يمكن لنقاط الربط المخصّصة تجاوز `chatFilter`.
+
+تنطبق نقاط الربط هذه على الإضافات من جهة المضيف. تصف الأقسام التالية نقاط الاستماع التي تعيدها دالة `init()` في الإضافة.
+
+## نقاط ربط دورة الحياة [#lifecycle-hooks]
+
+### `core.starting` [#corestarting]
+
+تعمل عند بدء تشغيل الجلسة.
+
+```ts
+'core.starting': async ({ config }) => {
+  // config is the global wa.config.js contents
+  logger.info('Session starting');
+}
+```
+
+**بيانات الحدث** هي `{ config: unknown }` وتتضمن كائن الإعدادات العامة.
+
+### `core.started` [#corestarted]
+
+تعمل بعد اكتمال تشغيل الجلسة.
+
+```ts
+'core.started': async () => {
+  logger.info('Session ready');
+  // Start one-time setup here
+}
+```
+
+### `core.stopping` [#corestopping]
+
+تعمل أثناء إيقاف الجلسة.
+
+```ts
+'core.stopping': async ({ reason }) => {
+  logger.info('Session stopping', { reason });
+  // Flush queues, save state
+}
+```
+
+**بيانات الحدث** هي `{ reason?: string }` وتوضّح سبب إيقاف الجلسة.
+
+### `client.ready` [#clientready]
+
+تعمل عند اتصال عميل واتساب ونجاح المصادقة.
+
+```ts
+'client.ready': async ({ sessionId }) => {
+  logger.info('WhatsApp connected', { sessionId });
+}
+```
+
+**بيانات الحدث** هي `{ sessionId: string }` وتتضمن معرّف الجلسة الحالية.
+
+## نقاط ربط المصادقة [#auth-hooks]
+
+### `auth.qr` [#authqr]
+
+تعمل عند إصدار رمز QR.
+
+```ts
+'auth.qr': async ({ details }) => {
+  const qr = details?.qr;
+  const attempt = details?.attemptInThisCycle;
+  logger.info('QR code emitted', { attempt });
+  // Send the QR to your own display channel
+}
+```
+
+**بيانات الحدث**
+
+- `details.qr` نص رمز QR.
+- `details.attemptInThisCycle` عدد مرات إصدار رمز QR في الدورة الحالية، إذا توفّر.
+
+يمرّر المضيف الحالي هذه البيانات من حدث QR الداخلي، لذا تتضمن أيضًا غلاف الحدث المكوّن من `correlationId` و`ts` و`step`. لا تتضمن حقل `sessionId`.
+
+### `auth.authenticated` [#authauthenticated]
+
+تعمل بعد نجاح المصادقة.
+
+```ts
+'auth.authenticated': async ({ details }) => {
+  if (!details?.isAuthenticated) return;
+  logger.info('Authenticated', { method: details.method });
+}
+```
+
+**بيانات الحدث** غلاف حدث يحتوي الكائن `details` فيه على `isAuthenticated` وعلى طريقة المصادقة `method` إذا كانت معروفة. لا تتلقّى نقطة الربط حقل `sessionId`.
+
+## نقاط ربط الرسائل [#message-hooks]
+
+### `message.received` [#messagereceived]
+
+تعمل عند تلقّي رسالة.
+
+```ts
+function getTextMessage(message: unknown) {
+  if (!message || typeof message !== 'object') return null;
+
+  const candidate = message as { body?: unknown; from?: unknown; type?: unknown };
+  if (candidate.type !== 'chat') return null;
+  if (typeof candidate.body !== 'string' || typeof candidate.from !== 'string') {
+    return null;
+  }
+
+  return { body: candidate.body, from: candidate.from, type: 'chat' };
+}
+
+'message.received': async ({ message }) => {
+  const msg = getTextMessage(message);
+
+  if (!msg) return;
+
+  logger.info('Text message received', { from: msg.from });
+}
+```
+
+**بيانات الحدث** هي `{ message: unknown }`. افحص الحقول التي تحتاج إليها قبل استخدامها.
+
+لمعرفة نوع الرسالة، افحص الحقل `type`.
+
+- `'chat'` رسالة نصية.
+- `'image'` صورة.
+- `'video'` فيديو.
+- `'audio'` ملاحظة صوتية أو رسالة صوتية.
+- `'document'` مستند أو ملف.
+- `'sticker'` ملصق.
+- `'location'` مشاركة موقع.
+
+للتعرّف على رسائل المجموعات، افحص `message.isGroupMsg` أو تحقّق مما إذا كانت قيمة الحقل `from` تنتهي بـ `@g.us`.
+
+### `message.sent` [#messagesent]
+
+تبلّغ نقطة الربط هذه حاليًا عن الحدث `message.any`. افحص بيانات الحدث إذا أردت تمييز الرسائل المرسلة عن أحداث الرسائل الأخرى.
+
+```ts
+'message.sent': async ({ message }) => {
+  logger.info('Message sent', { message });
+}
+```
+
+**بيانات الحدث** هي `{ ctx: EventContext; message: unknown }`.
+
+### `message.ack` [#messageack]
+
+تعمل عند تلقّي إشعار إقرار يخصّ رسالة.
+
+```ts
+'message.ack': async ({ ack }) => {
+  logger.info('Message acknowledged', { ack });
+}
+```
+
+**بيانات الحدث** هي `{ ctx: EventContext; ack: unknown }` وتتضمن سياق الحدث وقيمة الإقرار من بيئة التشغيل.
+
+## اعتراض الرسائل [#message-interceptors]
+
+### `message.send.before` [#messagesendbefore]
+
+ترد نقطة الربط في تعريفات الأنواع في SDK، لكن المضيف لا يستدعيها عند إرسال رسالة. لا يؤدي إرجاعها من `init()` إلى اعتراض عمليات الإرسال.
+
+```ts
+'message.send.before': async (
+  input: { to: string; content: unknown },
+  output: { content: unknown; metadata?: Record<string, unknown> }
+) => {
+  // Modify outgoing text before it is sent
+  if (typeof output.content === 'string') {
+    output.content = output.content.replace(/badword/g, '****');
+  }
+}
+```
+
+يوضّح المثال بنية النوع المعرّف فقط. إلى أن يضيف المضيف الدعم، استخدم دالة تغلّف استدعاءاتك إلى `client.sendText()` إذا احتجت إلى تصفية الرسائل الصادرة.
+
+### `message.send.after` [#messagesendafter]
+
+ترد نقطة الربط في تعريفات الأنواع في SDK، لكن المضيف لا يستدعيها بعد إرسال الرسالة. لا يؤدي إرجاعها من `init()` إلى رصد عمليات الإرسال.
+
+```ts
+'message.send.after': async (
+  input: { messageId: string; to: string },
+  output: { metadata?: Record<string, unknown> }
+) => {
+  output.metadata = { sentAt: Date.now() };
+}
+```
+
+يوضّح المثال بنية النوع المعرّف فقط. إذا أردت تسجيل معلومات بعد الإرسال، فاستخدم دالة تغلّف استدعاءات الإرسال الخاصة بك.
+
+## مسارات API [#api-routes]
+
+### `routes` [#routes]
+
+أعِد تطبيق Hono فرعيًا ليسجّله المضيف على المسار `/plugins/<plugin-name>/`.
+
+```js
+import { Hono } from 'hono';
+
+init: async () => ({
+  routes: () => {
+    const app = new Hono();
+
+    app.get('/status', (c) => {
+      return c.json({ plugin: 'my-plugin', status: 'ok' });
+    });
+
+    app.post('/webhook', async (c) => {
+      const body = await c.req.json();
+      // handle incoming webhook
+      return c.json({ ok: true, body });
+    });
+
+    return app;
+  },
+})
+```
+
+تُسجَّل المسارات تلقائيًا ويمكن الوصول إليها عبر `/plugins/<plugin-name>/`.
+
+للتفاصيل راجع **[مسارات HTTP في الإضافات](/docs/plugins/hono-routes)**.
+
+## صفحات لوحة التحكم [#dashboard-pages]
+
+### `pages` [#pages]
+
+عرّف الصفحات التي تريد إضافتك عرضها في الشريط الجانبي للوحة التحكم.
+
+```js
+init: async () => ({
+  pages: [{
+    path: '/',
+    title: 'Plugin Status',
+    icon: '📊',
+    order: 1,
+    description: 'Current plugin status and configuration',
+  }],
+})
+```
+
+**الحقول**
+
+- `path` جزء المسار المعرّف. استخدم `/` لمدخل الإضافة في لوحة التحكم الحالية.
+- `title` العنوان الظاهر في الشريط الجانبي.
+- `icon` رمز تعبيري أو اسم أيقونة من Lucide.
+- `order` قيمة اختيارية للترتيب. لا تستخدمها لوحة التحكم الحالية للفرز.
+- `description` وصف اختياري لا تعرضه لوحة التحكم الحالية.
+
+تستخدم لوحة التحكم هذه التعريفات في ملف التعريف والشريط الجانبي، ثم تفتح عرض حالة الإضافة القياسي. لا تضيف نقطة الربط شاشة مخصّصة للإضافة.
+
+للتفاصيل راجع **[صفحات لوحة التحكم](/docs/plugins/dashboard-pages)**.
+
+## أدوات الذكاء الاصطناعي [#ai-tools]
+
+### `tool` [#tool]
+
+عرّف أداة يستطيع المضيف ربطها بوكيل. حدّد مهمتها بدقة في الوصف وتحقّق من الوسائط وتجنّب إتاحة إجراءات يُمنع الوكيل من تنفيذها. لا تتيح نقطة نهاية MCP الحالية الأدوات التي تعرّفها الإضافات. راجع [أدوات الذكاء الاصطناعي](/docs/plugins/ai-tools) لمعرفة تفاصيل هذا القيد.
+
+```ts
+init: async ({ client }) => ({
+  tool: {
+    sendWelcomeMessage: {
+      description: 'Send a welcome message to a contact',
+      args: {
+        chatId: z.string().describe('The chat ID to send to'),
+        name: z.string().describe('The contact name'),
+      },
+      execute: async (args, context) => {
+        if (typeof args.chatId !== 'string' || typeof args.name !== 'string') {
+          return 'chatId and name must be strings';
+        }
+
+        await client.sendText(
+          args.chatId,
+          `Welcome, ${args.name}!`
+        );
+        context.logger.info('Welcome message sent', { sessionId: context.sessionId });
+        return `Welcome message sent to ${args.chatId}`;
+      },
+    },
+  },
+})
+```
+
+**تعريف الأداة**
+
+- `description` وصف ما تفعله الأداة، ويظهر لوكلاء الذكاء الاصطناعي.
+- `args` مخطط Zod للوسائط.
+- `execute` الدالة التي تنفّذ العملية.
+
+**سياق الأداة**
+
+- `sessionId` معرّف الجلسة الحالية.
+- `logger` مسجّل مخصّص للإضافة.
+- `abort` إشارة AbortSignal للإلغاء.
+
+لا يتضمن سياق الأداة `client`. إذا احتاجت الأداة إلى دوال واتساب، فعليها الاحتفاظ بمرجع إلى `client` من `init()` كما في المثال السابق.
+
+للتفاصيل راجع **[أدوات الذكاء الاصطناعي](/docs/plugins/ai-tools)**.
+
+## تحرير الموارد [#cleanup]
+
+### `dispose` [#dispose]
+
+تُستدعى عند إيقاف الجلسة. استخدمها لتحرير الموارد.
+
+```ts
+init: async ({ logger }) => ({
+  dispose: async () => {
+    // Close database connections
+    // Flush message queues
+    // Wait for in-flight requests
+    logger.info('Plugin disposed');
+  },
+})
+```
+
+## استقبال جميع الأحداث [#catch-all]
+
+### `event` [#event]
+
+تتلقّى كل حدث عام. استخدمها عندما تحتاج إلى التعامل مع أحداث لا تملك نقطة ربط مخصّصة.
+
+```ts
+init: async ({ logger }) => ({
+  event: async ({ event, payload }) => {
+    logger.debug('Event received', { event, payload });
+  },
+})
+```
+
+**المدخلات** هي `{ event: string; payload: unknown }`.
+
+استخدم نقاط الربط المخصّصة متى أمكن، فهي أسهل في الاختبار وتجنّبك تشغيل معالج عام لكل حدث.
+
+## مواضيع ذات صلة [#related]
+
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
+- **[مرجع PluginClient](/docs/plugins/plugin-client)** لمعرفة دوال العميل المتاحة.
+- **[مدخلات الإضافة PluginInput](/docs/plugins/plugin-input)** لمعرفة ما تتلقّاه إضافتك.

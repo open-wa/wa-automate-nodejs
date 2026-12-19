@@ -1,0 +1,101 @@
+---
+title: "صفحات لوحة التحكم"
+description: "اعرض مكوّنات الإضافة داخل صفحات Neo وفي سجل المحادثة المعتاد."
+sourceHash: 1917c09e5f2a6a1b57dc8fe0fd42cbd83a79d48f
+---
+
+# صفحات لوحة التحكم
+
+يمكن للإضافات توفير مكوّنات تعمل مباشرة داخل واجهة Neo وتوسيع عرض المحادثة الحالي. يوفّر Neo مكتبة React وعناصر تحكم مشتركة للواجهة وميزات الخصوصية والمكالمات وطلبات محصورة في نطاق إضافتك. تعمل وحدة المتصفح بصلاحيات لوحة التحكم نفسها، لذا لا تثبّت إلا وحدات من إضافات تثق بها.
+
+## إضافة صفحة [#add-a-page]
+
+أعِد تعريفًا للصفحة الرئيسية للإضافة وقدّم وحدة ES مستقلة عبر مسارات Hono الخاصة بها. أدرج ملف الوحدة في الحزمة المنشورة.
+
+```js
+// In the object returned by init():
+routeAuth: 'host',
+pages: [{
+  path: '/',
+  title: 'Greeting bot',
+  icon: '👋',
+  module: 'dashboard.js',
+}],
+routes: () => {
+  const app = new Hono();
+  app.get('/dashboard.js', async c => c.body(
+    await readFile(new URL('./dashboard.js', import.meta.url), 'utf8'),
+    200,
+    { 'Content-Type': 'text/javascript' },
+  ));
+  app.get('/health', c => c.json({ status: 'Ready' }));
+  return app;
+},
+```
+
+في ملف تشغيل الإضافة على الخادم، استورد `Hono` من `hono` و`readFile` من `node:fs/promises`. يفترض عنوان الملف أعلاه أن وحدة المتصفح موجودة بجانب ملف التشغيل. حافظ على ترتيب الملفات نفسه داخل الحزمة.
+
+```js
+// dashboard.js — browser module, without bare package imports
+export function createPage({ React, ui, json }) {
+  const { createElement: h, useEffect, useState } = React;
+  return function GreetingPage() {
+    const [status, setStatus] = useState('Loading…');
+    useEffect(() => {
+      const controller = new AbortController();
+      json('health', { signal: controller.signal })
+        .then(value => setStatus(value.status))
+        .catch(() => { if (!controller.signal.aborted) setStatus('Unavailable'); });
+      return () => controller.abort();
+    }, []);
+    return h('div', { className: 'dashboard-page' },
+      h(ui.PageHeader, { title: 'Greeting bot' }),
+      h('p', { role: 'status' }, status));
+  };
+}
+```
+
+افتح **Plugins → Greeting bot** على المسار `/dashboard/plugins/greeting-bot`. إذا لم تحدّد `module`، تعرض الصفحة بيانات حالة الإضافة. استخدم `path: '/'` لصفحة مخصّصة. لا تتوفّر بعد مسارات فرعية لصفحات الإضافات.
+
+تصف الحقول `title` و`icon` و`description` والحقل الاختياري `order` الصفحة. استخدم رمزًا تعبيريًا لأيقونة الشريط الجانبي. حاليًا لا يعتمد الشريط الجانبي على `order` في ترتيب الصفحات.
+
+## توسيع سجل المحادثة المعتاد [#extend-the-normal-chat-feed]
+
+أعِد `chat: { module: 'chat.js' }` من `init()` وقدّم الوحدة عبر مسارات الإضافة. تعيد دالة المصنع `createChat(host)` مكوّن React يتلقّى `chatId` و`children`. استدعِ `children()` ومرّر إليها شريط أدوات وعناصر لإضافتها إلى سجل المحادثة.
+
+```js
+export function createChat({ React }) {
+  const h = React.createElement;
+  return function ChatControls({ chatId, children }) {
+    return children({
+      toolbar: h('div', { className: 'border-b p-3' },
+        'Greeting bot is available in this conversation.'),
+      entries: [],
+    });
+  };
+}
+```
+
+لكل عنصر في السجل معرّف `id` ووقت `at` بالمللي ثانية منذ بداية توقيت Unix ومحتوى React في `content`. أضف `messageId` لوضع العنصر أسفل رسالة واتساب المطابقة إذا كانت محمّلة. وإلا يدرجه Neo في السجل حسب وقت حدوثه. خصّص نطاق أسماء لمعرّفات عناصر إضافتك وحافظ على ثباتها بين التحديثات. بهذه الطريقة يحدّث التفريغ النصي الجديد العنصر الموجود من دون تكراره. إذا لم تتعامل الإضافة مع محادثة معيّنة، فأعِد مساهمة فارغة. ألغِ الاشتراكات عند تغيّر `chatId` أو إزالة المكوّن.
+
+يستخدم Voxtral هذه الواجهة لعرض نصوص الرسائل الصوتية ومقاطع الحوار في المكالمات وعناصر التحكم في الإيقاف المؤقت وتولّي المحادثة. تظل الإعدادات وبيانات الاستخدام في صفحة الإضافة.
+
+## الأدوات المساعدة في البيئة المضيفة [#host-helpers]
+
+- `React` هي نسخة React التي يستخدمها Neo نفسه. لا تضمّن نسخة أخرى في حزمة الإضافة.
+- تتضمن `ui` العناصر `Button` و`Input` و`Textarea` و`PageHeader` و`DetailSheet` ومكوّنات الجداول من BoardUI.
+- تستخدم `json(path, init)` و`request(path, init)` اتصال Easy API الحالي وترويسة مفتاح API الخاصة به. تظل المسارات ضمن `/plugins/<your-plugin>/`.
+- تستقبل `watch(path, receive, signal)` أحداث SSE من نوع `event: snapshot`. عالج إعادة الاتصال في مكوّنك واجلب لقطة حديثة، فالدالة لا تعيد إرسال الأحداث السابقة.
+- تتيح `usePrivacy()` و`useCalling()` الوصول إلى دوال React المشتركة في Neo. أخفِ الأسماء والمحتوى وفق إعدادات الخصوصية واستخدم وحدة التحكم المشتركة بالمكالمات للتعامل مع صوت المتحدث البشري.
+- تعيد `chatUrl(peer)` رابطًا يفتح محادثة الشخص الحالية.
+
+يُجلب كود وحدات المتصفح بطلبات تخضع للمصادقة وتُستورد الوحدات عند الحاجة. اجعل كل وحدة مستقلة بكتابة الأنماط داخلها أو تجميع تبعياتها قبل النشر. لا يُستخدم مسار الإضافة لحل مسارات الاستيراد النسبية.
+
+يحمي `routeAuth: 'host'` مسارات الإضافة باستخدام `X-API-Key` إذا كان لخادم Easy API مفتاح. من دون مفتاح تقبل هذه المسارات الوصول عبر عنوان الاسترجاع المحلي وترفض طلبات المتصفح من أصل مختلف. للوصول عن بُعد، اضبط مفتاح Easy API.
+
+## مواضيع ذات صلة [#related]
+
+- [إنشاء إضافتك الأولى](/docs/plugins/getting-started)
+- [مدخلات الإضافة PluginInput](/docs/plugins/plugin-input)
+- [مسارات HTTP](/docs/plugins/hono-routes)
+- [Voxtral](/docs/guides/voxtral)

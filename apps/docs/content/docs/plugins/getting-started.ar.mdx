@@ -1,0 +1,140 @@
+---
+title: "إنشاء إضافتك الأولى"
+description: "أنشئ إضافة صغيرة بلغة JavaScript تستمع إلى رسالة وتوفّر مسارًا لفحص حالتها وتظهر في لوحة التحكم."
+sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
+---
+
+# إنشاء إضافتك الأولى
+
+استخدم إضافة عندما تريد تشغيل منطق قابل لإعادة الاستخدام داخل عملية open-wa إلى جانب Easy API أو تطبيق يستخدم SDK. يمكن للإضافة الاستماع إلى الأحداث، واستدعاء دوال العميل، وتسجيل مسارات HTTP، وإضافة بيانات وصفية إلى لوحة التحكم، وتسجيل أدوات للذكاء الاصطناعي.
+
+الإضافات وحدات برمجية موثوق بها تُستورد ديناميكيًا داخل العملية المضيفة. ترشّح مكتبة SDK الأحداث الصادرة عن باعث الأحداث وتتيح التعامل مع العميل عبر وسيط، لكنها لا تعزل كود Node.js. راجع الإضافة وتبعياتها قبل تحميلها. يشرح [نموذج الأمان](/docs/plugins/security-model) حدود الحماية الفعلية.
+
+## تثبيت مكتبة SDK [#install-the-sdk]
+
+```bash
+pnpm add @open-wa/plugin-sdk hono
+# or
+npm install @open-wa/plugin-sdk hono
+```
+
+توفّر المكتبة `createPlugin()` و`defineConfig()` و`z` والأنواع التي تحدّد واجهة الإضافة. يستورد المثال التالي `Hono` بصورة منفصلة لأن المسار يعمل كتطبيق Hono عادي.
+
+## إنشاء إضافة بسيطة [#build-the-starter-plugin]
+
+أنشئ الملف `plugins/greeting-bot.mjs` وضع فيه وحدة JavaScript التالية.
+
+```js
+import { Hono } from 'hono';
+import { createPlugin, defineConfig } from '@open-wa/plugin-sdk';
+
+const configSchema = defineConfig((zod) => zod.object({
+  greeting: zod.string().default('👋 Welcome!'),
+  triggerWord: zod.string().default('Hi'),
+}));
+
+function getTextMessage(message) {
+  if (!message || typeof message !== 'object') return null;
+
+  const body = message.body;
+  const from = message.from;
+  if (typeof body !== 'string' || typeof from !== 'string') return null;
+
+  return { body, from };
+}
+
+export default createPlugin({
+  meta: {
+    name: 'greeting-bot',
+    version: '1.0.0',
+    description: 'Replies to a configured greeting word',
+  },
+  configSchema,
+
+  init: async ({ client, logger, config }) => ({
+    'message.received': async ({ message }) => {
+      const msg = getTextMessage(message);
+      if (!msg || msg.body !== config.triggerWord) return;
+
+      await client.sendText(msg.from, config.greeting);
+      logger.info('Sent greeting', { from: msg.from });
+    },
+
+    routes: () => {
+      const app = new Hono();
+      app.get('/health', (c) => c.json({ ok: true, plugin: 'greeting-bot' }));
+      return app;
+    },
+
+    pages: [{
+      path: '/',
+      title: 'Greeting bot',
+      icon: '👋',
+      description: 'The plugin is loaded and its health route is available.',
+    }],
+  }),
+});
+```
+
+انتبه إلى الصيغة `init: async (...) => ({ ... })`. تُعاد معالجات الأحداث و`routes` و`pages` والأدوات و`dispose` من `init`. لا تضعها بجانب `init` ضمن خيارات `createPlugin()`.
+
+## ضبط الإضافة [#configure-the-plugin]
+
+أنشئ ملف `wa.config.js` أو `wa.config.ts` بجوار مجلد `plugins`. يقبل كلا الملفين `export default`، ويمكنك استخدام `module.exports` أيضًا في ملف JavaScript. يحمّل Node وحدات الإضافات المحلية باستخدام `import()` الديناميكية، لذا يجب أن يحتوي ملف الإضافة نفسه على كود JavaScript يستطيع Node تنفيذه.
+
+```js
+export default {
+  sessionId: 'my-session',
+  plugins: [
+    new URL('./plugins/greeting-bot.mjs', import.meta.url).href,
+  ],
+  pluginConfig: {
+    'greeting-bot': {
+      greeting: 'Hello! Welcome to our service.',
+      triggerWord: 'hello',
+    },
+  },
+};
+```
+
+استخدم قيمة `meta.name`، وهي `greeting-bot` هنا، كمفتاح داخل `pluginConfig`. لا تستخدم اسم الحزمة أو مسار الملف. يقبل المحمّل أسماء حزم npm والمراجع المحلية القابلة للاستيراد، ويستخدم التصدير الافتراضي للوحدة أو التصدير المسمّى `plugin`.
+
+### تثبيت الإضافات المنشورة عند الحاجة [#published-plugins-install-on-demand]
+
+إذا كانت الإضافة منشورة، فأدرج اسم حزمتها على npm في `plugins`. يستخدم Easy API الحزمة المثبّتة في مشروعك إن وُجدت، وإلا ينزّلها عند التشغيل الأول ويعيد استخدام المجلد `.open-wa/plugins/packages/` في التشغيلات اللاحقة. لا يثبّت سوى الإضافات المدرجة، ولا يغيّر تبعيات المشروع أو ملف قفل الإصدارات. لا تُثبَّت مراجع الملفات المحلية من npm أبدًا.
+
+تستخدم الحزم الرسمية `@open-wa/integration-*` افتراضيًا إصدار open-wa قيد التشغيل. تستخدم إضافات npm الأخرى الإصدار `latest` عند التنزيل الأول. لاختيار إصدار محدّد، أضف `@<version>` إلى نهاية اسم الحزمة في المرجع. لكل حزمة وإصدار مطلوب نسخة مخزّنة مؤقتًا. عند تحديد الإصدار يستخدم المحمّل تلك النسخة حتى لو كان المشروع يحتوي على تثبيت لم يُحدّد إصداره في المرجع.
+
+## تشغيل الإضافة [#run-it]
+
+شغّل CLI من المجلد الذي يحتوي على ملف الإعدادات.
+
+```bash
+npx @open-wa/wa-automate
+```
+
+يربط هذا الأمر الواجهة بعنوان الاسترجاع المحلي، فلا يمكن الوصول إليها إلا من هذا الجهاز. إذا اخترت مضيفًا آخر، فاحمِ `/api` باستخدام `--api-key "your-secure-key"` وأضف آلية للتحقق من صلاحية الوصول إلى مسارات الإضافة قبل إتاحتها. راجع [مسارات HTTP في الإضافات](/docs/plugins/hono-routes).
+
+بعد اتصال الجلسة، أرسل `hello` من حساب واتساب آخر. تردّ الإضافة على المرسل بالرسالة `Hello! Welcome to our service.`.
+
+يمكنك فحص حالة الإضافة عبر [http://localhost:8080/plugins/greeting-bot/health](http://localhost:8080/plugins/greeting-bot/health).
+
+افتح [لوحة التحكم المحلية](http://localhost:8080/dashboard/) واختر Greeting bot من قسم Plugins في الشريط الجانبي. ستظهر صفحة الحالة القياسية للإضافة. يوفّر التعريف البيانات الوصفية لهذه الصفحة ولا يضيف مكوّنًا مخصّصًا إلى لوحة التحكم.
+
+## إذا تعذّر تحميل الإضافة [#if-the-plugin-does-not-load]
+
+- تأكّد من أن CLI حمّل ملف `wa.config.js` أو `wa.config.ts` المقصود.
+- تأكّد من أن مرجع الإضافة يشير إلى كود JavaScript يمكن لـ Node استيراده، مثل ملف `.mjs` أو ملف `.js` ناتج عن الترجمة.
+- تأكّد من أن الوحدة تصدّر `default createPlugin(...)` أو تصديرًا باسم `plugin`.
+- تأكّد من وجود `meta.name` واستخدام الاسم نفسه في `pluginConfig`.
+- ابحث في سجلات Easy API عن `plugin_installing` أو `plugin_installed` أو `plugin_loaded` أو `plugin_registered` أو `plugin_config_invalid` أو `plugin_load_error`. يتطلب التثبيت الأول من npm الوصول إلى سجل الحزم. عالِج أي خطأ من npm ثم أعد تشغيل Easy API للمحاولة مرة أخرى.
+
+إذا لم تعمل نقطة ربط قطّ، فطابق اسمها حرفيًا مع [مرجع نقاط الربط](/docs/plugins/hooks-reference). يبيّن المرجع نقاط الربط التي يمكن للإضافات الاشتراك فيها.
+
+## مواضيع ذات صلة [#related]
+
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** للاطّلاع على واجهة نقاط الربط كاملة.
+- **[مرجع PluginClient](/docs/plugins/plugin-client)** لمعرفة دوال العميل المتاحة.
+- **[مدخلات الإضافة PluginInput](/docs/plugins/plugin-input)** لمعرفة ما تتلقّاه `init()`.
+- **[نموذج أمان الإضافات](/docs/plugins/security-model)** لفهم حدود بيئة التشغيل وقيودها.
+- **[نشر إضافة](/docs/plugins/publishing)** لمشاركة إضافتك.

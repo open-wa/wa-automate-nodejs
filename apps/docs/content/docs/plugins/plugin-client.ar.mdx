@@ -1,0 +1,205 @@
+---
+title: "مرجع PluginClient"
+description: "استدعِ دوال واتساب مثل sendText وgetContact من داخل الإضافة."
+sourceHash: 3bbc1916ddfe2bed51504c8271c4b715a36bc584
+---
+
+# مرجع PluginClient
+
+تستخدم الإضافة `PluginClient` لاستدعاء دوال واتساب. تتلقّاه في الحقل `client` من `PluginInput`، وهو يمرّر كل استدعاء إلى دوال عميل الجلسة المتصلة. لا يمنحك تحكمًا مباشرًا في المتصفح ولا يعزل كود الإضافة عن المضيف.
+
+## ما الذي يوفّره؟ [#what-it-is]
+
+- وسيط يمرّر استدعاءات الدوال إلى دوال عميل الجلسة المتصلة.
+- يمكن الوصول إليه عبر `client` في `PluginInput` الخاص بالإضافة.
+- يستخدم اتصال المضيف بالجلسة دون إتاحة الاتصال نفسه لكود الإضافة.
+- يمرّر أسماء الدوال عبر `ask()` دون أن تفرض SDK قائمة سماح بأسماء الدوال.
+
+## ما الذي لا يوفّره؟ [#what-it-isnt]
+
+- واجهة للمتصفح أو لبروتوكول CDP. لا يتيح الوصول إلى أوامر CDP أو الصفحة أو شجرة DOM أو ملفات تعريف الارتباط.
+- عزل نظام الملفات. لا يوفّر `PluginClient` دوال لنظام الملفات، لكن كود الإضافة الموثوق به يعمل داخل العملية المضيفة بصلاحياتها على نظام التشغيل.
+- اتصال WebSocket مباشر. يدير المضيف الوسيط وتمرّر طبقة النقل لديه استدعاءات الدوال.
+
+## استدعاء أي دالة [#call-any-method]
+
+### `ask(method, args?)` [#askmethod-args]
+
+استدعِ دالة من دوال العميل باسمها على الجلسة المتصلة. لا تقارن `ask()` الاسم بقائمة سماح، لذا يمكن استدعاء أي دالة متاحة في الجلسة.
+
+```ts
+// Send a text message
+const messageId = await client.ask<string>('sendText', ['1234567890@c.us', 'Hello']);
+
+// Get host number
+const number = await client.ask<string>('getHostNumber');
+
+// Get a contact
+const contact = await client.ask('getContact', ['1234567890@c.us']);
+```
+
+**المعاملات**
+
+- `method` اسم الدالة، مثل `'sendText'` أو `'sendImage'` أو `'getHostNumber'`.
+- `args` الوسائط التي تريد تمريرها. يمكن أن تكون مصفوفة مثل `['arg1', 'arg2']` أو سجلًا مثل `{ key: 'value' }`.
+
+**القيمة المُعادة** هي `Promise<T>` وتضم نتيجة الدالة بالنوع الذي تحدّده عبر معامل النوع العام.
+
+## مستمع الأحداث [#event-listener]
+
+### `listen(listener, callback)` [#listenlistener-callback]
+
+تحتفظ SDK بهذه الدالة للتوافق مع الواجهة، لكن المضيف الحالي لا يدعم المستمعين المباشرين على العميل. يسجّل استدعاؤها تحذيرًا ولا يسجّل دالة الاستدعاء، ويعيد وعدًا تتحقق قيمته بالنص البديل `'noop'`. استخدم نقاط ربط الأحداث التي تعيدها `init()`.
+
+```ts
+const result = await client.listen('onMessage', (data) => {
+  console.log('Message received:', data);
+});
+// Current host result: 'noop'; the callback is not registered.
+```
+
+**المعاملات**
+
+- `listener` اسم المستمع، مثل `'onMessage'` أو `'onAnyMessage'`.
+- `callback` الدالة التي تتلقّى بيانات الحدث.
+
+**القيمة المُعادة** هي `Promise<string>` وقيمتها حاليًا `'noop'`. لا توجد آلية لإلغاء الاشتراك على مستوى العميل. استخدم `events` أو نقاط الربط المسمّاة من `PluginInput` لإدارة الاشتراكات.
+
+## دوال مختصرة للعمليات الشائعة [#convenience-methods]
+
+توفّر هذه الدوال أنواعًا محدّدة للعمليات الشائعة. تستدعي جميعها `ask()` داخليًا.
+
+### `sendText(to, content)` [#sendtextto-content]
+
+أرسل رسالة نصية.
+
+```ts
+const messageId = await client.sendText('1234567890@c.us', 'Hello!');
+```
+
+**القيمة المُعادة** هي `Promise<string>` وتضم معرّف الرسالة.
+
+### `sendImage(to, url, filename?, options?)` [#sendimageto-url-filename-options]
+
+أرسل صورة من عنوان URL.
+
+```ts
+const messageId = await client.sendImage(
+  '1234567890@c.us',
+  'https://example.com/image.jpg',
+  'image.jpg',
+  { caption: 'Check this out!' }
+);
+```
+
+### `sendFile(to, base64, filename?, options?)` [#sendfileto-base64-filename-options]
+
+أرسل ملفًا من بيانات بترميز base64.
+
+```ts
+const messageId = await client.sendFile(
+  '1234567890@c.us',
+  'data:application/pdf;base64,JVBERi0...',
+  'document.pdf',
+  { type: 'document', caption: 'Here is the document' }
+);
+```
+
+### `sendLocation(to, lat, lng, text?)` [#sendlocationto-lat-lng-text]
+
+أرسل موقعًا جغرافيًا.
+
+```ts
+await client.sendLocation('1234567890@c.us', '51.5074', '-0.1278', 'London');
+```
+
+### `sendLinkWithAutoPreview(to, url, text)` [#sendlinkwithautopreviewto-url-text]
+
+أرسل رابطًا مع معاينة تلقائية.
+
+```ts
+await client.sendLinkWithAutoPreview(
+  '1234567890@c.us',
+  'https://example.com',
+  'Check out this site'
+);
+```
+
+### `reply(to, content, quotedMsgId)` [#replyto-content-quotedmsgid]
+
+رُدّ على رسالة معيّنة.
+
+```ts
+await client.reply('1234567890@c.us', 'Got it!', originalMessageId);
+```
+
+### `decryptMedia(message)` [#decryptmediamessage]
+
+فكّ تشفير الوسائط من كائن الرسالة.
+
+```ts
+const mediaDataUrl = await client.decryptMedia(message);
+// mediaDataUrl is a data URL, such as 'data:image/png;base64,...'
+```
+
+استخدم هذه الدالة مع الصور والرسائل الصوتية والفيديو والمستندات الواردة في الرسائل.
+
+### `getHostNumber()` [#gethostnumber]
+
+احصل على رقم هاتف حساب واتساب المتصل.
+
+```ts
+const number = await client.getHostNumber();
+// Returns something like '447700900000'
+```
+
+### `getContact(contactId)` [#getcontactcontactid]
+
+احصل على معلومات جهة اتصال.
+
+```ts
+const contact = await client.getContact('1234567890@c.us');
+```
+
+### `getAllContacts()` [#getallcontacts]
+
+اجلب جميع جهات الاتصال.
+
+```ts
+const contacts = await client.getAllContacts();
+```
+
+### `getAllChats()` [#getallchats]
+
+اجلب جميع المحادثات.
+
+```ts
+const chats = await client.getAllChats();
+```
+
+### `sendSeen(chatId)` [#sendseenchatid]
+
+ضع علامة مقروء على المحادثة لتظهر علامتا الصح باللون الأزرق.
+
+```ts
+const success = await client.sendSeen('1234567890@c.us');
+```
+
+**القيمة المُعادة** من النوع `Promise<boolean>`.
+
+## دوال أخرى [#other-methods]
+
+يمكنك استدعاء أي اسم دالة على كائن العميل حتى لو لم يرد في القائمة أعلاه. يمرّر الوسيط الاستدعاء إلى الجلسة، ويفشل الاستدعاء إذا لم تكن لديها دالة بهذا الاسم.
+
+```ts
+// These all work via the proxy:
+await client.sendText('123@c.us', 'Hello');
+await client.getHostNumber();
+await client.someOtherMethod('args');
+```
+
+## مواضيع ذات صلة [#related]
+
+- **[مرجع نقاط الربط](/docs/plugins/hooks-reference)** لمعرفة جميع نقاط الربط المتاحة.
+- **[مدخلات الإضافة PluginInput](/docs/plugins/plugin-input)** لمعرفة ما تتلقّاه إضافتك.
+- **[إنشاء إضافتك الأولى](/docs/plugins/getting-started)** لتعلّم خطوات إنشاء إضافة من البداية.
