@@ -1,0 +1,400 @@
+---
+title: "أنماط بناء وكلاء الذكاء الاصطناعي"
+seoTitle: "بناء وكيل ذكاء اصطناعي لواتساب باستخدام Node.js مع سياق المحادثة والصور والرسائل الصوتية | open-wa"
+description: "اربط نموذجًا لغويًا كبيرًا بواتساب ليردّ وفق سياق المحادثة ويتعامل مع الصور والرسائل الصوتية، واضبط وتيرة الإرسال."
+sourceHash: 815f8b6185cb78360ae8b595e19de228c7067893
+---
+
+# أنماط بناء وكلاء الذكاء الاصطناعي
+
+توضح هذه الأنماط كيف تربط نموذجًا لغويًا كبيرًا (LLM) بواتساب عبر حزمة SDK. تتضمن الأمثلة القابلة للتشغيل خطوات الإعداد أو دوال محلية مؤقتة. أما الأمثلة التي تعرض نمطًا برمجيًا فتوضح بنية الحل وتفترض أن تطبيقك يوفّر `client` والدوال المساعدة. إذا أردت أن يستخدم مساعد الذكاء الاصطناعي الأدوات مباشرةً، فاستخدم [خادم MCP](/docs/guides/mcp).
+
+## دوال مساعدة للذكاء الاصطناعي [#your-ai-helpers]
+
+لا تعتمد الأمثلة على حزمة بعينها للنماذج اللغوية أو تحليل الصور أو تحويل الكلام إلى نص. عرّف الدوال المساعدة على النحو التالي، ثم استبدل محتوى كل دالة مؤقتة باستدعاء لمزوّد الخدمة الذي اخترته.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[] | unknown): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+async function callVisionLLM(imageDataUrlOrBase64: string, mimeType?: string): Promise<string> {
+  void imageDataUrlOrBase64;
+  return `Image received${mimeType ? ` as ${mimeType}` : ''}.`;
+}
+
+async function callSTT(audioDataUrlOrBase64: string): Promise<string> {
+  void audioDataUrlOrBase64;
+  return 'Transcribed voice note text.';
+}
+```
+
+عند استخدام الدوال المؤقتة، يردّ البوت على الرسالة الواردة بنص ثابت من دون الاتصال بأي خدمة ذكاء اصطناعي خارجية. قبل استبدال الدوال المؤقتة، أضف إلى كل دالة مساعدة ما يلزم لتسجيل المدخلات والردود وأخطاء المزوّد.
+
+## دورة المحادثة [#the-conversation-loop]
+
+في أبسط صورة، يستقبل الوكيل الرسائل ويمرّرها إلى دالة تستدعي النموذج اللغوي ثم يردّ بالنص الذي تعيده الدالة.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+async function callLLM(input: string | ChatTurn[]): Promise<string> {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const response = await callLLM(message.body);
+  await client.sendText(message.from, response);
+});
+```
+
+عندما يرسل المستخدم رسالة نصية، يردّ البوت بما تعيده الدالة المساعدة. ويتجاهل رسائله هو والرسائل غير النصية.
+
+### قرارات التنفيذ [#decisions-to-make]
+
+- **متى تردّ؟** صفِّ الرسائل حسب النوع أو المرسل أو عضوية المجموعة أو الكلمات المفتاحية.
+- **ما الذي تتجاهله؟** يمكنك تجاهل رسائل النظام والوسائط وتحديثات الحالة ورسائلك أنت.
+- **كيف تردّ؟** استخدم `sendText` للنصوص و`sendImage` للصور المولّدة و`reply` للرد مع اقتباس الرسالة.
+
+## سياق المحادثة [#conversation-context]
+
+يحتاج النموذج اللغوي إلى سياق المحادثة حتى تظل ردوده مترابطة على مدار الحوار.
+
+### نافذة سياق متحركة [#sliding-window]
+
+يفترض هذا النمط أنك أعددت `client` و`callLLM` في تطبيقك.
+
+```ts
+type ChatTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+const contextWindow = new Map<string, ChatTurn[]>();
+
+client.onMessage(async (message) => {
+  const chatId = message.from;
+  const history = contextWindow.get(chatId) ?? [];
+
+  history.push({ role: 'user', content: message.body });
+
+  if (history.length > 20) {
+    history.splice(0, history.length - 20);
+  }
+
+  const response = await callLLM(history);
+  history.push({ role: 'assistant', content: response });
+  contextWindow.set(chatId, history);
+
+  await client.sendText(chatId, response);
+});
+```
+
+تحتفظ كل محادثة بسياق مستقل يتجدد مع كل رسالة. بعد أن يتبادل المستخدم والمساعد أكثر من 10 أزواج من الرسائل، يحذف التطبيق أقدم الرسائل قبل الاستدعاء التالي للنموذج.
+
+### استخدام getMessagesForLLM [#use-getmessagesforllm]
+
+تعيد الدالة `getMessagesForLLM` رسائل المحادثة الأخيرة بصيغة موجزة تناسب النموذج. تتوفر هذه الدالة في Easy API وحدها، لذلك استدعها عبر HTTP أو من [SocketClient](/docs/guides/socket-client) متصل بخادم Easy API. لا يوفّرها عميل SDK. يحدّد المعامل الثاني `last` عدد الرسائل.
+
+```ts
+client.onMessage(async (message) => {
+  const recentMessages = await client.getMessagesForLLM(message.chatId, 20);
+
+  const response = await callLLM(recentMessages);
+  await client.sendText(message.from, response);
+});
+```
+
+يطلب البوت من open-wa سياق المحادثة الأخير، ويمرّره إلى الدالة المساعدة، ثم يرسل الرد إلى المحادثة نفسها.
+
+## وتيرة الإرسال وسلامة الحساب [#send-rates-and-account-safety]
+
+<Callout type="warning">
+يضبط محدّد المعدّل المحلي وتيرة تنفيذ المهام في طابور تطبيقك. لا يضمن وصول الرسائل ولا يحمي الحساب من التقييد.
+</Callout>
+
+### تحديد وتيرة الردود الصادرة [#limit-outgoing-replies]
+
+ثبّت حزمة تحديد المعدّل في تطبيقك.
+
+```bash
+npm install bottleneck
+```
+
+يمكنك تشغيل المثال التالي إذا عرّفت `client` و`callLLM` كما سبق.
+
+```ts
+import Bottleneck from 'bottleneck';
+
+const limiter = new Bottleneck({
+  minTime: 15000,
+  maxConcurrent: 1,
+});
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  try {
+    const response = await callLLM(message.body);
+    await limiter.schedule(() => {
+      console.log('ai-agent: sending rate-limited reply', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+  } catch (error) {
+    console.error('ai-agent: queued reply failed', { chatId: message.from, error });
+  }
+});
+```
+
+يستدعي التطبيق النموذج قبل تمرير الرد إلى محدّد معدل الإرسال المشترك. تفصل 15 ثانية على الأقل بين بدء إرسال ردّين ضمن هذه العملية. تعالج كتلة `catch` رفض المزوّد للطلب وإخفاق الطابور. لا تضمن هذه الجدولة سلامة حساب واتساب، ولا تكفي وحدها للحفاظ على ترتيب الرسائل داخل كل محادثة.
+
+### الحفاظ على سلامة الحساب [#keep-the-account-in-good-standing]
+
+راسل فقط من يتوقعون تلقي رسائلك، واحترم طلبات إيقافها. تجنّب إرسال النص نفسه إلى محادثات كثيرة، وأوقف سير العمل مؤقتًا عندما تبدأ محاولات الإرسال بالإخفاق. تتبّع في تطبيقك الموافقات وطلبات إيقاف الرسائل وعدد المهام في الطابور ومحاولات الإعادة. راجع [حدود معدّل الطلبات](/docs/operations/rate-limits).
+
+## الصور والرسائل الصوتية [#images-and-voice-notes]
+
+### وصف صورة واردة [#describe-an-incoming-image]
+
+في هذا النمط، يوفّر تطبيقك الدالة المساعدة `callVisionLLM`. استخدم النسخة المؤقتة إلى أن تربط تطبيقك بمزوّد خدمة تحليل الصور الذي اخترته.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'image') return;
+
+  const mediaData = await client.decryptMedia(message);
+  const base64 = mediaData.split(',')[1] ?? mediaData;
+  const description = await callVisionLLM(base64, message.mimetype);
+
+  await client.reply(message.from, `Image: ${description}`, message.id);
+});
+```
+
+يستقبل البوت صورة ويفكّ تشفيرها. تعيد دالة تحليل الصور وصفًا نصيًا يرسله البوت ردًا على الرسالة.
+
+### الرد على رسالة صوتية [#answer-a-voice-note]
+
+في هذا النمط، يوفّر تطبيقك الدالتين المساعدتين `callSTT` و`callLLM`. استخدم النسختين المؤقتتين إلى أن تربط تطبيقك بمزوّدي تحويل الكلام إلى نص والنموذج اللغوي.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.type !== 'audio' && !message.mimetype?.includes('ogg')) return;
+
+  const mediaData = await client.decryptMedia(message);
+  const transcription = await callSTT(mediaData);
+  const response = await callLLM(transcription);
+
+  await client.sendText(message.from, response);
+});
+```
+
+يستقبل البوت رسالة صوتية ويفكّ تشفيرها. تعيد دالة تحويل الكلام نص الرسالة، ثم تنشئ دالة النموذج اللغوي ردًا يرسله البوت.
+
+### إرسال صورة مولّدة [#send-a-generated-image]
+
+في هذا النمط، تتلقى الدالة `sendImage(to, media, filename?, options?)` التعليق ومعرّف الرسالة المقتبسة ضمن `options`.
+
+```ts
+const imageDataUrl = 'data:image/png;base64,...';
+const imageFilename = 'ai-generated.png';
+const imageCaption = 'Generated image';
+
+await client.sendImage(message.from, imageDataUrl, imageFilename, { caption: imageCaption });
+```
+
+تصل الصورة إلى المحادثة التي وردت منها الرسالة باسم المرفق `ai-generated.png` والتعليق `Generated image`. للرد برسالة صوتية، استخدم `sendPtt`. تتلقى الدالة ملف MP3 أو WAV الذي تعيده خدمة تحويل النص إلى كلام وتحوّله إلى الصيغة المطلوبة.
+
+## المجموعات والرسائل الخاصة [#groups-and-direct-messages]
+
+### التمييز بين نوعَي الرسائل [#tell-them-apart]
+
+استخدم هذا النمط في معالج الرسائل عندما تريد أن يتصرف البوت في المجموعات بطريقة مختلفة عن المحادثات الخاصة.
+
+```ts
+client.onMessage(async (message) => {
+  const isGroup = message.from.includes('@g.us');
+  const isDirect = message.from.includes('@c.us');
+
+  if (isGroup) {
+    if (!message.body.includes('@botname')) return;
+  }
+
+  if (isDirect) {
+    console.log('ai-agent: direct message received', { chatId: message.from });
+  }
+});
+```
+
+لا يواصل البوت معالجة رسالة المجموعة إلا إذا تضمنت إشارة إليه. أما الرسائل الخاصة فتسلك مسارًا مستقلًا يمكنك فيه تسجيلها أو معالجتها على حدة.
+
+### في المجموعات [#in-groups]
+
+- لا تردّ إلا عند اكتشاف إشارة إلى `@botname`.
+- التزم بقواعد مشرفي المجموعة.
+- راعِ عدد أعضاء المجموعة وحجم الرسائل المتداولة.
+- خصّص نافذة سياق لكل مجموعة عند الحاجة.
+
+## تقديم خيارات محددة [#offer-fixed-choices]
+
+تتيح الأزرار والقوائم للوكيل تقديم خيارات جاهزة يغني اختيارها عن كتابة ردّ حرّ. أرسلها باستخدام `sendInteractive` بعد تفعيل الترخيص المطلوب (راجع [الأسعار](/docs/licensing/pricing)). اقرأ اختيار المستخدم باستخدام `onInteractiveResponse`.
+
+```ts
+await client.sendInteractive(message.from, {
+  type: 'buttons',
+  body: 'What would you like to do?',
+  actions: [
+    { type: 'reply', id: 'order-status', label: 'Order status' },
+    { type: 'reply', id: 'human', label: 'Talk to a person' },
+  ],
+});
+
+client.onInteractiveResponse((response) => {
+  if (response.type === 'reply') {
+    console.log('ai-agent: choice', { chatId: response.chatId, id: response.id });
+  }
+});
+```
+
+مرّر معرّف الخيار `id` إلى الكود الذي يتعامل معه في تطبيقك. يشرح دليل [الرسائل التفاعلية](/docs/guides/interactive-messages) القوائم والنماذج والأنواع الأخرى.
+
+## معالجة رسائل كثيرة في وقت واحد [#handle-many-messages-at-once]
+
+عند وصول عدة رسائل معًا، نظّم معالجتها حتى لا تحمّل واجهة النموذج اللغوي أو واتساب أكثر من طاقتهما.
+
+ثبّت حزمة الطابور في تطبيقك.
+
+```bash
+npm install p-queue
+```
+
+يمكنك تشغيل المثال التالي إذا عرّفت `client` و`callLLM` كما سبق.
+
+```ts
+import PQueue from 'p-queue';
+
+const queue = new PQueue({ concurrency: 3 });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  void queue.add(async () => {
+    console.log('ai-agent: processing queued message', { chatId: message.from });
+    const response = await callLLM(message.body);
+    await client.sendText(message.from, response);
+  }).catch((error) => {
+    console.error('ai-agent: queued message failed', { chatId: message.from, error });
+  });
+});
+```
+
+تدخل الرسائل الواردة إلى الطابور فورًا، لكن التطبيق يشغّل ثلاث مهام فقط في الوقت نفسه. تجمع كل مهمة بين استدعاء النموذج وإرسال الرد. يلتقط معالج الرفض أي إخفاق في الطابور حتى لا يمرّ من دون ملاحظة. لا يحافظ هذا المثال المختصر على ترتيب الرسائل داخل كل محادثة ولا يجدول الإرسال بشكل مستقل.
+
+### إعدادات الطابور [#queue-settings]
+
+- **concurrency** يحدّد الحد الأقصى لعدد المهام التي تعمل بالتوازي في هذا المثال. استخدم طابورًا مستقلًا للنموذج اللغوي إذا أردت ألا يشغل انتظار الإرسال أحد عمّال معالجة الطلبات.
+- **timeout** يحدّد أقصى مدة لمعالجة الرسالة الواحدة، مثل 30 ثانية.
+- **retry** أعد محاولة الاستدعاءات الفاشلة في الكود الذي يدير الطابور، وزِد مدة الانتظار بين المحاولات تدريجيًا بمعدل أُسّي.
+
+## مثال كامل قابل للتشغيل [#complete-runnable-skeleton]
+
+ثبّت حزمة SDK وحزمة الطابور.
+
+```bash
+npm install @open-wa/wa-automate p-queue
+```
+
+احفظ كود JavaScript التالي في ملف `ai-agent.mjs`. تعيد الدالة المحلية المؤقتة `callLLM` ردًا ثابتًا، لذلك لا يتصل المثال بمزوّد ذكاء اصطناعي.
+
+```js
+import { create } from '@open-wa/wa-automate';
+import PQueue from 'p-queue';
+
+async function callLLM(input) {
+  void input;
+  return 'Thanks, I received your message.';
+}
+
+// At most two model calls run at once across different chats.
+const llmQueue = new PQueue({ concurrency: 2 });
+
+// Start at most one outbound send every 15 seconds in this process.
+const sendQueue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 15000, strict: true });
+
+const contextWindow = new Map();
+const chatTails = new Map();
+
+function enqueueForChat(chatId, task) {
+  const previous = chatTails.get(chatId) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  chatTails.set(chatId, next);
+
+  const cleanup = () => {
+    if (chatTails.get(chatId) === next) chatTails.delete(chatId);
+  };
+  void next.then(cleanup, cleanup);
+
+  return next;
+}
+
+const client = await create({ sessionId: 'ai-bot' });
+
+client.onMessage(async (message) => {
+  if (message.type !== 'chat' || message.fromMe) return;
+
+  const isGroup = message.from.includes('@g.us');
+  if (isGroup && !message.body.includes('@bot')) return;
+
+  const job = enqueueForChat(message.from, async () => {
+    const history = [
+      ...(contextWindow.get(message.from) ?? []),
+      { role: 'user', content: message.body },
+    ];
+
+    if (history.length > 20) {
+      history.splice(0, history.length - 20);
+    }
+
+    const response = await llmQueue.add(() => callLLM([...history]));
+
+    // sendText throws if the send fails; check the chat before retrying.
+    await sendQueue.add(() => {
+      console.log('ai-agent: sending response', { chatId: message.from });
+      return client.sendText(message.from, response);
+    });
+
+    history.push({ role: 'assistant', content: response });
+    contextWindow.set(message.from, history);
+  });
+
+  void job.catch((error) => {
+    console.error('ai-agent: message job failed', { chatId: message.from, error });
+  });
+});
+```
+
+شغّل الملف بالأمر `node ai-agent.mjs` وامسح رمز QR عند التشغيل الأول.
+
+يستقبل البوت الرسائل النصية ويتجاهل رسائل المجموعات التي لا تشير إلى `@bot`. يستطيع عاملان في `llmQueue` استدعاء النموذج بالتوازي لمحادثتين مختلفتين. ينفّذ `sendQueue` مهمة إرسال واحدة في كل مرة، ويبدأ مهمة واحدة على الأكثر كل 15 ثانية ضمن هذه العملية. ينتظر `chatTails` اكتمال مهمة استدعاء النموذج وإرسال الرد السابقة للمحادثة نفسها. وهكذا يحافظ على ترتيب وصول دوال الاستدعاء العكسي لتلك المحادثة إلى العملية ويحدّث سياقها بالتسلسل. إذا أخفق استدعاء النموذج أو الإرسال، يصل الخطأ إلى `job.catch` ليسجّله التطبيق، وتستمر المهمة التالية في طابور المحادثة.
+
+## مواضيع ذات صلة [#related]
+
+- [خادم MCP](/docs/guides/mcp) لإتاحة أدوات واتساب لمساعد الذكاء الاصطناعي
+- [حدود معدّل الطلبات](/docs/operations/rate-limits)
+- [إرسال الوسائط واستقبالها](/docs/guides/media) للتعامل مع الصور والصوت والمستندات
+- [تشغيل بوت للدعم](/docs/build/support-bot)

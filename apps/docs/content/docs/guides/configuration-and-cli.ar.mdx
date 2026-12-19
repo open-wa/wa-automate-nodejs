@@ -1,0 +1,260 @@
+---
+title: "الإعدادات وسطر الأوامر"
+description: "اضبط الجلسة بملف إعدادات أو بمتغيرات بيئة تبدأ بـ WA_ أو بخيارات سطر الأوامر في Easy API، وتعرّف على طريقة تحميل الإضافات."
+sourceHash: 63a5255e4563a3816d90fd3c41e5a3604d426d1a
+---
+
+# الإعدادات وسطر الأوامر
+
+يقبل open-wa الإعدادات نفسها في جميع الحالات. عند استخدام المكتبة، مرّر كائن الإعدادات إلى `create()`. أمّا في Easy API فيمكنك استخدام ملف إعدادات ومتغيرات البيئة `WA_*` وخيارات سطر الأوامر. يوضّح هذا الدليل متى تستخدم كل مصدر وأيّها له الأولوية.
+
+## الإعدادات الشائعة [#common-settings]
+
+استخدم [أداة فحص الإعدادات](/docs/tools/config-checker) للتحقق من صحة إعدادات JSON ومراجعة متغيرات البيئة التي تشير إليها.
+
+- `sessionId` يحدّد اسم الجلسة ويفصل بيانات دخولها عن بيانات الجلسات الأخرى.
+- `sessionDataPath` يحدّد مكان حفظ ملف تسجيل الدخول المشفّر `<sessionId>.data.json`. يُحفظ الملف افتراضيًا في مجلد العمل.
+- `headless` يحدّد ما إذا كان المتصفّح يعمل في الخلفية، وهو الخيار الافتراضي، أو في نافذة ظاهرة.
+- `useChrome` و`executablePath` يحدّدان المتصفّح الذي سيعمل.
+- `qrTimeout` و`authTimeout` يحدّدان مهلة انتظار مسح رمز QR ومهلة تسجيل الدخول على الترتيب.
+- `licenseKey` يفعّل [الميزات التي تتطلب ترخيصًا](/docs/licensing/pricing).
+- `chromiumArgs` يمرّر خيارات إضافية إلى المتصفّح، مثل إعداد وكيل للاتصالات الصادرة. راجع [استخدام وكيل للاتصالات الصادرة](/docs/guides/proxying-a-session).
+- `linkCode` يتيح تسجيل الدخول باستخدام [رمز ربط](/docs/sessions/link-code) بدلًا من مسح رمز QR.
+- `port` و`host` و`apiKey` تحدّد المنفذ والعنوان اللذين تستقبل عليهما Easy API الطلبات والمفتاح المطلوب. تستخدم Easy API افتراضيًا المنفذ `8080` على `localhost` من دون مفتاح.
+
+## جميع الإعدادات [#every-setting]
+
+**لم يعد الإعداد `multiDevice` مستخدمًا في الإصدار الخامس.** لا يزال ظاهرًا في المخطط أدناه، لكنه لم يعد يحدّد طريقة المصادقة. احذفه من إعداداتك.
+
+<AutoTypeTable path="../../../../../packages/config/src/schema/config.ts" name="Config" />
+
+## استخدام المكتبة [#in-the-sdk]
+
+مرّر الإعدادات مباشرة إلى `create()`.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({
+  sessionId: 'sales',
+  headless: true,
+  qrTimeout: 0,
+  authTimeout: 60,
+  licenseKey: process.env.WA_LICENSE_KEY,
+});
+```
+
+لا تستخدم `create()` سوى الكائن الذي تمرّره إليها. لا تقرأ متغيرات البيئة `WA_*` ولا تبحث عن ملف إعدادات. اقرأ متغيرات البيئة بنفسك كما في المثال، أو استورد ملف الإعدادات ومرّر محتواه إلى الدالة. تتبع المشاريع التي تنشئها بالأمر `npm init @open-wa` هذه الطريقة.
+
+## استخدام Easy API [#in-the-easy-api]
+
+تجمع Easy API عند تشغيلها بالأمر `npx @open-wa/wa-automate` الإعدادات من أربعة مصادر بالترتيب التالي. إذا تكرّر الإعداد، تأخذ القيمة الواردة في المصدر اللاحق الأولوية.
+
+1. القيم الافتراضية في المخطط
+2. ملف الإعدادات
+3. متغيرات البيئة `WA_*`
+4. خيارات سطر الأوامر
+
+تُستبدل المصفوفات بالكامل، لذا إذا وردت قائمة `plugins` في أكثر من مصدر، تحلّ القائمة اللاحقة محلّ السابقة من دون دمجهما.
+
+### ملفات الإعدادات [#config-files]
+
+تبحث واجهة سطر الأوامر في المجلد الحالي بالترتيب التالي وتستخدم أول إعداد تعثر عليه.
+
+1. المفتاح `wa` في `package.json`
+2. `wa.config.js`، `wa.config.cjs`، `wa.config.mjs`
+3. `wa.config.ts`، `wa.config.mts`، `wa.config.cts`
+4. `wa.config.json`
+5. `.warc`، `.warc.json`
+6. `cli.config.js`، `cli.config.json`
+
+لتحميل ملف معيّن، استخدم `--config ./path/to/file`. يمكن لملف الإعدادات تصدير كائن أو دالة تُعيد كائنًا. يمكنك استخدام ملفات TypeScript مباشرة.
+
+<Tabs items={['TypeScript', 'JSON']}>
+<Tab value="TypeScript">
+
+```ts title="wa.config.ts"
+import { defineConfig } from '@open-wa/config';
+
+export default defineConfig({
+  sessionId: 'sales',
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey: process.env.WA_API_KEY,
+  sessionDataPath: process.env.WA_SESSION_DATA_PATH,
+  licenseKey: process.env.WA_LICENSE_KEY,
+  qrTimeout: 0,
+});
+```
+
+</Tab>
+<Tab value="JSON">
+
+```json title="wa.config.json"
+{
+  "sessionId": "sales",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "qrTimeout": 0
+}
+```
+
+مرّر الأسرار مثل `apiKey` و`licenseKey` عبر متغيرات البيئة ولا تضعها في ملفات JSON.
+
+</Tab>
+</Tabs>
+
+### متغيرات البيئة [#environment-variables]
+
+يمكن ضبط كل إعداد بمتغير يبدأ بـ `WA_`. بعد حذف البادئة، تحوّل Easy API بقية الاسم من صيغة `SNAKE_CASE` إلى اسم الإعداد بصيغة camelCase. مثلًا، يضبط `WA_SESSION_ID` قيمة `sessionId`. وتُحوّل القيم بما يناسب نوع الإعداد.
+
+- تتحوّل القيم `true` و`1` و`yes` و`on` إلى `true`، وتتحوّل القيم `false` و`0` و`no` و`off` إلى `false`.
+- تتحوّل السلاسل النصية التي تمثّل أرقامًا إلى أعداد في الإعدادات الرقمية.
+- في إعدادات الكائنات والمصفوفات، تُحلّل القيم التي تبدأ بـ `{` أو `[` بصيغة JSON.
+
+| المتغير | الإعداد |
+| --- | --- |
+| `WA_SESSION_ID` | `sessionId` |
+| `WA_PORT` | `port` |
+| `WA_HOST` | `host` |
+| `WA_API_KEY` | `apiKey` |
+| `WA_SESSION_DATA_PATH` | `sessionDataPath` |
+| `WA_LICENSE_KEY` | `licenseKey` |
+| `WA_LINK_CODE` | `linkCode` |
+| `WA_HEADLESS` | `headless` |
+| `WA_USE_CHROME` | `useChrome` |
+| `WA_QR_TIMEOUT` | `qrTimeout` |
+| `WA_AUTH_TIMEOUT` | `authTimeout` |
+| `WA_PLUGINS` | `plugins` (مصفوفة JSON) |
+| `WA_PLUGIN_CONFIG` | `pluginConfig` (كائن JSON) |
+
+تخرج بعض الأسماء عن هذه القاعدة. يضبط `WA_DEBUG` قيمة `devtools`، ويضبط `WA_BROWSER_WS_ENDPOINT` قيمة `browserWSEndpoint`، ويضبط `WA_BYPASS_CSP` قيمة `bypassCSP`، ويضبط `WA_USE_LIGHTPANDA` قيمة `useLightpanda`. يمكنك أيضًا تحديد مفتاح تشفير الجلسة باستخدام `OPENWA_SESSION_DATA_ENCRYPTION_KEY` أو `OPENWA_SESSION_DATA_ENCRYPTION_KEY_FILE`. تتجاهل Easy API الأسماء الأخرى مثل `PORT` و`API_KEY`. إذا كانت منصتك تستخدمها، فاربطها بالإعدادات المناسبة في ملف الإعدادات.
+
+### خيارات سطر الأوامر [#command-line-flags]
+
+| الخيار | الإعداد | الوصف |
+| --- | --- | --- |
+| `--session-id sales` | `sessionId` | يحدّد اسم الجلسة. |
+| `--port 8080`، `-p` | `port` | يحدّد منفذ استقبال الطلبات. |
+| `--host 127.0.0.1`، `-h` | `host` | يحدّد العنوان الذي يرتبط به الخادم. |
+| `--api-key "key"`، `--key`، `-k` | `apiKey` | يفرض إرسال الترويسة `X-API-Key` في طلبات API. اضبط مفتاحًا قبل إتاحة الواجهة خارج جهازك. |
+| `--license-key "key"`، `-l` | `licenseKey` | يحدّد مفتاح الترخيص للميزات المدفوعة. |
+| `--config ./wa.config.ts`، `-c` | — | يحمّل ملف إعدادات محدّدًا. |
+| `--headless`، `--headful` | `headless` | يشغّل المتصفّح في الخلفية أو في نافذة ظاهرة. |
+| `--use-chrome`، `--use-chromium`، `--use-lightpanda` | المتصفّح | يختار المتصفّح المطلوب تشغيله. |
+| `--qr-timeout 0` | `qrTimeout` | يحدّد مهلة انتظار مسح رمز QR بالثواني. تعني القيمة `0` الانتظار بلا حدّ زمني. |
+| `--no-dashboard`، `--dashboard-port` | `dashboard`، `dashboardPort` | يعطّل لوحة التحكم أو يغيّر منفذها. |
+| `--no-ezqr` | `ezqr` | يعطّل نقطة الاتصال `/qr`. |
+| `--ephemeral` | `ephemeral` | لا يؤثّر في بيانات تسجيل الدخول، فهي تُحفظ دائمًا في ملف الجلسة. |
+| `--log-console`، `--log-level`، `--verbose` | التسجيل | يعرض سجلات المتصفّح أو يضبط مستوى التسجيل أو يفعّل مخرجات تصحيح الأخطاء. |
+| `--sandbox-chats`، `--sandbox-isolation` | `sandboxChats` | يعزل الكود الذي يُنفّذ بطلب من محادثة. راجع التفاصيل أدناه. |
+| `--mcp` | `mcp.enabled` | يفعّل [خادم MCP](/docs/guides/mcp) على المسار `/mcp`. |
+| `--router` | `router` | يربط جلسة مرخّصة بموجّه open-wa للحصول على عنوان HTTPS عام. راجع [إعداد ChatGPT](/docs/guides/chatgpt-always-on). |
+| `--pm2`، `--name` | — | يشغّل التطبيق باستخدام PM2 وباسم العملية المحدّد. |
+
+لا يوجد خيار في سطر الأوامر لرمز الربط. اضبط `linkCode` في ملف الإعدادات أو استخدم `WA_LINK_CODE` ليظهر الرمز في الطرفية.
+
+على سبيل المثال، يمكنك استخدام هذا الأمر
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --license-key "$WA_LICENSE_KEY"
+```
+
+أو ملف الإعدادات المكافئ له.
+
+```ts
+export default {
+  sessionId: 'sales',
+  apiKey: process.env.WA_API_KEY,
+  licenseKey: process.env.WA_LICENSE_KEY,
+};
+```
+
+### اختيار المتصفّح [#choose-a-browser]
+
+لا تُنزّل واجهة سطر الأوامر أي متصفّح أثناء تثبيتها. تستخدم Google Chrome المثبّت على جهازك افتراضيًا. إذا لم تعثر عليه، تسألك عن المتصفّح الذي تريد تنزيله.
+
+- يدعم **Chrome for Testing** جميع الميزات، بما فيها الفيديو والوسائط.
+- قد يفتقر **Chromium** إلى بعض برامج ترميز الصوت والفيديو المملوكة لشركات.
+- يتميّز **Lightpanda** بخفّته، لكن دعمه لواتساب لا يزال تجريبيًا. لا يدعم عرض الصفحات بصريًا أو تشغيل الفيديو أو التقاط صور للشاشة.
+
+تتيح الخيارات `--use-chrome` و`--use-chromium` و`--use-lightpanda` (أو `--lightpanda`) اختيار المتصفّح مباشرة وتنزيله عند الحاجة. تُحفَظ التنزيلات في ذاكرة تخزين مؤقتة مستقلة لكل مستخدم، وتتذكّر الأداة اختيارك. عند التشغيل الأول من دون متصفّح مثبّت أو طرفية يمكنها عرض السؤال، يجب تحديد أحد هذه الخيارات. لمنع التنزيلات، اضبط `browser.download: 'never'`.
+
+عند استخدام وضع Lightpanda لأول مرة، تُنزّل الأداة الإصدار 1.0.5 من Lightpanda. يظلّ رمز QR متاحًا في الطرفية وعلى المسار `/qr`. هذا الوضع تجريبي. يمكنك ربط الحساب واستعادة الجلسة من بيانات الدخول المحفوظة بعد إعادة التشغيل وإرسال النصوص والصور. لا يعمل إرسال الملصقات أو الصوت، ولا تتوفر ميزتا Live Portal ولقطات الشاشة. حاليًا، كلما طالت مدة تشغيل الجلسة بعد تسجيل الدخول زاد استهلاكها للذاكرة والمعالج مقارنةً بـ Chrome. استخدم Chrome للجلسات التي تعمل لفترات طويلة.
+
+### خيارات لا تؤدّي أي وظيفة حاليًا [#flags-that-do-nothing-yet]
+
+تقبل واجهة سطر الأوامر هذه الخيارات القديمة، لكنها تكتفي بعرض تحذير.
+
+| الخيار | البديل |
+| --- | --- |
+| `--webhook`، `-w` | حمّل `@open-wa/integration-webhook`. راجع [استقبال طلبات webhook](/docs/guides/receive-webhooks). |
+| `--ready-webhook`، `--stats`، `--generate-api-docs`، `--tunnel` | لا يوجد بديل حاليًا. يتوفر توثيق API دائمًا على المسار `/api-docs/`. |
+| `--chatwoot-url`، `--twilio-webhook`، `--bot-press-url` | استخدم [تكامل Chatwoot](/docs/guides/chatwoot) أو إضافة أخرى. |
+
+لا تتعرّف واجهة سطر الأوامر على `--api-host`. استخدم `--host` لتحديد عنوان ارتباط الخادم. يفعّل `--mcp` خادم MCP بإعداداته الافتراضية. ضع إعدادات MCP الأخرى، مثل وجهة إرسال رمز الموافقة، في ملف الإعدادات.
+
+## عزل الكود الذي تطلب المحادثة تنفيذه [#sandboxed-chat-code]
+
+يعزل `sandboxChats` الكود أو الأدوات التي يُطلب تشغيلها صراحةً في محادثة عبر `executeInChatSandbox`. لا يغيّر معالجات الرسائل العادية ولا يشغّل متصفّحًا لكل محادثة. تفعّل القيمة `true` سياسة العزل على مستوى العملية. يمكنك تمرير كائن لتحديد نطاق العزل والقيود.
+
+```ts
+export default defineConfig({
+  sandboxChats: {
+    isolation: 'container', // worker | process | container
+    timeoutMs: 30_000,
+    idleTimeoutMs: 300_000,
+    memoryMb: 256,
+    concurrency: 1,
+    filesystem: 'none', // none | read-only | workspace
+    network: 'none', // none | allowlist
+    networkAllowlist: [],
+    env: 'none',
+    capabilities: ['sendText'],
+  },
+});
+```
+
+استخدم `container` للكود الذي لا تثق به. يمنع وضع `process` الوصول إلى المتغيرات العامة والبيئة ونظام الملفات، ويحدّ من وقت التنفيذ والذاكرة وحجم المخرجات. يوفّر نموذج الأذونات في Node.js طبقة حماية إضافية، لكنه لا يضمن العزل الكامل. يقتصر دور `worker` على الحفاظ على توفر الخدمة عند تشغيل كود موثوق. تمنع سياستا `worker` و`process` الوصول إلى نظام الملفات والشبكة والبيئة. إذا احتجت إلى أيّ منها، فاستخدم `container`.
+
+## الإضافات [#plugins]
+
+تحدّد قائمة `plugins` الإضافات المطلوب تحميلها بأسماء حزم npm أو مسارات الملفات. يجب أن توفّر كل وحدة تصديرًا افتراضيًا أو تصديرًا باسم `plugin`.
+
+```ts
+export default {
+  plugins: [
+    '@open-wa/integration-webhook',
+    '@open-wa/integration-chatwoot',
+    './plugins/my-local-plugin',
+  ],
+};
+```
+
+يحتفظ `pluginConfig` بإعدادات كل إضافة تحت اسمها المحدّد في `meta.name`، وقد يختلف هذا الاسم عن اسم الحزمة. إذا عرّفت الإضافة مخططًا للإعدادات، يتحقق open-wa من صحة إعداداتها قبل تشغيلها.
+
+```ts
+export default {
+  plugins: ['@open-wa/integration-webhook', './plugins/moderation'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://your-app.example/webhooks/open-wa',
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+    moderation: { apiKey: process.env.MODERATION_API_KEY },
+  },
+};
+```
+
+## حفظ الأسرار خارج ملفات الإعدادات [#keep-secrets-out-of-config]
+
+اقرأ `apiKey` و`licenseKey` وأسرار webhook ورموز الوصول الخاصة بالإضافات من متغيرات البيئة. لا تكتبها في ملفات تحفظها في المستودع. أدرج `.env` في `.gitignore`، واستخدم مخزن الأسرار الخاص بمنصتك في بيئة الإنتاج. تجنّب تسجيل كائنات الإعدادات كاملة لأن `pluginConfig` يحتوي غالبًا على رموز وصول. تجد أمثلة عملية في دليل [حفظ الأسرار خارج ملفات الإعدادات](/docs/guides/config-secrets).
+
+## مواضيع ذات صلة [#related]
+
+- [مستكشف الإعدادات](/docs/guides/config-explorer)
+- [أحداث الجلسة](/docs/sessions/session-events)
+- [الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production)

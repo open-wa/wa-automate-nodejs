@@ -1,0 +1,83 @@
+---
+title: "رسائل المحادثة باستخدام OpenUI"
+description: "صِف الرسالة مرة واحدة لعرضها في Neo وإرسالها إلى واتساب كنص أو أزرار أو قائمة أو نموذج أو بطاقة حجز."
+sourceHash: c06b49be8323ba6530430513145505050869c3df
+---
+
+# رسائل المحادثة باستخدام OpenUI
+
+يتيح محوّل OpenUI في open-wa لإضافات الوكلاء استخدام مستند رسالة واحد في Neo وواتساب. يضم دليل المكوّنات `TextMessage` و`Receipt` و`BookingCard` و`ReplyButtons` و`ChoiceList` و`Form`. يعرض Neo المستند في سجل المحادثة الحالي ضمن Chat، ويحوّله الخادم إلى استدعاء للدالة `sendText` أو `sendInteractive`.
+
+## استخدام OpenUI مع Voxtral [#use-it-with-voxtral]
+
+لا تحتاج إلى إضافة أخرى أو تفعيل خيار في الإعدادات. يستخدم Voxtral خدمة Jev لاختيار التنسيق، ثم يتحقق من المعاملات المنظّمة التي يُرجعها نموذج الإجابة وينشئ منها مستند OpenUI. يتحقق المترجم من صحة المستند قبل الإرسال. وتستخدم واجهة Chat المستند نفسه للمعاينة.
+
+افتح **Plugins → Voxtral → Preview messages** لتجربة الأمثلة وتعديل المستند ومحاكاة الردود. لا ترسل المعاينة أي رسائل عبر واتساب. يعرض سجل Chat العادي عناصر التحكّم الخاصة بالمستلم في وضع القراءة فقط كي لا يردّ مستخدم لوحة التحكم نيابة عن المستلم عن طريق الخطأ.
+
+تحتفظ ردود واتساب على الأزرار والقوائم والنماذج بمعرّفاتها الثابتة. يربط Voxtral كل رد بالرسالة التي أرسلها في المحادثة نفسها ويتعامل معه كجزء من الحوار. أثناء المكالمات، يردّ صوتيًا عبر المكالمة. وفي وضع الرسائل الصوتية، يرسل رسالة صوتية. راجع [دليل Voxtral](/docs/guides/voxtral) لإعداده.
+
+## استخدام المحوّل في إضافة أخرى [#use-the-adapter-in-another-plugin]
+
+تصدّر الحزمة `@open-wa/plugin-sdk/openui` الدوال المساعدة التي تعمل في JavaScript وTypeScript. استخدم بيئة تشغيل إضافتك الحالية ومعرّف الطرف الآخر الوارد في الحدث.
+
+```ts
+import { createOpenUIMessage, sendOpenUI } from '@open-wa/plugin-sdk/openui';
+
+const source = createOpenUIMessage('ReplyButtons', {
+  body: 'Would you like directions?',
+  actions: [
+    { type: 'reply', id: 'directions', label: 'Yes please' },
+    { type: 'reply', id: 'no_directions', label: 'No thanks' },
+  ],
+});
+
+const messageId = await sendOpenUI(runtime, peer, source);
+```
+
+تتلقى الدالة `init` في الإضافة الكائن `runtime`. يؤكد معرّف الرسالة المُعاد تقديمها للإرسال. لمعرفة حالة التسليم، اعتمد على إشعارات التأكيد التي تتلقاها. تحاول `sendOpenUI` الإرسال مرة واحدة ولا تعيد المحاولة إذا كانت النتيجة غير مؤكدة.
+
+إذا كان الوكيل يولّد كود OpenUI Lang مباشرة، فمرّر المكوّنات المسموح بها إلى `openUIPrompt` ثم مرّر القائمة نفسها إلى المترجم.
+
+```ts
+import { compileOpenUI, openUIPrompt, sendOpenUI } from '@open-wa/plugin-sdk/openui';
+
+const allowed = ['BookingCard'] as const;
+const instructions = openUIPrompt(allowed);
+// Give instructions to your model and collect its complete output in source.
+const message = compileOpenUI(source, allowed);
+await sendOpenUI(runtime, peer, message.source, allowed);
+```
+
+يحدّد التطبيق المضيف المستلم بشكل منفصل. لا يمكن للمستند اختيار محادثة أخرى أو استدعاء دالة في العميل. يرفض المترجم الرسائل الناقصة والمراجع التي يتعذّر حلّها والمكوّنات غير المدعومة والاستعلامات وعمليات التعديل وتعريفات الحالة وحقول الرسالة غير الصالحة. لا يؤدي عرض جزء من المخرجات إلى إرساله. تظل شروط الترخيص والتحقق من صحة الرسائل سارية كالمعتاد أثناء التشغيل.
+
+## العرض داخل إضافة Neo [#render-in-a-neo-plugin]
+
+يمرّر Neo مكتبة OpenUI ونسخته من React إلى `createChat(host)` و`createPage(host)`، لذا لا تحتاج وحدات المتصفح إلى تضمين حزمة مستقلة لأيّ منهما.
+
+```js
+export function createChat({ React, openui }) {
+  return function AssistantChat({ children }) {
+    const source = openui.createMessage('Receipt', {
+      title: 'Appointment summary',
+      fields: [{ label: 'Time', value: '2 pm' }],
+    });
+    return children({ entries: [{
+      id: 'appointment-summary',
+      at: Date.now(),
+      content: React.createElement(openui.Message, { source }),
+    }] });
+  };
+}
+```
+
+في الإضافة الفعلية، استخدم معرّف حدث ثابتًا وطابعًا زمنيًا من حالة المحادثة في تطبيقك. أضف `messageId` إلى العنصر في سجل المحادثة لربطه برسالة واتساب المقابلة. راعِ إعداد الخصوصية في التطبيق المضيف قبل عرض المحتوى.
+
+يعمل `openui.Message` افتراضيًا في وضع القراءة فقط. يمكن للتطبيق التفاعلي توفير الدالة `onAction(selection)` التي تتلقى `{ type: 'reply', id }` أو `{ type: 'list', id }` أو `{ type: 'form', answers }` بعد التحقق من أن الخيار يطابق المستند. يتولى التطبيق المصادقة وربط الردود بالرسائل وتنفيذ أي إجراء لاحق. لا تُعدّ النقرات في المعاينة المحلية ردودًا من مستلم الرسالة على واتساب.
+
+## تواريخ الحجز والعرض في تطبيق واتساب [#booking-dates-and-native-rendering]
+
+يستخدم `BookingCard` [مخطط الرسائل التفاعلية](/docs/guides/interactive-messages) المشترك. يأخذ الحقل `booking.startAt` والحقل الاختياري `endAt` طابعين زمنيين بصيغة ISO يتضمنان فرق التوقيت. يحتاج الحجز أيضًا إلى موقع أو رابط للحجز أو رقم هاتف. تتحكم الخاصية الاختيارية `timeZone` في طريقة العرض داخل Neo، وتُحذف قبل الإرسال إلى واتساب. يقبل Voxtral التواريخ المحلية والمناطق الزمنية المعرّفة في قاعدة IANA ويحسب الطوابع الزمنية منها.
+
+يتحكم OpenUI في عرض الرسالة داخل Neo، بينما يعرضها تطبيق واتساب لدى المستلم بطريقته الخاصة. لذلك قد يختلف مظهرها على الهاتف عن المعاينة. أثناء التحقّق، تُحوّل طوابع الحجز الزمنية إلى توقيت UTC بدقّة ثانية كاملة كما يحدث عند الإرسال عبر SDK وHTTP. تُرفض التواريخ غير الصالحة والفترات التي تقع بدايتها ونهايتها في الثانية نفسها بعد التحويل.
+
+يستخدم المحوّل [واجهتَي دليل المكوّنات والعرض في OpenUI](https://www.openui.com/docs/api-reference/react-lang) و[محلّل OpenUI المستقل عن أطر العمل](https://github.com/thesysdev/openui/tree/main/packages/lang-core).

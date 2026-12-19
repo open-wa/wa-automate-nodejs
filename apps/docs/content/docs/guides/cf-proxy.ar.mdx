@@ -1,0 +1,155 @@
+---
+title: "وكيل الجلسات عبر Cloudflare"
+seoTitle: "استخدام Cloudflare Worker وكيلًا لجلسات واجهة واتساب البرمجية | open-wa"
+description: "اتصل من أي مكان بجلسة واتساب تعمل على جهازك عبر Cloudflare Worker من دون فتح منفذ للاتصالات الواردة."
+sourceHash: 94f964c9911b7831e142ae93ec9f4163b8e48889
+---
+
+# وكيل الجلسات عبر Cloudflare
+
+يتيح وكيل الجلسات لجلسة Easy API محلية فتح اتصال WebSocket صادر إلى Cloudflare Worker. ترسل التطبيقات البعيدة طلباتها إلى الـ Worker، فلا يحتاج الجهاز المحلي إلى فتح منفذ للاتصالات الواردة. ولأن الـ Worker يتيح الوصول إلى Easy API عبر الإنترنت، يجب أن تضبط مفتاح Easy API للجلسة. لن تتصل الجلسة بالوكيل من دونه.
+
+## بنية الاتصال وحدوده [#topology-and-limits]
+
+```text
+Remote consumer --HTTPS/WebSocket--> Cloudflare Worker --Durable Object--> local TunnelClient --HTTP--> Easy API
+```
+
+يستخدم الـ Worker الرمز `UPSTREAM_TOKEN` لمصادقة اتصال الجلسة بالمسار `/sessions/:sessionId/upstream`. يمرّر جميع طلبات HTTP الأخرى إلى الجلسة كما هي، لذا يعتمد السماح بالوصول على مفتاح Easy API الخاص بالجلسة أو تسجيل الدخول إلى MCP عبر OAuth. يحمي `CONSUMER_TOKEN` اتصال WebSocket على المسار `/connect` فقط، وهو الاتصال الذي تستخدمه حزمة `@open-wa/socket-client`.
+
+يوجّه الـ Worker كل معرّف جلسة إلى كائن واحد من نوع Durable Object، ويبثّ الطلبات إلى الجلسة والاستجابات منها. يجب أن تبدأ الجلسة في إرسال الاستجابة خلال 30 ثانية، وإلا تلقّى صاحب الطلب الرمز `504`. بعد بدء الاستجابة، يمكن أن يستمر نقل محتواها للمدة اللازمة. يتيح ذلك تمرير تدفقات أحداث MCP وملفات الوسائط الكبيرة. إذا كانت الجلسة غير متصلة، يُعيد الـ Worker الاستجابة `503 Session offline` مع وقت انقطاع الاتصال.
+
+لا يمكن أن تتصل سوى نسخة واحدة من الجلسة في الوقت نفسه. إذا اتصلت نسخة ثانية بمعرّف الجلسة نفسه، تحلّ محل النسخة الأولى، فتتوقف الأولى وتسجّل خطأ.
+
+يدخل كائن Durable Object في وضع السبات عند خمول الاتصال لتقليل استهلاك موارد المعالجة. تظل Cloudflare تحتسب رسوم طلبات الـ Worker وخدمة Durable Objects والتخزين ونقل البيانات الصادرة. راجع [أسعار Cloudflare Workers](https://developers.cloudflare.com/workers/platform/pricing/) لحسابك وخطتك.
+
+## النشر من مجلد فارغ [#deploy-from-an-empty-directory]
+
+لم يُنشر الـ Worker على npm، لذا انشره من نسخة محلية من مستودع open-wa.
+
+```bash
+git clone https://github.com/open-wa/wa-automate-nodejs.git
+cd wa-automate-nodejs
+corepack enable
+pnpm install
+cd packages/cf-proxy
+pnpm exec wrangler login
+pnpm exec wrangler whoami
+```
+
+يجب أن يعرض الأمر `pnpm exec wrangler whoami` حساب Cloudflare الذي سيملك الـ Worker ونطاق أسماء Durable Objects الخاص به.
+
+يحتوي ملف `wrangler.jsonc` المحفوظ في المستودع على إعدادات الربط والترحيل التي تتطلبها نقطة الدخول.
+
+```jsonc
+{
+  "name": "open-wa-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-03-20",
+  "durable_objects": {
+    "bindings": [{
+      "name": "SESSION_TUNNEL",
+      "class_name": "SessionTunnel"
+    }]
+  },
+  "migrations": [{
+    "tag": "v1",
+    "new_classes": ["SessionTunnel"]
+  }]
+}
+```
+
+اضبط القيمتين السرّيتين للـ Worker من دون حفظهما في المستودع أو في سجل أوامر الطرفية.
+
+```bash
+export WA_PROXY_TOKEN="$(openssl rand -hex 32)"
+export PROXY_CONSUMER_TOKEN="$(openssl rand -hex 32)"
+
+printf '%s' "$WA_PROXY_TOKEN" | pnpm exec wrangler secret put UPSTREAM_TOKEN
+printf '%s' "$PROXY_CONSUMER_TOKEN" | pnpm exec wrangler secret put CONSUMER_TOKEN
+pnpm exec wrangler deploy
+```
+
+دوّن اسم المضيف ضمن `workers.dev` الذي حصلت عليه بعد النشر، مثل `https://open-wa-proxy.<account>.workers.dev`. تحتاج الجلسة المحلية إلى رمز الاتصال بالوكيل الذي تقرأه واجهة سطر الأوامر من `WA_PROXY_TOKEN`. لا تحتاج إلى رمز العميل إلا التطبيقات التي تستخدم `@open-wa/socket-client`. نستخدم في هذه الصفحة متغير الطرفية `PROXY_CONSUMER_TOKEN` لهذا الرمز.
+
+## النشر من نسخة محلية موجودة [#deploy-from-an-existing-checkout]
+
+إذا كانت لديك نسخة من المستودع، فاستخدم نقطة الدخول وإعدادات الربط نفسها بتنفيذ الأوامر التالية من المجلد الجذر للمستودع.
+
+```bash
+pnpm install
+pnpm --filter @open-wa/cf-proxy exec wrangler whoami
+pnpm --filter @open-wa/cf-proxy exec wrangler deploy
+```
+
+لا تُعِد تشغيل `secret put` إلا عند تغيير إحدى القيم السرّية. يقرأ كود الـ Worker القيمتين بالاسمين `UPSTREAM_TOKEN` و`CONSUMER_TOKEN` حرفيًا. لتغيير أيٍّ من الاسمين، عدّل كود الـ Worker.
+
+## ربط جلسة محلية [#attach-a-local-session]
+
+شغّل الجلسة على الجهاز الذي يحتفظ ببيانات تسجيل الدخول إلى واتساب. تبدأ Easy API في العمل وتفتح اتصال WebSocket بالوكيل عندما تصبح جاهزة لاستقبال الطلبات. وتعيد الاتصال إذا انقطع.
+
+```bash
+export WA_PROXY_HOST='https://open-wa-proxy.<account>.workers.dev'
+npx @open-wa/wa-automate --session-id sales \
+  --api-key "$WA_API_KEY" \
+  --proxy-host "$WA_PROXY_HOST" \
+  --proxy-token "$WA_PROXY_TOKEN"
+```
+
+إذا ضبطت `WA_PROXY_HOST` و`WA_PROXY_TOKEN`، يمكنك الاستغناء عن خيارات الوكيل في سطر الأوامر. تقبل `@open-wa/cli` الخيارات نفسها.
+
+تتصل الجلسة بالمسار `/sessions/sales/upstream` وترسل رمز الاتصال بالوكيل في الترويسة `Authorization`. لا يشغّل الـ Worker واتساب أو المتصفّح. يظلّ كلاهما على الجهاز المحلي، وهما ما يحدّد جاهزية الجلسة وسلوك Easy API.
+
+## الوصول إلى الجلسة [#consume-the-session]
+
+استدعِ Easy API عبر الـ Worker باستخدام مفتاح Easy API كما تفعل محليًا.
+
+```bash
+curl -i -X POST \
+  "${WA_PROXY_HOST}/sessions/sales/api/sendText" \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"args":["1234567890@c.us","Hello through Cloudflare"]}'
+```
+
+يمرّر الـ Worker الترويسات مثل `Authorization` و`X-API-Key` إلى Easy API المحلية من دون التحقق منها. إذا لم يقدّم صاحب الطلب مفتاحًا صالحًا، يتلقّى استجابة `401` من الواجهة المحلية.
+
+يمكن لـ SocketClient استخدام عنوان URL المخصّص للتوافق، الذي يختار النقل عبر النفق في `@open-wa/socket-client`.
+
+```ts
+import { SocketClient } from '@open-wa/socket-client';
+
+const token = Bun.env.PROXY_CONSUMER_TOKEN;
+if (!token) throw new Error('Set PROXY_CONSUMER_TOKEN before connecting');
+
+const client = await SocketClient.connect(
+  `cf-proxy://open-wa-proxy.<account>.workers.dev?sessionId=sales&token=${encodeURIComponent(token)}`,
+);
+console.log(await client.getHostNumber());
+```
+
+## اسم مضيف مستقل لكل جلسة [#one-hostname-per-session]
+
+تستخدم تطبيقات MCP مثل ChatGPT بروتوكول OAuth لتسجيل الدخول. يتطلب OAuth أن يكون خادم MCP على المسار الجذر لاسم المضيف. لن تعمل هذه التطبيقات مع بادئة مسار مثل `/sessions/sales`. خصّص اسم مضيف لكل جلسة باتباع الخطوات التالية.
+
+1. في نطاقك على Cloudflare، أضف مسارًا للـ Worker بالنمط `*.wa.example.com/*` وسجل DNS للاسم `*.wa.example.com` مع تفعيل الوكيل.
+2. اضبط متغير الـ Worker المسمّى `ROUTER_DOMAIN` على `wa.example.com` ثم انشر الـ Worker.
+3. شغّل الجلسة باستخدام `--session-id sales`. سيوجّه الـ Worker طلبات `https://sales.wa.example.com` إلى تلك الجلسة على المسار الجذر.
+
+ليصلح معرّف الجلسة اسمًا للمضيف، استخدم فيه الأحرف اللاتينية الصغيرة والأرقام والشرطات فقط. يُبلغ الـ Worker الجلسة باسم مضيفها العام، فيستخدم OAuth الخاص بـ MCP العنوان `https://sales.wa.example.com` من دون الحاجة إلى ضبط `oauth.publicUrl`.
+
+## نطاق مخصّص [#custom-domain]
+
+استمر في استخدام `workers.dev` حتى يعمل الاتصال عبر الـ Worker من الطرف إلى الطرف. عندما يصبح نطاقك على Cloudflare جاهزًا، أضف نطاقًا مخصّصًا للـ Worker أو مسارًا له من لوحة تحكم Cloudflare أو إعدادات Wrangler. أعد النشر ثم ضع عنوان المضيف الجديد الذي يبدأ بـ `https://` في `WA_PROXY_HOST`. يجب أن تستخدم الجلسة المحلية والتطبيقات البعيدة اسم المضيف نفسه للـ Worker. إذا أشار سجل DNS إلى Worker آخر، فستحصل على عنوان يبدو صحيحًا لكنه يوجّه الطلبات إلى وجهة خاطئة.
+
+## استكشاف الأخطاء وإصلاحها [#troubleshooting]
+
+| المشكلة | ما يجب فحصه | النتيجة المتوقعة | الإجراء التالي |
+| --- | --- | --- | --- |
+| يفشل نشر الـ Worker قبل إنشاء المسار | نفّذ `pnpm exec wrangler whoami` وراجع `wrangler.jsonc`. | سجّلت الدخول إلى الحساب الصحيح ويرتبط `SESSION_TUNNEL` بالفئة `SessionTunnel`. | سجّل الدخول إلى الحساب المطلوب وانشر من `packages/cf-proxy`، أو صحّح ملف الربط والترحيل. |
+| يفيد سجل الجلسة بأن الاتصال بالوكيل غير مصرّح به | اقرأ سجل الجلسة ونفّذ `pnpm exec wrangler secret list`. | يؤكّد السجل الاتصال بالوكيل وتحتوي قائمة الأسرار على `UPSTREAM_TOKEN`. | اضبط هذا السرّ على قيمة `--proxy-token` أو `WA_PROXY_TOKEN` نفسها، ثم أعد تشغيل واجهة سطر الأوامر. |
+| يفيد سجل الجلسة بأنها لن تتصل بوكيل الجلسات | اقرأ سطر الخطأ في سجل الجلسة. | للجلسة مفتاح Easy API. | شغّل الجلسة باستخدام `--api-key` أو اضبط `apiKey` في الإعدادات. |
+| يتلقّى صاحب الطلب الرمز `401` من Easy API | أعِد تنفيذ أمر `curl` مع الترويسة `X-API-Key`. | يطابق المفتاح قيمة `--api-key` للجلسة. | أرسل مفتاح Easy API الخاص بالجلسة أو سجّل الدخول عبر OAuth عند استخدام MCP. |
+| يتلقّى صاحب الطلب الاستجابة `503 Session offline` | ابحث عن `Connected upstream for session sales` في سجل الجلسة. | اتصال WebSocket بالوكيل مفتوح لمعرّف الجلسة نفسه. | شغّل الجلسة بخيارات الوكيل، وطابق `--session-id` مع المعرّف في عنوان URL، وتأكّد من جاهزية الجلسة. |
+| يفيد سجل الجلسة باتصال نسخة أخرى | ابحث عن عملية ثانية تستخدم معرّف الجلسة نفسه. | تعمل عملية واحدة لكل معرّف جلسة. | أوقف العملية الأخرى ثم أعد تشغيل هذه العملية. |
+| يتلقّى صاحب الطلب الرمز `504` | اطلب المسار نفسه على `http://localhost:8080`. | تبدأ الواجهة المحلية بإرسال الاستجابة خلال 30 ثانية. | عالج مشكلة الواجهة المحلية أو المتصفّح أو مفتاح Easy API قبل فحص توجيه الطلبات في Cloudflare. |

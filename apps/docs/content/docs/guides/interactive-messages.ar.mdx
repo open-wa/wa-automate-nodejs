@@ -1,0 +1,195 @@
+---
+title: "الرسائل التفاعلية"
+description: "أرسل أزرارًا وقوائم ونماذج وبطاقات دوّارة وبطاقات حجز، وتعامل مع اختيارات المستلمين."
+sourceHash: 71142c03ef6ffbf0dde61ab987ca86df4dc5491a
+---
+
+# الرسائل التفاعلية
+
+استخدم [استوديو الرسائل](/docs/tools/message-studio) لإنشاء الأزرار والقوائم والنماذج والبطاقات في المتصفح وتجربتها في المعاينة ونسخ كود open-wa. يمكنك فتح المحرّر من دون جلسة واتساب أو مفتاح API.
+
+ابدأ بأحد [قوالب الرسائل التفاعلية](/docs/tools/message-templates) للحجوزات أو تحديثات الطلبات أو الدعم أو جمع بيانات العملاء المحتملين.
+
+تتطلب الرسائل التفاعلية تفعيل [ترخيص](/docs/licensing/pricing). صِف كل رسالة في مستند JSON واحد، ثم أرسلها عبر SDK أو Easy API أو أداة إنشاء رسائل. تعيد `sendInteractive` معرّف الرسالة، وهو يؤكّد الإرسال فقط ولا يثبت أن المستلم رأى الرسالة أو ضغط عليها. تفترض الأمثلة أنك أنشأت العميل `client` باستخدام `create()`.
+
+```ts
+import { defineInteractiveMessage } from '@open-wa/wa-automate';
+
+const message = defineInteractiveMessage({
+  type: 'buttons',
+  body: 'How can we help?',
+  actions: [
+    { type: 'reply', id: 'sales', label: 'Talk to sales' },
+    { type: 'reply', id: 'support', label: 'Get support' },
+  ],
+});
+client.onInteractiveResponse(response => {
+  if (response.type === 'reply') console.log(response.id, response.originalMessageId);
+});
+const messageId = await client.sendInteractive('PHONE_NUMBER@c.us', message);
+```
+
+عند استخدام Easy API، أرسل طلب `POST /api/messages/sendInteractive` بالمحتوى `{ "to": "PHONE_NUMBER@c.us", "content": message }` وأرفق ترويسة `X-API-Key`. تتحقّق الطريقتان من صحة المستند بالطريقة نفسها. يجمع [مثال تأكيد الحجز](/docs/build/booking-confirmation) الخطوات كاملة.
+
+![رسم يوضّح أزرار الرد السريع ومعرّفات الردود الثابتة](/images/interactive/quick-replies.png)
+
+*هذه الرسوم للتوضيح. يختلف المظهر الفعلي حسب إصدار واتساب لدى المستلم.*
+
+## مستند الرسالة [#the-message-document]
+
+الحقل `version: 1` اختياري ويحدّد إصدار صيغة المستند، ما يتيح إضافة أنواع محتوى جديدة من دون تغيير المستندات الحالية. تُرفض الحقول المجهولة، فتظهر لك أخطاء كتابة أسماء الخصائص بدلًا من تجاهلها. تُصدّر حزمة `@open-wa/schema` المخطط `InteractiveContentSchema` ومخططات المحتوى والإجراءات. تُصدّر حزمة `@open-wa/wa-automate` أيضًا `defineInteractiveMessage` و`InteractiveContentSchema`. على أداة إنشاء الرسائل حفظ المستند كما هو من دون تحويله إلى صيغة خاصة بها.
+
+يتضمّن كل نوع محتوى الحقلين `type` و`body` والحقل الاختياري `footer`. عيّن في تطبيقك معرّفات ثابتة للردود وصفوف القوائم والأسئلة والخيارات. يمكنك تغيير النصوص المعروضة من دون تغيير طريقة تعرّف التطبيق على الرد. إذا حذفت `buttonLabel`، يصبح نص الزر افتراضيًا «Choose an option» للقوائم و«View booking» للحجوزات. تملأ `defineInteractiveMessage` هذه القيم الافتراضية وتحافظ على نوع المحتوى المحدّد، فتظل القائمة من نوع قائمة في اقتراحات الإكمال التلقائي في TypeScript.
+
+| النوع | المحتوى |
+| --- | --- |
+| `buttons` | `actions` وحقل `header` اختياري |
+| `list` | `sections` وحقلان اختياريان هما `buttonLabel` و`title` |
+| `form` | `questions` وحقل `title` اختياري |
+| `carousel` | `cards`، وفي كل بطاقة ترويسة صورة `header` و`body` و`actions` |
+| `booking` | `booking`، ويمكنك إضافة `buttonLabel` و`title` وإجراءات `actions` إضافية تحثّ المستلم على اتخاذ إجراء (CTA) |
+| `native` | إجراءات `actions` أصلية، مع إمكانية إضافة `parameters` أو `header` للتوسعات المتقدّمة |
+
+### الإجراءات والترويسات [#actions-and-headers]
+
+![رسم يوضّح إجراءات مستقلة لفتح رابط وإجراء مكالمة ونسخ نص](/images/interactive/cta-actions.png)
+
+*أتح للمستلم فتح موقع أو إجراء مكالمة أو نسخ رمز. افصل هذه الإجراءات عن أزرار الرد.*
+
+```ts
+{ type: 'reply', id: 'yes', label: 'Yes' }
+{ type: 'url', label: 'Open website', url: 'https://openwa.dev' }
+{ type: 'call', label: 'Call us', phoneNumber: '+441234567890' }
+{ type: 'copy', label: 'Copy code', code: 'WELCOME' }
+```
+
+اجمع إجراءات الرد معًا، أو اجمع إجراءات فتح الروابط والاتصال والنسخ معًا. يُرفض الجمع بين إجراءات الرد وإجراءات CTA. يمكنك استخدام إجراء فتح رابط لعرض خريطة، أما إرسال بطاقة موقع جغرافي فعملية مستقلة. لا يضمن فتح رابط أو إجراء مكالمة أو نسخ نص صدور حدث رد.
+
+تقبل رسائل الأزرار والرسائل من النوع `native` ترويسة نصية أو صورة أو فيديو أو مستندًا.
+
+```ts
+{ type: 'text', text: 'Welcome' }
+{ type: 'image', source: 'https://example.com/photo.jpg', title: 'A photo' }
+{ type: 'document', source: '/absolute/path/brochure.pdf', filename: 'brochure.pdf' }
+```
+
+يمكن أن يكون مصدر الوسائط عنوان HTTP أو HTTPS، أو مسار ملف على الجهاز الذي يشغّل open-wa، أو عنوان بيانات URL بترميز base64. يرفع open-wa الوسائط قبل الإرسال. إذا حفظت المستند باستخدام أداة إنشاء مواقع، فاستخدم عناوين URL عادية أو عناوين بيانات URL وتجنّب مسارات الملفات على جهاز شخصي. جرّب ترويسات الفيديو والمستندات مع المستلمين قبل الاعتماد عليها. لا تتضمّن بطاقات الحجز ترويسة.
+
+### القوائم [#lists]
+
+![رسم يوضّح رسالة قائمة وواجهة اختيار مقسّمة إلى أقسام](/images/interactive/sectioned-list.png)
+
+*قسّم القائمة الطويلة إلى أقسام واستخدم معرّف الصف الذي اختاره المستلم لمعالجة الرد.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'list', body: 'Choose a service', buttonLabel: 'View services',
+  sections: [{ title: 'Help', rows: [
+    { id: 'install', title: 'Installation', description: 'Get started' },
+    { id: 'account', title: 'Account help' },
+  ] }],
+});
+```
+
+يجب أن يكون معرّف كل صف فريدًا على مستوى جميع الأقسام. يصلك الصف المختار بالنوع `type: 'list'` مع الحقل `id` والحقل الاختياري `label`.
+
+### النماذج [#forms]
+
+![رسم يوضّح نموذجًا فيه سؤال بإجابة واحدة](/images/interactive/form-single-select.png)
+
+*استخدم singleSelect لطلب اختيار إجابة واحدة.*
+
+![رسم يوضّح نموذجًا فيه عدة خيارات محدّدة](/images/interactive/form-multi-select.png)
+
+*استخدم multiSelect لتلقّي عدة إجابات.*
+
+```ts
+const subscription = client.onFormResponse(response => {
+  console.log(response.messageId, response.originalMessageId, response.answers);
+  // { size: 'small', extras: ['delivery', 'gift'] }
+});
+await client.sendInteractive(to, {
+  type: 'form', title: 'Your preferences', body: 'Tell us what you need',
+  questions: [
+    { type: 'singleSelect', id: 'size', label: 'Choose a size', options: [
+      { id: 'small', label: 'Small' }, { id: 'large', label: 'Large' },
+    ] },
+    { type: 'multiSelect', id: 'extras', label: 'Choose extras', options: [
+      { id: 'delivery', label: 'Delivery' }, { id: 'gift', label: 'Gift wrapping' },
+    ] },
+  ],
+});
+// Stop this subscription later:
+subscription.off();
+```
+
+يجب أن يكون معرّف كل سؤال فريدًا داخل النموذج، ومعرّف كل خيار فريدًا داخل السؤال. الحقل `allowCustomAnswer` اختياري. عند تفعيله، جهّز تطبيقك للتعامل مع قيم غير معرّفات الخيارات المحدّدة مسبقًا. لا تفرض عبارات مثل «اختر إجابتين» قيودًا إضافية على عدد الاختيارات أو الحقول الإلزامية تتجاوز ما تتيحه الإعدادات.
+
+![رسم يوضّح نموذجًا مكتملًا متعدد الأسئلة وكائن الرد المنظّم](/images/interactive/form-response.png)
+
+*تربط معرّفات الأسئلة الخيارات التي يراها المستلم بالإجابات التي يتلقّاها تطبيقك.*
+
+تصفّي `onFormResponse` تدفّق الأحداث نفسه الذي تستخدمه `onInteractiveResponse`. عند تسجيل المعالجين معًا، تصل إجابة النموذج إلى كلٍّ منهما كما هو مقصود. تتضمّن الردود `messageId` و`chatId` و`senderId` و`raw`، وقد تتضمّن `originalMessageId` و`timestamp`. قد تكون قيمة `originalMessageId` معرّف مقطع (stanza) بدلًا من مفتاح كامل متسلسل. تظل صيغ الردود الأصلية غير المتوقعة متاحة بالنوع `type: 'native'` مع `name` و`parameters` والحقل الاختياري `parseError`.
+
+يمكن لتكاملات HTTP الاشتراك في الردود نفسها قبل إرسال الرسالة.
+
+```sh
+curl -N -H "X-API-Key: $WA_API_KEY" \
+  'http://localhost:8080/api/events?topics=interactive.response'
+```
+
+يحتوي كل حدث `interactive.response` على الرد في `payload.response`. استخدم الحقل `type` للتمييز بين إجابات النماذج والردود واختيارات القوائم، واستخدم `messageId` لاستبعاد الأحداث المكرّرة في نظامك. لا يحتفظ التدفق بالأحداث لعميل غير متصل. قد يصلك الرد نفسه أكثر من مرة، مثلًا بعد إعادة الاتصال. استبعد التكرارات باستخدام `messageId` وارفض الإجابات القديمة بناءً على `timestamp`.
+
+### البطاقات الدوّارة [#carousels]
+
+![رسم يوضّح بطاقتين مصوّرتين لكل منهما إجراءات رد مختلفة](/images/interactive/image-carousel.png)
+
+*لكل بطاقة صورة وإجراءات خاصة بها.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'carousel', body: 'Choose a package', cards: [
+    { body: 'Starter', header: { type: 'image', source: starterImage },
+      actions: [{ type: 'reply', id: 'starter', label: 'Choose Starter' }] },
+    { body: 'Pro', header: { type: 'image', source: proImage },
+      actions: [{ type: 'reply', id: 'pro', label: 'Choose Pro' }] },
+  ],
+});
+```
+
+تُرفع صور البطاقات مع الرسالة. عيّن لكل إجراء رد معرّفًا فريدًا على مستوى جميع البطاقات لتعرف من الرد أي بطاقة اختارها المستلم.
+
+### الحجوزات [#bookings]
+
+![رسم يوضّح بطاقة حجز وتفاصيل الموعد](/images/interactive/booking-details.png)
+
+*يحدّد تطبيق المستلم أيقونة التقويم وطريقة عرض التفاصيل.*
+
+```ts
+await client.sendInteractive(to, {
+  type: 'booking', title: 'Consultation', body: 'Your booking details',
+  buttonLabel: 'View booking',
+  booking: {
+    startAt: '2026-10-15T10:00:00+01:00', endAt: '2026-10-15T10:30:00+01:00',
+    location: 'London', managementUrl: 'https://example.com/bookings/123',
+    description: 'Please arrive five minutes early.',
+  },
+  actions: [{ type: 'url', label: 'Our website', url: 'https://example.com' }],
+});
+```
+
+يتحقّق open-wa من تواريخ الحجز ويحوّلها إلى التوقيت العالمي المنسّق (UTC) بدقة الثواني الكاملة، حتى يعرض تطبيق المستلم التاريخ والوقت الصحيحين. على سبيل المثال، تصبح `2026-07-26T14:00:00.000+01:00` بعد التحويل `2026-07-26T13:00:00Z`. يحدث هذا تلقائيًا في `defineInteractiveMessage` وSDK وEasy API وOpenUI، فلا تنسّق التواريخ بنفسك. تُرفض التواريخ غير الصالحة، وتُرفض قيمة `endAt` إذا لم تقع بعد `startAt` عند المقارنة بدقة الثواني الكاملة.
+
+بعد تحليل تواريخ الحجز، تأخذ في TypeScript النوع المميّز `BookingTimestamp`، ما يمنع إسناد سلاسل نصية لم يُتحقّق منها إلى `DecodedInteractiveContent`. استخدم `normalizeBookingTimestamp(value)` عند إنشاء طابع زمني بهذا النوع بنفسك. يجب توفير حقل واحد على الأقل من `location` أو `url` أو `phoneNumber`.
+
+تشمل حقول الحجز الاختيارية `url` و`phoneNumber` و`email` و`labels` (`language` و`meetingType` و`detailsTitle` و`addToCalendar` و`viewOnMap` و`manageBooking`). يتحكّم تطبيق المستلم في واجهة التفاصيل والأيقونة. لا يدعم تخصيص الشعار أو إضافة صورة للترويسة.
+
+## محتوى الرسائل المتقدّم والأنواع الجديدة [#advanced-and-future-payloads]
+
+يقبل النوع `type: 'native'` إجراءات بالصيغة `{ name, parameters? }` وحقل `parameters` اختياريًا على مستوى الرسالة. تتولى المكتبة تحويل الكائنات إلى سلاسل نصية، فلا تحتاج إلى ترميز JSON مرتين. استخدم هذا النوع للإجراءات التي لا تغطّيها الأنواع المحدّدة بعد. جرّب كل إجراء، إذ لا يضمن اجتياز التحقق من صحة المستند أن يعرضه تطبيق المستلم.
+
+ترسل `client.sendRawMessage(to, payload)` كائن **Message** تبنيه بنفسك وفق صيغة protobuf الخاصة بواتساب وتمرّره بصيغة JSON. مسارها في Easy API هو `POST /api/messages/sendRaw` مع `{ to, payload }`. مرّر الرسالة مباشرةً، مثل `{ interactiveMessage: ... }`، ورمّز حقول البايتات بصيغة base64. لا ترفع الدالة الوسائط المشار إليها في محتوى الرسالة، ولا تدعم أغلفة رسائل العرض لمرة واحدة أو الرسائل ذاتية الاختفاء. تُرفض الحقول المجهولة والمحتويات التي يتعذّر على واتساب تحليلها. استخدم أنواع المحتوى المحدّدة للرسائل المعتادة.
+
+لا يعيد open-wa محاولة الإرسال بعد الفشل، فقد تكون الرسالة قد وصلت بالفعل إلى المستلم رغم عدم تأكيد النتيجة. تقتصر وظيفة `defineInteractiveMessage` على التحقق من صحة المستند. لا تتحقّق من إمكانات تطبيق المستلم ولا تجلب الوسائط أو ترسلها.
+
+تحدّد أخطاء التحقق حقل JSON غير الصالح. وتحدّد أخطاء تحميل الوسائط الترويسة أو البطاقة المعنيّة، مثل `content.cards[1].header.source`. تتضمّن أخطاء الإرسال رسالة توضّح سبب الفشل، وتحتفظ أخطاء SDK بالخطأ الأصلي في `cause`.

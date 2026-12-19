@@ -1,0 +1,134 @@
+---
+title: "معالجة الأحداث باستخدام Effect"
+description: "عالج أحداث واتساب بالترتيب أو على دفعات، أو حرّر الموارد تلقائيًا عند الانتهاء، باستخدام Effect إلى جانب دوال الاستدعاء المعتادة."
+sourceHash: d3f8652c665b9608c92eab2741b6ac2659e6bd19
+---
+
+# معالجة الأحداث باستخدام Effect
+
+استخدم المستمعات العادية عندما يحتاج تطبيقك إلى الاستجابة فورًا. أضف اشتراكًا عبر Effect إذا احتاج مستهلك مستقل إلى معالجة الأحداث بالتتابع أو على دفعات أو إلى تحرير الموارد تلقائيًا. يتلقّى كل مشترك في PubSub تدفّق الأحداث بصورة مستقلة.
+
+تستخدم الأمثلة Effect 4. ثبّت إصدار `effect` نفسه الذي تعتمد عليه الحزمة `@open-wa/hyperemitter` ليستخدم الاثنان بيئة تشغيل Effect واحدة. لمعرفة الإصدار، نفّذ `npm view @open-wa/hyperemitter dependencies`.
+
+## تشغيل دالة استدعاء ومستهلك يقرأ من طابور [#run-a-callback-and-a-queued-consumer]
+
+ثبّت مُصدِر الأحداث المستقل وإصدار Effect المطابق له.
+
+```sh
+npm install @open-wa/hyperemitter effect@4.1.5
+```
+
+احفظ المثال التالي في `events.mjs`. لا يحتاج إلى جلسة واتساب.
+
+```js
+import { EventEmitter } from '@open-wa/hyperemitter';
+import { Effect, PubSub } from 'effect';
+
+const events = new EventEmitter();
+
+await Effect.runPromise(
+  Effect.scoped(Effect.gen(function* () {
+    yield* events.onScoped('app.job.finished', ({ jobId }) => {
+      console.log('Callback:', jobId);
+    });
+
+    const subscription = yield* events.subscribe();
+    events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+    const { event, args } = yield* PubSub.take(subscription);
+    console.log('Queued:', event, args[0].jobId);
+  })).pipe(Effect.ensuring(events.close())),
+);
+```
+
+شغّل `node events.mjs`. سترى الناتج التالي.
+
+```text
+Callback: daily-summary
+Queued: app.job.finished daily-summary
+```
+
+تعمل دالة الاستدعاء داخل `emit()`. ويحصل المستهلك الذي يقرأ من الطابور على كائن بيانات الحدث نفسه عبر `args[0]`. عند إغلاق نطاق المستهلك، يُلغى اشتراكه وتُزال دالة الاستدعاء المرتبطة بذلك النطاق. ثم تُغلق دالة التنظيف مُصدِر الأحداث الذي يملكه التطبيق.
+
+## استخدام تدفّق الأحداث المشترك في open-wa [#use-open-was-shared-feed]
+
+لمراقبة الجلسات أو مشاركة الأحداث بين الملفات، استبدل مُصدِر الأحداث المستقل بالكائن `ev` من `@open-wa/wa-automate`. إذا كنت تحتاج إلى أحداث المصادقة، فاشترك قبل تشغيل `create()` لأن التدفّق لا يعيد إرسال الأحداث السابقة افتراضيًا. استخدم المثال التالي داخل نطاق Effect في تطبيقك.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+import { Effect, PubSub } from 'effect';
+
+const observeReady = Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  while (true) {
+    const frame = yield* PubSub.take(subscription);
+    if (frame.event !== 'client.ready') continue;
+    const [payload, sessionId, namespace] = frame.args;
+    console.log('Ready:', sessionId, namespace, payload);
+  }
+});
+```
+
+شغّل هذا المستهلك ضمن النطاق المسؤول عن مهام تطبيقك. تتضمن إطارات الأحداث الأصلية على المستوى العام الوسائط الثلاث التي تتلقّاها دالة الاستدعاء. ويُمرّر التدفّق أيضًا الأسماء البديلة المفعّلة للجلسة. اختر نظام تسمية واحدًا عند تصفية الأحداث لتجنّب معالجة الحدث الأصلي واسمه البديل كرسالتين منفصلتين. قد يتضمن التدفّق بيانات الربط والجلسة، لذا اختر فقط الحقول التي يحتاج إليها المستهلك.
+
+يحتفظ كل اشتراك نشط بالأحداث في طابوره. أغلق نطاق الاشتراك عندما يتوقف المستهلك. عند إيقاف عميل واتساب واحد، ينقطع فقط الاتصال الذي يمرّر أحداث ذلك العميل. لا تُغلق الكائن المشترك `ev` عند تحرير موارد المستهلك.
+
+## معالجة تدفّق ذي أنواع محدّدة [#consume-a-typed-stream]
+
+يقدّم `client.events` إطارات من الشكل `{ event, payload }` بأنواع محدّدة. يستخدم `HyperEmitter<TMap>` المستقل الواجهة نفسها، لذا يمكنك تشغيل المثال الكامل التالي من دون ربط جلسة. احفظه في `typed-events.ts`.
+
+```ts
+import { HyperEmitter } from '@open-wa/hyperemitter';
+import { Effect, Stream } from 'effect';
+
+type Events = {
+  'app.job.finished': { jobId: string };
+  'app.status': { state: string };
+};
+
+const events = new HyperEmitter<Events>();
+events.pubsub({ strategy: 'sliding', capacity: 16, replay: 2 });
+events.emit('app.status', { state: 'ready' });
+events.emit('app.job.finished', { jobId: 'daily-summary' });
+
+await Effect.runPromise(
+  events.stream().pipe(
+    Stream.filter(frame => frame.event === 'app.job.finished'),
+    Stream.take(1),
+    Stream.runForEach(frame =>
+      Effect.sync(() => console.log('Stream:', frame.payload.jobId)),
+    ),
+    Effect.ensuring(events.close()),
+  ),
+);
+```
+
+شغّل الملف بأداة تشغيل TypeScript التي تستخدمها، مثل `bun run typed-events.ts`. سيطبع `Stream: daily-summary`. خصّصنا موضعين لإعادة الإرسال حتى يحتفظ التدفّق بالحدثين الصادرين قبل بدء القراءة. من دون إعادة الإرسال، يتلقّى التدفّق فقط الأحداث الصادرة بعد بدء الاشتراك. يعالج `Stream.runForEach()` الإطارات المختارة بالتتابع. أضف المعالجة على دفعات أو التنفيذ المتزامن صراحةً إذا احتاج إليهما المستهلك.
+
+## اختيار سياسة الاحتفاظ بالأحداث [#choose-retention-for-your-consumer]
+
+اضبط مركز توزيع الأحداث المشترك مرة واحدة قبل أن تشترك الوحدات الأخرى.
+
+```ts
+ev.pubsub({ strategy: 'sliding', capacity: 256 });
+```
+
+استخدم `sliding` لأداة مراقبة تعطي الأولوية للبيانات الحديثة على البيانات القديمة المتراكمة. واستخدم `dropping` إذا كانت الأولوية للبيانات الموجودة في الطابور على البيانات الجديدة. قد تفقد بعض الأحداث في كلتا الحالتين. يمنع الطابور الافتراضي غير المحدود رفض الأحداث بسبب امتلائه، لكنه يسمح بتراكم المزيد من الأحداث لدى المستهلك النشط البطيء.
+
+يعرض `ev.pubsubStatus` عدد عمليات النشر التي قُبلت أو رُفضت عبر مُصدِر الأحداث. قبول الإطار لا يضمن أن المستهلك قد عالجه. ولا تُحتسب الإطارات القديمة التي تستبعدها سياسة `sliding` ضمن حالات الرفض. إذا كان إتمام المعالجة مهمًا، فأضف آلية لتأكيده داخل المستهلك. لا يضمن التدفّق المحفوظ في الذاكرة تسليم الأحداث بعد إعادة تشغيل العملية.
+
+## انتظار اكتمال دوال الاستدعاء عند الحاجة [#wait-for-callback-work-when-needed]
+
+إذا كان على عملية في تطبيقك انتظار المستمعات المباشرة، فاستخدم `emitAsync()` أو `emitEffect()`، لأن نشر الحدث وحده لا يعني اكتمال المعالجة.
+
+```ts
+await ev.emitAsync('app.job.finished', { jobId: 'daily-summary' });
+// Or, inside an Effect generator:
+// yield* ev.emitEffect('app.job.finished', { jobId: 'daily-summary' });
+```
+
+تنتظر هاتان الدالتان انتهاء دوال الاستدعاء المباشرة، بما في ذلك أي كائنات Promise أو Effect تُعيدها تلك الدوال. ولا تنتظران المستهلكين الذين يقرؤون من الطوابير. سجّل مستمع Effect باستخدام `onScoped()` إذا أردت إيقاف عمله عند إغلاق النطاق. أما العمليات الخارجية التي تعيد Promise فتحتاج إلى آلية إلغاء خاصة بها.
+
+يمكنك الوصول مباشرةً إلى PubSub عبر `ev.pubsub()`. يصل النشر المباشر باستخدام `PubSub.publish()` إلى القرّاء المشتركين في الطوابير فقط. استخدم دوال إرسال الأحداث في المُصدِر إذا أردت إيصال الحدث إلى دوال الاستدعاء والمستهلكين الذين يقرؤون من الطوابير معًا.
+
+راجع [مرجع HyperEmitter](/docs/reference/hyperemitter) لمعرفة القيم الدقيقة التي تعيدها الدوال وخيارات التخزين المؤقت والعدّادات وما يحدث عند الإغلاق.

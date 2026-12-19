@@ -1,0 +1,136 @@
+---
+title: "فعاليات التقويم والرد على الدعوات"
+description: "ادعُ المشاركين في محادثة إلى فعالية أو مكالمة مجدولة، وعدّل الموعد أو ألغِه وتابع من سيحضر."
+sourceHash: 9e70b492adf2449027bf2d933c4e410f1f471ea9
+---
+
+# فعاليات التقويم والرد على الدعوات
+
+تظهر فعاليات واتساب على شكل بطاقات تقويم يمكن للمدعوّين الرد عليها. يتيح لك open-wa إرسال هذه البطاقات وتعديل الفعاليات أو إلغاءها وقراءة الردود عبر سبع دوال ومستمعَين. لا تحتاج الفعاليات إلى ترخيص. تفترض الأمثلة أنك حصلت على `client` من `create()`.
+
+## إنشاء فعالية وتعديلها [#create-and-update-an-event]
+
+```ts
+const chatId = '447700900123@c.us';
+const startTime = Math.floor(Date.now() / 1000) + 3600;
+
+const eventId = await client.sendEvent(chatId, {
+  name: 'Community meetup',
+  startTime,
+  endTime: startTime + 3600,
+  description: 'Join us for a chat',
+  location: 'London',
+  extraGuestsAllowed: true,
+});
+
+await client.editEvent(eventId, {
+  description: 'Updated meetup details',
+  endTime: null,
+});
+
+const event = await client.getEvent(eventId);
+console.log(event?.name, event?.isCanceled);
+
+// If the meetup is canceled:
+await client.cancelEvent(eventId);
+```
+
+وحده منشئ الفعالية يستطيع تعديلها أو إلغاءها. تحتفظ الحقول التي تحذفها من طلب التعديل بقيمها الحالية. استخدم `endTime: null` لإزالة وقت الانتهاء، ومرّر نصًا فارغًا في حقل الوصف أو الموقع لمسح قيمته. تظل الفعالية المُلغاة في السجل. وتحتفظ روابط المكالمات القائمة بنوع المكالمة عند التعديل.
+
+## جدولة مكالمة [#schedule-a-call]
+
+```ts
+const callEventId = await client.sendEvent(chatId, {
+  name: 'Planning call',
+  startTime,
+  endTime: startTime + 1800,
+  callType: 'video', // or 'voice'
+  isScheduledCall: true,
+});
+console.log((await client.getEvent(callEventId))?.joinLink);
+```
+
+يؤدي تحديد `callType` إلى إنشاء رابط مكالمة واتساب للفعالية. ويتطلب `isScheduledCall` تحديد نوع المكالمة. مرّر `requireApproval` لإلزام المشاركين بانتظار الموافقة قبل الانضمام. إذا تعذّر إنشاء الرابط، تفشل `sendEvent` قبل إرسال أي شيء. لا يبدأ الرابط المكالمة تلقائيًا، وقد لا يظهر زر الانضمام في إصدارات واتساب القديمة.
+
+تعيد `sendEvent` معرّف الرسالة. وتعيد `editEvent` و`cancelEvent` و`respondToEvent` القيمة `true` بمجرد إرسال التغيير. لا تؤكد هذه القيم التسليم، لذا استخدم `onAck` لمتابعة حالة التسليم والقراءة. لا يعيد open-wa محاولة تنفيذ هذه الاستدعاءات. إذا انقطع الاتصال أثناء الإرسال، فراجع المحادثة وحالة الفعالية الحالية قبل إعادة المحاولة.
+
+## قراءة الدعوات ومعرفة من سيحضر [#read-invitations-and-attendance]
+
+```ts
+const firstPage = await client.getEvents(chatId, { limit: 20 });
+const nextPage = firstPage.nextCursor
+  ? await client.getEvents(chatId, { limit: 20, before: firstPage.nextCursor })
+  : null;
+
+const invitation = firstPage.events.find(event => !event.fromMe && !event.isCanceled);
+if (invitation) {
+  // Make this choice in your application or ask the user first.
+  await client.respondToEvent(invitation.id, 'going');
+  const attendance = await client.getEventResponses(invitation.id);
+  console.log(attendance);
+}
+```
+
+يمكنك الرد بإحدى القيم `going` أو `notGoing` أو `maybe`. وقد تحصل عند القراءة على `unknown` إذا لم يتعرّف open-wa على القيمة. تعيد `getEventResponses` آخر رد لكل مشارك من السجل الذي زامنته الجلسة. لا يُحتسب منشئ الفعالية ضمن الحاضرين إلا إذا ردّ فعلًا على الدعوة.
+
+تعرض `getEvents` سجل المحادثة الذي زامنته الجلسة على صفحات بدءًا بالأحدث. يمكنك تحديد عدد العناصر في الصفحة من 1 إلى 100. لا يعمل مؤشّر التصفّح إلا مع المحادثة التي صدر منها. تعيد `getEvent` القيمة `null` إذا لم تكن الفعالية في هذا السجل، وتفشل التعديلات عند تعذّر العثور على الفعالية.
+
+## متابعة تغييرات الفعاليات والردود على الدعوات [#listen-for-event-changes-and-rsvps]
+
+```ts
+const eventListener = client.onEvent(event => {
+  console.log(event.id, event.name, event.isCanceled);
+});
+
+const attendanceListener = client.onEventResponse(response => {
+  console.log(response.eventId, response.senderId, response.response);
+});
+
+// When the application no longer needs these subscriptions:
+eventListener.off();
+attendanceListener.off();
+```
+
+يُبلغك `onEvent` بالفعاليات الجديدة والمعدّلة، بما فيها الفعاليات التي يرسلها الحساب نفسه. ويُبلغك `onEventResponse` بالردود على الدعوات. قد يعمل المستمعان أيضًا عند تحميل عناصر قديمة من السجل، لذا احتفظ بمعرّفات الردود وطوابعها الزمنية إذا كنت تريد معالجة كل تغيير مرة واحدة.
+
+تتضمن رسائل الفعاليات أيضًا بيانات الفعالية في `message.event`. وتصل التحديثات نفسها عبر `client.events` في الحدث `event.changed` بالبيانات `{ event, ctx }` والحدث `event.response` بالبيانات `{ response, ctx }`.
+
+## التوقيت والتحقّق والتخزين [#times-validation-and-storage]
+
+تُقاس أوقات بدء الفعالية وانتهائها والطوابع الزمنية لإنشائها **بالثواني منذ بداية توقيت Unix**. أما الطوابع الزمنية للردود على الدعوات فتُقاس **بالملّي ثانية**. تتطلب الفعالية الجديدة اسمًا ووقت بدء في المستقبل، ولا يجوز أن يسبق وقت الانتهاء وقت البدء.
+
+للتحقّق من بيانات الفعاليات أو تخزينها بنفسك، توفّر حزمة `@open-wa/wa-automate` المخطّطات `EventInputSchema` و`EventUpdateSchema` و`WhatsAppEventSchema` و`EventResponseSchema` و`EventResponseTypeSchema` و`EventListOptionsSchema` و`EventPageSchema`، بالإضافة إلى دوال للتحويل من صيغة JSON وإليها.
+
+```ts
+import {
+  serializeWhatsAppEvent,
+  deserializeWhatsAppEvent,
+  serializeEventResponse,
+  deserializeEventResponse,
+} from '@open-wa/wa-automate';
+
+const snapshot = await client.getEvent(eventId);
+if (!snapshot) throw new Error('Event not found in synced history');
+const savedEvent = serializeWhatsAppEvent(snapshot);
+const restoredEvent = deserializeWhatsAppEvent(savedEvent);
+
+const responses = await client.getEventResponses(eventId);
+const savedResponses = responses.map(serializeEventResponse);
+const restoredResponses = savedResponses.map(deserializeEventResponse);
+```
+
+تتحقّق دوال التحويل من البيانات وتستبعد أسرار الرسائل ومفاتيح التشفير، فيمكنك تخزين الناتج بأمان.
+
+## دوال API [#api-methods]
+
+| الدالة | النتيجة | الغرض |
+| --- | --- | --- |
+| `sendEvent(to, event)` | `MessageId` | إرسال بطاقة فعالية. |
+| `getEvent(eventId)` | `WhatsAppEvent \| null` | قراءة بيانات فعالية واحدة. |
+| `getEvents(chatId, options?)` | `EventPage` | تصفّح سجل الفعاليات الذي زامنته الجلسة. |
+| `getEventResponses(eventId)` | `EventResponse[]` | قراءة آخر رد صريح لكل مشارك على الدعوة. |
+| `editEvent(eventId, changes)` | `boolean` | تعديل فعالية أنشأها هذا الحساب. |
+| `cancelEvent(eventId)` | `boolean` | إلغاء فعالية أنشأها هذا الحساب. |
+| `respondToEvent(eventId, response)` | `boolean` | إرسال ردّ هذا الحساب على الدعوة أو تغييره. |
+
+يعرض [مرجع الدوال](/docs/reference/client/whatsapp-events) مسارات Easy API وأمثلة SocketClient والمعاملات وأنواع القيم المُعادة. ويعرض [مرجع المستمعات](/docs/reference/client/events) المستمعَين `onEvent` و`onEventResponse`.

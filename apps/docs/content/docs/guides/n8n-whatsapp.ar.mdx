@@ -1,0 +1,118 @@
+---
+title: "ربط Easy API بمنصة n8n"
+seoTitle: "استقبال أحداث واتساب عبر Webhook والرد التلقائي في n8n باستخدام open-wa"
+description: "استورد سير عمل في n8n واستقبل حدث واتساب عبر Webhook من خادم Easy API المحلي لـ open-wa، ثم أرسل ردًا واحدًا إلى محادثة اختبار قائمة."
+sourceHash: 13acb1adb7db36341dd86de3dffd6d55e409ca25
+---
+
+# ربط واتساب بمنصة n8n
+
+أرسل `ping n8n` من حساب واتساب ثانٍ في محادثة فردية قائمة. ستعرض عقدة Webhook في n8n الرسالة الواردة، وسترسل عقدة HTTP Request الرد `pong from n8n` إلى المحادثة نفسها عبر خادم Easy API المحلي.
+
+<a href="/downloads/openwa-n8n-whatsapp.json" download="openwa-n8n-whatsapp.json">تنزيل ملف سير عمل n8n بصيغة JSON</a>
+
+يتيح open-wa تكاملًا غير رسمي مع واتساب ويب باستخدام جلسة مرتبطة على جهازك. أما Cloud API الرسمية من Meta فهي جزء من منصة واتساب للأعمال، ولها بيانات اعتماد ونقاط اتصال وصيغة Webhook خاصة بها. [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+## 1. استيراد سير العمل وضبط بيانات الاعتماد [#1-import-the-workflow-and-set-its-credentials]
+
+شغّل نسخة n8n التي تستضيفها بنفسك وخادم Easy API على الجهاز نفسه لاستخدام العناوين المحلية أدناه. استخدم حسابي واتساب للاختبار بينهما محادثة فردية قائمة. تحتاج أيضًا إلى قاعدة بيانات PostgreSQL دائمة يستطيع n8n الوصول إليها وتدعم الدالة المدمجة `sha256(bytea)`. يستخدم سير العمل عُقدًا مدمجة ويكون غير نشط عند استيراده. من قائمة سير العمل في n8n، اختر **Import from File** وحدّد ملف JSON الذي نزّلته. [تعليمات الاستيراد في n8n](https://docs.n8n.io/build/manage-workflows/export-and-import/)
+
+| العقدة | بيانات الاعتماد التي تنشئها وتختارها |
+| --- | --- |
+| **Receive WhatsApp event** | استخدم **Header Auth** باسم `X-Webhook-Secret` وبالقيمة التي ستضعها في `WEBHOOK_SECRET`. |
+| **Claim message ID** | أنشئ بيانات اعتماد **Postgres** لقاعدة بياناتك المحلية. |
+| **Send WhatsApp reply** | استخدم **Header Auth** باسم `X-API-Key` وبالقيمة التي ستضعها في `WA_API_KEY`. |
+
+استخدم قيمتين عشوائيتين مختلفتين للترويستين. لا يحتوي سير العمل المستورد على بيانات اعتماد أو بيانات أحداث مثبّتة. أنشئ الجدول المخصص لحجز معرّفات الرسائل في قاعدة البيانات قبل تشغيل سير العمل. تحتاج بيانات اعتماد Postgres إلى صلاحيّتي `INSERT` و`SELECT` على هذا الجدول.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.openwa_n8n_reply_claim (
+  event_key bytea PRIMARY KEY
+);
+```
+
+## 2. تشغيل خادم Easy API المحلي وربط الحساب [#2-start-and-link-the-local-easy-api]
+
+ثبّت Easy API وإضافة Webhook في مجلد محلي جديد. يستخدم هذا المثال واجهات الإصدار 5.15.1 من open-wa.
+
+```bash
+npm install @open-wa/wa-automate@5.15.1 @open-wa/integration-webhook@5.15.1
+```
+
+انسخ **Test URL** من عقدة **Receive WhatsApp event**. ضعه في `OPENWA_WEBHOOK_URL` في أمر التشغيل. تقرأ الإضافة العنوان وترسل إليه أحداث `message.received` مع الترويسة المشتركة.
+
+```js title="wa.config.mjs"
+const { OPENWA_WEBHOOK_URL, WEBHOOK_SECRET, WA_API_KEY } = process.env;
+
+if (!OPENWA_WEBHOOK_URL || !WEBHOOK_SECRET || !WA_API_KEY) {
+  throw new Error('Set OPENWA_WEBHOOK_URL, WEBHOOK_SECRET and WA_API_KEY');
+}
+
+export default {
+  sessionId: 'n8n-demo',
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey: WA_API_KEY,
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: OPENWA_WEBHOOK_URL,
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': WEBHOOK_SECRET },
+    },
+  },
+};
+```
+
+```bash
+export OPENWA_WEBHOOK_URL='http://127.0.0.1:5678/webhook-test/openwa-test-chat'
+export WEBHOOK_SECRET='replace-with-a-long-random-webhook-secret'
+export WA_API_KEY='replace-with-a-different-long-random-api-key'
+npx wa-automate --config ./wa.config.mjs
+```
+
+امسح رمز QR من شاشة **الأجهزة المرتبطة** في واتساب. نفّذ `curl -fsS http://127.0.0.1:8080/health` وانتظر حتى تظهر القيمتان `connected: true` و`session.ready: true` معًا. تستخدم الجلسة المنفذ `8080` في سير العمل هذا. إذا كانت إحدى الخدمتين تعمل داخل Docker، فاستخدم عناوين تستطيع الخدمة التي ترسل الطلب الوصول إليها. يشير العنوان `127.0.0.1` داخل الحاوية إلى الحاوية نفسها. حدّث `OPENWA_WEBHOOK_URL` والعنوان في عقدة **Send WhatsApp reply** بحيث يمكن الوصول إلى كل منهما. أبقِ الخدمتين على شبكة خاصة واحتفظ بإعدادات إضافة Webhook عند إعداد حاوية Easy API. [إعداد Easy API في Docker](/docs/getting-started/docker)
+
+## 3. استقبال رسالة ومتابعة وصول الرد [#3-receive-a-message-and-watch-for-the-reply]
+
+1. في n8n، اختر **Listen for Test Event** في عقدة **Receive WhatsApp event**. من الحساب الثاني أرسل `hello` في محادثة الاختبار الفردية القائمة مع الحساب المرتبط. افتح مخرجات عقدة Webhook لعرض الحدث الوارد. يضع n8n بيانات JSON الواردة في الحقل `body`. اقرأ النص في `body.payload.message.body` وانسخ قيمة `body.payload.message.from` محليًا. [توثيق عقدة Webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/)
+2. في عقدة **Allow test chat only**، استبدل `REPLACE_WITH_TEST_CHAT_ID` في تعبير الشرط بمعرّف المرسل الذي نسخته كما هو. احتفظ باللاحقة `@c.us` أو `@lid`. يتطلب الشرط أن تكون الرسالة من هذا المرسل وفي جلسة `n8n-demo`، وأن تكون رسالة نصية فردية واردة نصّها `ping n8n` بالضبط. يتجاهل الشرط رسائل الحساب المرتبط ورسائل المجموعات والأحداث التي تنقصها الحقول المطلوبة.
+3. اختر **Listen for Test Event** مرة أخرى وأرسل `ping n8n` من الحساب الثاني. ترسل عقدة **Send WhatsApp reply** البيانات `{"to":"<incoming message.from>","content":"pong from n8n"}` في طلب POST إلى `http://127.0.0.1:8080/api/messages/sendText`. يُفترض أن تعرض المخرجات `success: true` ومعرّف الرسالة في `data`. افتح محادثة الاختبار في الحساب الثاني وابحث عن `pong from n8n` للتأكد من وصول الرد. [استجابة الإرسال من Easy API](/docs/guides/send-message-api#send-over-http)
+
+هكذا تبدو مخرجات عقدة HTTP Request عند نجاح الطلب. المعرّف في `data` للتوضيح ويختلف مع كل إرسال.
+
+```json
+{
+  "success": true,
+  "data": "true_447700900123@c.us_EXAMPLE"
+}
+```
+
+هذا مثال مختصر لحدث واتساب في حقل `body` من عقدة Webhook. تتضمن بيانات الحدث التي يرسلها open-wa أيضًا طابعًا زمنيًا ومعرّف Webhook. [البيانات الكاملة لحدث `message.received`](/docs/reference/event-contracts/generated/webhook_message_received)
+
+```json
+{
+  "sessionId": "n8n-demo",
+  "event": "message.received",
+  "payload": {
+    "message": {
+      "id": "false_447700900123@c.us_EXAMPLE",
+      "from": "447700900123@c.us",
+      "fromMe": false,
+      "isGroupMsg": false,
+      "type": "chat",
+      "body": "ping n8n"
+    }
+  }
+}
+```
+
+لتشغيل سير العمل محليًا دون إعادة تفعيل الاستماع في كل مرة، انشره أو فعّله داخل نسخة n8n لديك. غيّر قيمة `OPENWA_WEBHOOK_URL` إلى عنوان **Production URL** للعقدة، ثم أعد تشغيل Easy API. يمكنك إبقاء عنوان الإنتاج ضمن شبكتك الخاصة. استخدم عنوان الاختبار لمعاينة بيانات الرسائل في المحرّر. لا يحفظ سير العمل بيانات التنفيذ افتراضيًا.
+
+## ماذا يحدث عند إعادة محاولة تسليم حدث؟ [#what-happens-when-an-event-is-retried]
+
+تستجيب عقدة Webhook فورًا، لذا يشير رمز الحالة `2xx` إلى أن n8n تلقّى الحدث. راجع مخرجات HTTP Request ومحادثة الاختبار للتأكد من وصول الرد نفسه. قد يعيد open-wa محاولة التسليم إذا لم يتلقَّ إشعار الاستلام. يمرّر سير العمل معرّف الجلسة ومعرّف الرسالة الواردة كمعاملين مربوطين بالاستعلام، ثم يحسب قيمة تجزئة للزوج ويحجزها في Postgres في عملية ذرّية واحدة. يضمن المفتاح الأساسي مع `ON CONFLICT DO NOTHING` نجاح محاولة واحدة فقط في حجز الحدث، حتى لو وصلت عدة محاولات في الوقت نفسه. وحدها المحاولة التي نجحت في الحجز تصل إلى عقدة الإرسال. [معاملات استعلام Postgres في n8n](https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.postgres/#use-query-parameters) · [أمر `INSERT` في PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)
+
+لتجربة آلية منع التكرار، انسخ الكائن `body` من التنفيذ الناجح لرسالة `ping n8n`، ثم فعّل الاستماع للاختبار من جديد وأرسل الكائن نفسه بطلب POST إلى عنوان الاختبار مع الترويستين `Content-Type: application/json` و`X-Webhook-Secret` بقيمتك السرية. اترك معرّف الرسالة دون تغيير. يُفترض أن تعرض عقدة **Claim message ID** القيمة `claimed: false`، وأن تبقى عقدة الإرسال ساكنة، وألا يظهر في المحادثة سوى رد واحد. إذا أرسلت `ping n8n` من جديد من واتساب، فستحمل الرسالة معرّفًا مختلفًا وسيُرسل رد جديد.
+
+ما دمت تحتفظ بصف الحجز، فلن يتجاوز سير العمل محاولة إرسال تلقائية واحدة لكل حدث. خيار **Retry On Fail** معطّل في عقدة الإرسال. قد تبقى المحادثة بلا رد إذا توقّف n8n بعد تأكيد استلام Webhook أو فشل الإرسال بعد الحجز. وإذا انتهت مهلة الإرسال، فقد تكون الرسالة وصلت إلى واتساب بالفعل. راجع المحادثة قبل الإرسال يدويًا واحتفظ بصف الحجز لتجاهل أي محاولات تسليم مكررة تصل متأخرة. [إعدادات العُقد في n8n](https://docs.n8n.io/build/understand-workflows/workflow-components/work-with-nodes/#node-settings) · [نتائج الإرسال في open-wa](/docs/guides/send-message-api#what-the-message-id-tells-you)

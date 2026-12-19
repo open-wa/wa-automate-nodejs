@@ -1,0 +1,152 @@
+---
+title: "إنشاء بوت واتساب"
+seoTitle: "إنشاء بوت واتساب وأتمتة المحادثات على خادمك باستخدام Node.js | open-wa"
+description: "أنشئ بوت واتساب باستخدام Node.js يردّ على الأوامر ويستعلم عن بياناتك ويرسل الأحداث إلى خادم تطبيقك."
+sourceHash: 5cddddf11486677b037999694cc2f89651731e02
+---
+
+# إنشاء بوت واتساب
+
+يشرح هذا الدليل كيفية إنشاء بوت واتساب يعمل على خادمك. يقرأ البوت الرسائل الواردة ويردّ على الأوامر ويرسل الأحداث إلى أنظمة أخرى. تستخدم جميع الأمثلة مكتبة open-wa الخاصة بـ Node.js.
+
+يربط open-wa حساب واتساب عاديًا عبر WhatsApp Web. لا تحتاج إلى حساب أعمال لدى Meta أو موافقة على قالب أو مزوّد خدمات سحابية. أنت مسؤول عن الخادم والحساب.
+
+## كيف يعمل البوت؟ [#how-a-bot-works]
+
+يتكوّن بوت واتساب من ثلاثة أجزاء.
+
+1. **جلسة متصلة.** يُبقي open-wa جلسة WhatsApp Web مفتوحة لحسابك.
+2. **معالجات الأحداث.** يشترك الكود في أحداث مثل `onMessage` ويحدّد كيفية التعامل معها.
+3. **الإجراءات.** يستدعي الكود دوال العميل مثل `sendText` و`reply`، أو يتصل بأنظمة أخرى.
+
+يجب أن تستمر عملية البوت في العمل لاستقبال الرسائل. شغّل البوت كخدمة أو داخل Docker أو باستخدام مدير للعمليات.
+
+## إنشاء المشروع [#create-the-project]
+
+استخدم المولّد لإنشاء مشروع SDK يتضمّن المكتبة وسكربت التشغيل.
+
+```bash
+npm init @open-wa@latest my-bot -- --mode sdk
+```
+
+إذا كان لديك مشروع Node.js قائم، فثبّت المكتبة فيه.
+
+```bash
+npm install @open-wa/wa-automate
+```
+
+راجع [خيارات المولّد](/docs/getting-started/quickstart/generator-options) للتعرّف على الملفات التي ينشئها.
+
+## الرد على الأوامر [#reply-to-commands]
+
+استبدل محتوى `index.js` أو `index.ts` بالمثال التالي. يردّ البوت على ثلاثة أوامر ويتجاهل سائر الرسائل.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'bot' });
+
+const commands: Record<string, string> = {
+  '!help': 'Commands: !help, !hours, !price',
+  '!hours': 'We are open Monday to Friday, 09:00 to 17:00.',
+  '!price': 'See our current prices at https://example.com/prices',
+};
+
+client.onMessage(async (message) => {
+  const reply = commands[message.body?.trim().toLowerCase() ?? ''];
+  if (!reply) return;
+
+  try {
+    await client.reply(message.from, reply, message.id);
+  } catch (error) {
+    console.error('Reply failed. Check the chat before you send again:', error);
+  }
+});
+```
+
+شغّل البوت. عند التشغيل لأول مرة، امسح رمز QR باستخدام واتساب على هاتفك. ثم أرسل `!help` إلى الحساب المرتبط من هاتف آخر.
+
+## تجاهل المجموعات ورسائلك الصادرة [#ignore-groups-and-your-own-messages]
+
+تستقبل `onMessage` الرسائل الواردة. استخدم `onAnyMessage` إذا أردت أيضًا استقبال الرسائل التي يرسلها حسابك. لتجاهل محادثات المجموعات، تحقّق من `isGroupMsg`.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  // Handle direct messages here.
+});
+```
+
+للتعامل مع رسائل المجموعات، راجع [دليل المجموعات](/docs/guides/groups) و[دليل تصفية رسائل المجموعات](/docs/guides/group-filtering).
+
+## أتمتة الردود باستخدام بياناتك [#automate-replies-with-your-own-data]
+
+يمكن لمعالج البوت الاتصال بأي نظام يستطيع خادمك الوصول إليه. يستعلم المثال التالي عن حالة طلب ويرسل النتيجة.
+
+```ts
+client.onMessage(async (message) => {
+  const match = message.body?.match(/^order\s+(\d+)$/i);
+  if (!match) return;
+
+  const response = await fetch(`https://shop.example/api/orders/${match[1]}`);
+  if (!response.ok) {
+    await client.reply(message.from, 'I cannot find that order.', message.id);
+    return;
+  }
+
+  const order = (await response.json()) as { status: string };
+  await client.reply(message.from, `Order ${match[1]}: ${order.status}`, message.id);
+});
+```
+
+اجعل كل معالج قصيرًا. إذا استغرقت المعالجة وقتًا طويلًا، فضع الرسالة في قائمة انتظار وأرسل الرد عند اكتمال العمل.
+
+## إرسال الأحداث إلى خادم آخر [#send-events-to-another-backend]
+
+يمكنك تشغيل منطق البوت في عملية منفصلة عن عملية الجلسة. يرسل تكامل webhook كل حدث من واتساب إلى نقطة نهاية HTTP. يستدعي خادم تطبيقك بعد ذلك Easy API لإرسال الرد. تتيح لك هذه الطريقة كتابة منطق البوت بأي لغة برمجة.
+
+```text
+WhatsApp -> open-wa Easy API -> webhook -> your backend -> POST /api/messages/sendText
+```
+
+لإعداد هذا التكامل، راجع الدليلين التاليين.
+
+- يشرح [استقبال إشعارات webhook](/docs/guides/receive-webhooks) خطوات الإعداد ومحتوى الإشعار وكيفية إنشاء مستقبِل يتحقّق من المصادقة.
+- يعرض [إنشاء بوت واتساب بلغة Python](/docs/build/whatsapp-bot-python) مثالًا كاملًا لمستقبِل مكتوب بلغة Python.
+
+## إضافة الأزرار والقوائم واستطلاعات الرأي [#add-buttons-lists-and-polls]
+
+تسرّع الرسائل التفاعلية استخدام البوت. راجع [الرسائل التفاعلية](/docs/guides/interactive-messages) و[استطلاعات الرأي والرسائل المثبّتة](/docs/guides/polls-and-pins) للتعرّف على أنواع الرسائل المدعومة.
+
+## ربط وكيل ذكاء اصطناعي [#connect-an-ai-agent]
+
+للسماح لنموذج ذكاء اصطناعي بقراءة رسائل واتساب وإرسالها، استخدم خادم MCP المضمّن في Easy API. راجع [دليل MCP](/docs/guides/mcp) و[أنماط استخدام وكلاء الذكاء الاصطناعي](/docs/guides/ai-agent-patterns).
+
+لإضافة مساعد صوتي يتحدّث مع المستخدم عبر إضافة لـ Easy API، اتبع [دليل المساعد الصوتي Voxtral](/docs/guides/voxtral) لتبادل الرسائل الصوتية وإجراء المكالمات واستقبالها.
+
+## إيقاف البوت بأمان [#stop-the-bot-safely]
+
+أوقف العميل عندما تتلقّى العملية إشارة إيقاف. يُغلق المتصفح وتبقى بيانات تسجيل الدخول محفوظة.
+
+```ts
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  await client.stop();
+};
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
+```
+
+<Callout type="warning">
+قد يقيّد واتساب حسابًا يرسل رسائل غير مرغوب فيها. لتقليل هذا الخطر، اقتصر على الرد على المستخدمين الذين يراسلون البوت والتزم [بحدود معدّل الإرسال](/docs/operations/rate-limits).
+</Callout>
+
+## مواضيع ذات صلة [#related]
+
+- [إرسال رسالة واتساب باستخدام API](/docs/guides/send-message-api)
+- [أنواع الرسائل وأحداثها](/docs/guides/messages)
+- [استقبال الرسائل](/docs/guides/receive-messages)
+- [تشغيل بوت للدعم](/docs/build/support-bot)
+- [أفضل الممارسات](/docs/operations/best-practices)

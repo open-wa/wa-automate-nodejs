@@ -1,0 +1,90 @@
+---
+title: "استقبال الرسائل"
+seoTitle: "استقبال رسائل واتساب في Node.js أو عبر HTTP أو webhook | open-wa"
+description: "اختر طريقة تلقّي تطبيقك لرسائل واتساب الواردة واضبطها باستخدام onMessage أو تدفّق الأحداث أو webhook."
+sourceHash: 8b70fad9c2245afe185e4d83fe36ceeb55a9f487
+---
+
+# استقبال الرسائل
+
+لديك ثلاث طرق لتلقّي الرسائل الواردة. اختر ما يناسب بيئة تشغيل الكود.
+
+| أين يعمل الكود؟ | ما الذي تستخدمه؟ | لماذا؟ |
+| --- | --- | --- |
+| في Node.js ويبدأ الجلسة باستخدام `create()` | `client.onMessage` | يعمل المعالج داخل العملية نفسها، فلا تحتاج إلى اتصال عبر الشبكة أو إلى تأمينه. |
+| في أي بيئة تُبقي الاتصال مفتوحًا مع Easy API | تدفّق الأحداث عبر `GET /api/events` | يكفي طلب HTTP واحد طويل الأمد. لا تحتاج إلى إتاحة أي خدمة للوصول إليها من الإنترنت. |
+| في خادم خلفي أو نظام لإدارة علاقات العملاء أو أداة تستقبل طلبات HTTP من دون كتابة كود | webhook | يرسل open-wa الطلبات إلى عنوانك ويعيد المحاولة عند الإخفاق. ويمكنك تفعيل حفظ الطلبات لضمان استمرار محاولات التسليم. |
+
+تحصل بالطرق الثلاث على كائن الرسالة نفسه. يحدّد `from` المحادثة التي ترسل الرد إليها، ويحتوي `body` على النص أو `caption` على التعليق المرفق بالوسائط. يميّز `id` الرسالة، وتكون قيمة `fromMe` هي `true` إذا أرسل الحساب المرتبط الرسالة. راجع [نماذج البيانات](/docs/concepts/data-models) للاطّلاع على جميع الحقول.
+
+## استقبال الرسائل في Node.js باستخدام onMessage [#in-nodejs-onmessage]
+
+```ts title="bot.mts"
+import { create } from '@open-wa/wa-automate';
+
+const client = await create({ sessionId: 'support' });
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) return;
+  console.log(`${message.from}: ${message.body}`);
+  if (message.body?.toLowerCase() === 'hours') {
+    await client.reply(message.from, 'We are open 9am to 5pm, Monday to Friday.', message.id);
+  }
+});
+```
+
+يعمل المستمع [`onMessage`](/docs/reference/client/events#message) عند تلقّي رسائل من الآخرين. استخدم [`onAnyMessage`](/docs/reference/client/events#anymessage) إذا أردت أيضًا تلقّي الرسائل التي يرسلها الحساب المرتبط. واستخدم [`onAck`](/docs/reference/client/events#ack) لمتابعة إشعارات التسليم والقراءة. يسرد [مرجع مستمعات الأحداث](/docs/reference/client/events) جميع المستمعات والبيانات التي يتلقّاها كل منها. يعيد كل مستمع كائنًا يتيح لك إيقافه باستخدام `off()`. إذا أردت معالجة رسالة واحدة في كل مرة، فمرّر خيارات الطابور مثل `{ concurrency: 1 }` إلى المستمع. راجع [أفضل الممارسات](/docs/operations/best-practices).
+
+للاطّلاع على مثال لبوت متكامل، راجع [تشغيل بوت للدعم](/docs/build/support-bot). يمكن لتطبيق Node.js المتصل بخادم Easy API بعيد استخدام أسماء المستمعات نفسها عبر [SocketClient](/docs/guides/socket-client).
+
+## استقبال تدفّق الأحداث عبر HTTP [#over-http-the-event-stream]
+
+يرسل Easy API الأحداث باستخدام تقنية [الأحداث المرسلة من الخادم (SSE)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). حدّد الأحداث المطلوبة في `topics`.
+
+```bash
+curl --no-buffer "http://127.0.0.1:8080/api/events?topics=message.received,ack.changed" \
+  -H "X-API-Key: $WA_API_KEY"
+```
+
+يصل كل حدث في إطار واحد.
+
+```text
+id: 42
+event: message.received
+data: {"id":"42","event":"message.received","payload":{"message":{"id":"false_447700900123@c.us_3EB0C7D5E4A1B2","from":"447700900123@c.us","body":"hours","fromMe":false}},"ts":1763560000123,"sessionId":"support"}
+```
+
+تجد الرسالة في `payload.message`. يشرح [مرجع بيانات الحدث `message.received` في التدفّق](/docs/reference/event-contracts/generated/sse_message_received) كل حقل. احذف `topics` لتلقّي جميع الأحداث. لا يعيد التدفّق إرسال الأحداث التي فاتتك أثناء انقطاع الاتصال، لذا أعد الاتصال بسرعة. إذا كان فقدان أي حدث غير مقبول، فاستخدم webhook مع تفعيل التخزين الدائم. يتوفّر عميل SSE لمعظم لغات البرمجة. في المتصفح، لا يدعم `EventSource` إرسال ترويسات الطلب، لذا أضف `?api_key=` إلى العنوان، وافعل ذلك من صفحة موثوقة فقط.
+
+للرد، استدعِ [`sendText`](/docs/reference/client/messages#sendtext) عبر HTTP ومرّر معرّف محادثة المرسل.
+
+```bash
+curl http://127.0.0.1:8080/api/messages/sendText \
+  -H "X-API-Key: $WA_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"to":"447700900123@c.us","content":"We are open 9am to 5pm."}'
+```
+
+## استقبال الرسائل على خادمك عبر webhook [#to-your-backend-a-webhook]
+
+حمّل إضافة webhook في `wa.config.js` وسيرسل open-wa كل حدث إلى عنوانك في طلب `POST`.
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: {
+      url: 'https://receiver.example/webhooks/open-wa',
+      events: ['message.received'],
+      headers: { 'X-Webhook-Secret': process.env.WEBHOOK_SECRET },
+    },
+  },
+};
+```
+
+يشرح دليل [استقبال إشعارات واتساب عبر webhook باستخدام Node.js وExpress](/docs/guides/receive-webhooks) كيفية إعداد المستقبِل واختباره بطلب تجريبي، وبنية بيانات الحدث وآلية إعادة المحاولة. يشرح [مرجع بيانات `message.received` عبر webhook](/docs/reference/event-contracts/generated/webhook_message_received) كل حقل. ويعرض [مثال بوت Python](/docs/build/whatsapp-bot-python) بوتًا متكاملًا يعمل عبر webhook.
+
+## مواضيع ذات صلة [#related]
+
+- [أنواع الرسائل وأحداثها](/docs/guides/messages) للردود والإشارات وإشعارات الاستلام
+- [المجموعات والرسائل الخاصة](/docs/guides/group-filtering) لتصفية محادثات المجموعات
+- [معرّفات المحادثات](/docs/guides/chatid-primer) لفهم الصيغ `@c.us` و`@g.us` و`@lid`

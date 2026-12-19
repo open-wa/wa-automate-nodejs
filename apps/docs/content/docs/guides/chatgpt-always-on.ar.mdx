@@ -1,0 +1,143 @@
+---
+title: "تشغيل open-wa مع ChatGPT على جهاز واحد"
+seoTitle: "ربط ChatGPT برقم واتساب من دون خادم أو نفق | open-wa"
+sidebarTitle: "إعداد اتصال دائم مع ChatGPT"
+description: "شغّل Easy API على جهاز يظل قيد التشغيل، واحصل على عنوان HTTPS عام من موجّه open-wa، ثم اربط ChatGPT برقم واتساب."
+sourceHash: dc37a834b8dcc56406ae1c078150c41a7fde0b90
+---
+
+ستشغّل في هذا الدليل Easy API على جهاز واحد يبقى قيد التشغيل، مثل حاسوب في المكتب أو خادم صغير. إذا كان لديك ترخيص، ينشئ open-wa اتصالًا صادرًا بموجّه open-wa ويحصل على عنوان HTTPS خاص به تضيفه إلى ChatGPT. لا تحتاج إلى خادم سحابي أو نطاق أو نفق أو فتح منفذ في جهاز التوجيه لديك.
+
+يجب أن يظل الحاسوب قيد التشغيل ومتصلًا بالإنترنت. إذا توقّف، فلن يتلقى ChatGPT أحداث واتساب ولن يتمكن المساعد من إرسال الرسائل.
+
+## ما تحتاج إليه [#what-you-need]
+
+- جهاز يعمل بنظام Windows أو macOS أو Linux ومثبّت عليه [Node.js](https://nodejs.org) بالإصدار 22.21.1 أو أحدث.
+- الهاتف الذي تستخدم عليه رقم واتساب أو واتساب للأعمال المراد ربطه.
+- [ترخيص open-wa](/docs/licensing/pricing) لذلك الرقم. يتطلب الحصول على عنوان من الموجّه ترخيصًا.
+- خطة ChatGPT تتيح إضافة خوادم MCP مخصّصة. راجع توثيق OpenAI لمعرفة الخطط التي تدعم التطبيقات والاشتراك في الأحداث.
+
+## إنشاء ملف الإعدادات [#create-the-configuration]
+
+أنشئ مجلدًا لتشغيل open-wa، مثل `C:\open-wa` على Windows أو `~/open-wa` على macOS وLinux. أنشئ فيه الملف `wa.config.mjs` بالمحتوى التالي.
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+const licenseKey = process.env.WA_LICENSE_KEY;
+if (!apiKey || !licenseKey) throw new Error('Set WA_API_KEY and WA_LICENSE_KEY before starting open-wa');
+
+export default {
+  sessionId: 'shop',
+  apiKey,
+  licenseKey,
+  router: true,
+  mcp: {
+    enabled: true,
+    oauth: { approvalCode: { sendToSelf: true } },
+  },
+};
+```
+
+يربط الخيار `router: true` تطبيق open-wa بموجّه open-wa. ويرسل الخيار `sendToSelf: true` رمز الموافقة على اتصال ChatGPT إلى محادثتك مع نفسك في واتساب لتوافق من الهاتف. يُستخدم الرمز مرة واحدة.
+
+أنشئ مفتاح API خاصًا بالأمر `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. احفظ مفتاح API ومفتاح الترخيص في مدير كلمات مرور.
+
+## تشغيل open-wa وربط واتساب [#start-open-wa-and-link-whatsapp]
+
+شغّل open-wa للمرة الأولى من داخل المجلد.
+
+على Windows باستخدام PowerShell، نفّذ الأمر التالي.
+
+```powershell
+$env:WA_API_KEY = 'replace-with-your-api-key'
+$env:WA_LICENSE_KEY = 'replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+على macOS وLinux، نفّذ الأمر التالي.
+
+```bash
+export WA_API_KEY='replace-with-your-api-key'
+export WA_LICENSE_KEY='replace-with-your-license-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs
+```
+
+على الهاتف، افتح **واتساب ← الأجهزة المرتبطة ← ربط جهاز** وامسح رمز QR. يحفظ open-wa بيانات الدخول في ملف `shop.data.json` داخل المجلد. احتفظ بهذا الملف ومجلد `.open-wa`. عند إعادة التشغيل، يتصل open-wa مجددًا من دون طلب رمز QR جديد.
+
+يستمر واتساب في العمل على هاتفك وفي تطبيق سطح المكتب. يظهر open-wa كجهاز إضافي مرتبط بالرقم نفسه.
+
+عندما يصبح واتساب جاهزًا، يتحقق open-wa من الترخيص عبر الموجّه ويعرض عنوانك كما يلي.
+
+```text
+Your public address: https://k7f2q9xw3mzpw4tdqa.open-wa.com
+  ChatGPT / MCP server URL: https://k7f2q9xw3mzpw4tdqa.open-wa.com/mcp
+```
+
+يُشتق العنوان من مفتاح الترخيص، لذا يبقى ثابتًا عند إعادة تشغيل open-wa. إذا استبدلت مفتاح الترخيص، يتغيّر العنوان وعليك إعادة ربط ChatGPT بالعنوان الجديد.
+
+## ربط ChatGPT [#connect-chatgpt]
+
+1. أضف خادم MCP مخصّصًا في ChatGPT.
+2. أدخل العنوان الذي عرضه open-wa بجوار `ChatGPT / MCP server URL`.
+3. اختر OAuth للمصادقة.
+4. في صفحة open-wa التي تظهر، اختر **Get a one-time code** للحصول على رمز يُستخدم مرة واحدة.
+5. افتح محادثة **مراسلة نفسك** على الهاتف. يرسل open-wa الرمز إليها ويكتبه في سجل التشغيل أيضًا.
+6. أدخل الرمز واختر **Approve** للموافقة.
+
+يصلح الرمز مرة واحدة لهذا الطلب وحده، وتنتهي صلاحيته بعد عشر دقائق. تتطلب الموافقة على الاتصال الوصول إلى حسابك على واتساب أو إلى الحاسوب.
+
+يحتفظ ChatGPT بالاتصال ويجدّد رمز الوصول. لفصل ChatGPT، غيّر مفتاح Easy API وأعد تشغيل open-wa.
+
+إذا أردت ربط Codex، فنفّذ `codex mcp add open-wa --url <your MCP server URL>` ثم `codex mcp login open-wa` ووافق على الاتصال باستخدام الرمز بالطريقة نفسها.
+
+بعد ذلك، اتبع دليل [متابعة واتساب من ChatGPT](/docs/guides/mcp-events) لتحدّد له ما يتابعه وكيف يردّ.
+
+## تشغيل open-wa بعد إعادة تشغيل الحاسوب [#start-open-wa-after-a-reboot]
+
+ضع أمر التشغيل في سكربت. اضبط الحاسوب لتشغيل السكربت عند بدء النظام.
+
+على Windows، أنشئ الملف `C:\open-wa\start.cmd` بالمحتوى التالي.
+
+```bat title="start.cmd"
+@echo off
+cd /d C:\open-wa
+set WA_API_KEY=replace-with-your-api-key
+set WA_LICENSE_KEY=replace-with-your-license-key
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs >> open-wa.log 2>&1
+```
+
+افتح الطرفية بصلاحيات المسؤول وسجّل مهمة لتشغيل السكربت عند بدء النظام.
+
+```bat
+schtasks /Create /TN "open-wa" /TR "C:\open-wa\start.cmd" /SC ONSTART /RU %USERNAME% /RP * /RL HIGHEST
+```
+
+يطلب الأمر كلمة مرور Windows لأن المهمة تعمل قبل تسجيل دخولك. لتجربة المهمة، نفّذ `schtasks /Run /TN "open-wa"`.
+
+على macOS وLinux، استخدم [pm2](https://pm2.keymetrics.io/).
+
+```bash
+npm install --global pm2
+WA_API_KEY='replace-with-your-api-key' WA_LICENSE_KEY='replace-with-your-license-key' \
+  pm2 start "npx @open-wa/wa-automate@latest --config ./wa.config.mjs" --name open-wa
+pm2 save
+pm2 startup
+```
+
+نفّذ الأمر الذي يعرضه `pm2 startup`. راجع سجل التشغيل باستخدام `pm2 logs open-wa`.
+
+## التحقق من الإعداد [#check-the-setup]
+
+افتح عنوانك في المتصفح وأضف `/health` في نهايته، مثل `https://k7f2q9xw3mzpw4tdqa.open-wa.com/health`. تظهر القيمة `"connected": true` في الاستجابة عندما يكون واتساب مرتبطًا وجاهزًا. إذا كان open-wa متوقفًا، يردّ الموجّه بالعبارة `Session offline` ووقت انقطاع الاتصال.
+
+إذا تعذّر على ChatGPT الاتصال، فتحقق مما يلي.
+
+- تأكّد من أن open-wa يعمل. راجع الملف `open-wa.log` أو نفّذ `pm2 logs open-wa`.
+- ابحث عن `Your public address` في السجل. إذا ظهرت رسالة تفيد بأن الترخيص غير صالح لهذا الرقم، فتأكد من تطابق رقم الترخيص ورقم واتساب المرتبط.
+- تأكّد من أن العنوان الذي يستخدمه ChatGPT ينتهي بـ `/mcp`.
+
+## الخصوصية [#privacy]
+
+تمرّ طلبات ChatGPT عبر موجّه open-wa على Cloudflare قبل أن تصل إلى حاسوبك. ينتهي اتصال HTTPS عند Cloudflare، فيمرّ محتوى الرسائل عبر الموجّه أثناء النقل. لا يخزّن الموجّه الرسائل أو المفاتيح أو رموز الوصول. يسجّل ChatGPT الدخول إلى open-wa على حاسوبك، ويتولى الحاسوب إصدار رموز الوصول والتحقق منها.
+
+يمكنك أيضًا إعداد اتصالك الخاص من دون الموجّه. وجّه [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) إلى اسم مضيف تملكه. ثم اضبط `mcp.oauth.publicUrl` على اسم المضيف هذا بدلًا من استخدام `router: true`.

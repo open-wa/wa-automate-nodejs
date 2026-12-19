@@ -1,0 +1,65 @@
+---
+title: "استطلاعات الرأي والرسائل المثبّتة"
+description: "أنشئ استطلاع رأي في محادثة واحسب الأصوات وثبّت الرسائل المهمة لجميع المشاركين فيها."
+sourceHash: d0f38af34b5d1169971e882c15b70e7197e16e72
+---
+
+# استطلاعات الرأي والرسائل المثبّتة
+
+لا تحتاج إلى ترخيص لإنشاء استطلاعات الرأي أو تثبيت الرسائل. تفترض الأمثلة أنك أنشأت العميل `client` باستخدام `create()`.
+
+## إنشاء استطلاع رأي [#create-a-poll]
+
+```ts
+const pollId = await client.sendPoll(chatId, 'Which day?', ['Friday', 'Saturday', 'Sunday'], {
+  selectableCount: 1,
+  endTime: Date.now() + 60 * 60 * 1000,
+  hideVoterNames: true,
+  quotedMsgId: messageId,
+});
+```
+
+القيمة الافتراضية للخيار `selectableCount` هي 1، وتتيح القيمة `0` للمشاركين تحديد جميع الخيارات. يجب أن يكون كل خيار فريدًا وغير فارغ. تسري قيود واتساب على عدد الخيارات وطول النص. حدّد `endTime` بوقت مستقبلي وفق **توقيت Unix بالملّي ثانية**. انتبه إلى أن [أحداث التقويم](/docs/guides/whatsapp-events) تستخدم الثواني.
+
+لا يمكنك تحديد موعد لإغلاق الاستطلاع أو إخفاء أسماء المصوّتين إلا إذا سمح واتساب بذلك لهذا الحساب وفي هذه المحادثة. إذا لم يسمح به، تطرح `sendPoll` خطأً حتى تعرف أن الخيار لم يُطبّق. يتحكّم `hideVoterNames` في المعلومات التي يعرضها واتساب ولا يضمن إخفاء الهوية. يستبعد open-wa الأصوات الفردية من نتائج هذه الاستطلاعات.
+
+## قراءة النتائج والتصويت [#read-results-and-vote]
+
+```ts
+if (typeof pollId === 'string') {
+  const results = await client.getPollResults(pollId);
+  console.log(results.options); // [{ id, name, count }, ...]
+  await client.voteOnPoll(pollId, [results.options[0].id]);
+  await client.voteOnPoll(pollId, []); // Remove this account's vote.
+}
+```
+
+استخدم معرّفات الخيارات الواردة في النتائج للتصويت بدلًا من مطابقة النص. ترفض `voteOnPoll` الخيارات المكرّرة أو المجهولة، وتجاوز عدد الاختيارات المسموح به، والتصويت في استطلاع مغلق. تعني `true` أن التصويت أُرسل ولا تؤكّد تسليمه.
+
+تعتمد النتائج على الأصوات التي زامنتها الجلسة (`scope: 'synced'`)، لذا قد يغيب عنها صوت لم يصل بعد. تدعم هذه الدوال استطلاعات المحادثات الفردية والمجموعات، ولا تدعم استطلاعات القنوات.
+
+## متابعة الأصوات [#listen-for-votes]
+
+```ts
+const listener = client.onPollVote(async (vote) => {
+  console.log(vote.pollId, vote.selectedOptionIds);
+  const results = await client.getPollResults(vote.pollId);
+  console.log(results.voterCount, results.options);
+});
+
+// When you no longer need it:
+listener.off();
+```
+
+يُبلغ المستمع أيضًا عن أصوات هذا الحساب وقد يعيد إرسال أحداث التصويت أثناء تحميل سجل المحادثة. استبعد التكرارات باستخدام `id` و`timestamp` واستدعِ `getPollResults` للحصول على المجاميع الحالية. في الاستطلاعات التي تخفي أسماء المصوّتين، لا تتضمّن الأصوات `id` أو `senderId`. عند سحب صوت، تكون مصفوفة `selectedOptionIds` فارغة.
+
+## تثبيت رسالة [#pin-a-message]
+
+```ts
+await client.pinMessage(messageId); // Seven days by default.
+await client.pinMessage(messageId, 'OneDay');
+await client.pinMessage(messageId, 'ThirtyDays');
+await client.unpinMessage(messageId);
+```
+
+تظهر الرسالة المثبّتة في أعلى المحادثة لدى الجميع. يجب أن يملك الحساب صلاحية تثبيت الرسائل في تلك المحادثة. أما `pinChat(chatId)` و`unpinChat(chatId)` فتغيّران موضع المحادثة في قائمة محادثات هذا الحساب وحده.

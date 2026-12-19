@@ -1,0 +1,42 @@
+---
+title: "التكاملات"
+seoTitle: "تكاملات واجهة واتساب مع Webhooks وChatwoot وNode-RED وS3 وMCP | open-wa"
+description: "اختر التكامل المناسب لمهمتك، من صندوق وارد مشترك للدعم إلى بناء مسارات عمل دون برمجة وتخزين الوسائط وربط وكلاء الذكاء الاصطناعي أو خادمك الخاص."
+sourceHash: e2590f31fa14d307397604aa09eb7804ad4ddcf8
+---
+
+# التكاملات
+
+يؤدي كل تكامل في الجدول مهمة محددة. معظم هذه التكاملات إضافات تدرجها في `plugins` في ملف `wa.config.js` أو تمرّرها إلى `create()`، وتضع إعداداتها في `pluginConfig`. أما البقية فهي حزم مستقلة تتصل بخادم Easy API قيد التشغيل.
+
+| المهمة | التكامل | طريقة التشغيل |
+| --- | --- | --- |
+| إرسال أحداث واتساب إلى خادمك أو نظام إدارة علاقات العملاء أو Zapier | [Webhooks](/docs/guides/receive-webhooks) | إضافة `@open-wa/integration-webhook` |
+| الرد على رسائل واتساب من صندوق وارد مشترك لفريق الدعم | [Chatwoot](/docs/guides/chatwoot) | إضافة `@open-wa/integration-chatwoot` مع Easy API فقط |
+| إنشاء مسارات عمل دون كتابة كود | [Node-RED](/docs/guides/node-red) | عُقد `@open-wa/node-red` التي تستدعي Easy API لديك |
+| حفظ الوسائط الواردة في حاوية S3 خاصة بك | [تخزين الوسائط في S3](/docs/guides/s3-media) | `@open-wa/integration-s3` |
+| السماح لمساعد ذكاء اصطناعي بقراءة الرسائل وإرسالها | [خادم MCP](/docs/guides/mcp) | مدمج في Easy API |
+| تشغيل مساعد محادثة يردّ نيابة عنك بالذكاء الاصطناعي | [Jev](/docs/guides/jev) | إضافة `@open-wa/integration-jev` |
+| استخدام مساعد صوتي للرد على الرسائل والمكالمات الصوتية | [Voxtral](/docs/guides/voxtral) | إضافة `@open-wa/integration-voxtral` |
+| التحكم في جلسة من تطبيق Node.js آخر | [SocketClient](/docs/guides/socket-client) | `@open-wa/socket-client` |
+| الوصول إلى جلسة من أي مكان دون فتح منفذ | [وكيل جلسات Cloudflare](/docs/guides/cf-proxy) | `@open-wa/cli` مع Cloudflare Worker |
+| تطوير تكامل خاص بك | [الإضافات](/docs/plugins/getting-started) | `@open-wa/plugin-sdk` |
+
+## تثبيت الإضافات [#add-a-plugin]
+
+يمكن لمولّد المشاريع إضافة Webhooks وChatwoot وJev وVoxtral نيابة عنك. شغّل `npm init @open-wa@latest` واختر ما تحتاج إليه، أو راجع [خيارات المولّد](/docs/getting-started/quickstart/generator-options). لإضافة أي منها يدويًا، ثبّت الإضافة وأدرجها في ملف الإعدادات.
+
+```js title="wa.config.js"
+export default {
+  plugins: ['@open-wa/integration-webhook'],
+  pluginConfig: {
+    webhook: { url: 'https://receiver.example/webhooks/open-wa', events: ['message.received'] },
+  },
+};
+```
+
+أعد تشغيل Easy API لتحميل التغييرات. تجد إعدادات كل تكامل في صفحته.
+
+## التراخيص [#licenses]
+
+لا تحتاج التكاملات إلى تراخيص مستقلة. تحتاج إلى ترخيص فقط عند استخدام [ميزة تتطلب ترخيصًا](/docs/licensing/licensed-features)، مثل أن يبدأ موظف دعم في Chatwoot محادثة مع رقم جديد، أو أن يرسل Jev بطاقات حجز.

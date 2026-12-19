@@ -1,0 +1,53 @@
+---
+title: "حذف الرسائل"
+description: "احذف رسالة لدى الجميع أو من هذا الحساب وحده، وتعلّم كيفية التعامل مع محاولات الحذف التي لا تنجح."
+sourceHash: 4c5f34dcd393e45d36051d0935d3c0d350cdcd19
+---
+
+# حذف الرسائل
+
+تأخذ الدالة `deleteMessage(chatId, messageId, onlyLocal?)` معرّف المحادثة ومعرّف رسالة واحدة أو مصفوفة من معرّفات الرسائل، إضافة إلى الخيار `onlyLocal`. تعيد `true` عندما يُتمّ open-wa عملية الحذف و`false` إذا تعذّر العثور على المحادثة. تعيد أيضًا `true` إذا لم يطابق أيّ من المعرّفات رسالةً محمّلة. لذلك لا تكفي القيمة `true` وحدها لإثبات حذف رسالة. حتى اكتمال الحذف لدى الجميع لا يضمن اختفاء نسخة الرسالة لدى كل مستلم.
+
+## الحذف لدى الجميع أو من هذا الحساب فقط [#delete-for-everyone-or-only-here]
+
+في الوضع الافتراضي (`onlyLocal: false`)، تُحذف الرسائل التي أرسلها هذا الحساب لدى الجميع، وتُحذف الرسائل الواردة من هذا الحساب فقط. يخضع الحذف لدى الجميع لقيود واتساب المتعلقة بهوية المرسل وصلاحيات المجموعة والوقت المنقضي منذ إرسال الرسالة.
+
+```ts
+const messageId = await client.sendText('447700900000@c.us', 'This message may be removed shortly.');
+
+const deleted = await client.deleteMessage('447700900000@c.us', messageId);
+if (!deleted) console.error('The deletion did not complete; check the chat and message IDs');
+```
+
+تعيد `sendText` معرّف رسالة يمكنك تمريره مباشرةً إلى `deleteMessage`. استخدم المعرّفات الواردة في نتائج الإرسال وأحداث الرسائل ولا تنشئها بنفسك.
+
+اضبط `onlyLocal: true` لإخفاء الرسالة من عرض هذا الحساب فقط. تبقى الرسالة على الأجهزة الأخرى ولدى المستلمين.
+
+```ts
+await client.deleteMessage('447700900000@c.us', 'false_447700900000@c.us_ABC123', true);
+```
+
+## الحذف من داخل معالج الرسائل [#delete-from-a-message-handler]
+
+يمكنك حذف الرسائل من داخل معالج، لكن واتساب قد يرفض حذف رسائل الآخرين لدى الجميع ما لم يكن الحساب مشرفًا على المجموعة. وقد تكون مهلة حذف الرسائل القديمة قد انتهت. حدّد صراحةً ما يحدث عند الفشل.
+
+```ts
+client.onMessage(async (message) => {
+  if (!message.body.includes('[remove]')) return;
+
+  try {
+    const deleted = await client.deleteMessage(message.chatId, message.id, false);
+    if (!deleted) console.warn('Deletion was refused', { chatId: message.chatId, messageId: message.id });
+  } catch (error) {
+    console.error('Deletion failed', error);
+  }
+});
+```
+
+قد يكون أحد المستلمين قد قرأ الرسالة أو نسخها أو حفظها قبل حذفها. إذا كانت سياستك تتطلب إزالة المحتوى فورًا، فاحذف النسخة التي خزّنتها وأوقف أي معالجة لاحقة مباشرةً من دون انتظار نتيجة الحذف.
+
+## مواضيع ذات صلة [#related]
+
+- [`deleteMessage` في مرجع API](/docs/reference/client/messages#deletemessage)
+- [أنواع الرسائل وأحداثها](/docs/guides/messages)
+- [المجموعات](/docs/guides/groups)

@@ -1,0 +1,160 @@
+---
+title: "التكامل مع Node-RED"
+description: "أنشئ مسارات عمل لواتساب في Node-RED دون كتابة كود لاستدعاء دوال Easy API والتفاعل مع الرسائل الواردة."
+sourceHash: f72416a099d0c028b97cb41326512957fd047661
+---
+
+# التكامل مع Node-RED
+
+تربط حزمة `@open-wa/node-red` منصة Node-RED بخادم Easy API قيد التشغيل، فتستطيع بناء مسارات عمل لواتساب دون برمجة خدمة خاصة. توفر الحزمة ثلاثة أنواع من العُقد، هي عقدة الإعداد `owa-server` وعقدتا `Command` و`Listen`. لا توجد عُقد منفصلة للإرسال أو الاستقبال أو الجلسات أو الوسائط. يمكنك استدعاء أي دالة عبر `Command` والاشتراك في أي مستمع عبر `Listen`.
+
+## المتطلبات الأساسية [#prerequisites]
+
+- توفّر Node-RED بالإصدار 5.x وNode.js على الجهاز الذي يشغّل مسار العمل.
+- خادم Easy API قيد التشغيل مع حساب واتساب مرتبط.
+- العنوان الأساسي لخادم Easy API، مثل `http://localhost:8080`.
+- مفتاح Easy API إذا شغّلت الجلسة باستخدام `--api-key`.
+
+## تثبيت الحزمة [#install-the-package]
+
+ثبّت الحزمة في مجلد مستخدم Node-RED حتى يتمكّن Node-RED من تحميلها ضمن لوحة العُقد.
+
+```bash
+cd ~/.node-red
+npm install @open-wa/node-red
+node-red
+```
+
+افتح `http://127.0.0.1:1880` واختر **Manage palette** وتأكد من تثبيت الحزمة `@open-wa/node-red`. اسم الحزمة هو `@open-wa/node-red`. يشرح الدليل الأقدم الخاص بـ `@open-wa/node-red-contrib-wa-automate` حزمة ولوحة عُقد مختلفتين.
+
+## الاتصال بخادم Easy API [#connect-to-easy-api]
+
+شغّل جلسة Easy API بشكل منفصل. يستخدم المثال عنوانًا محليًا، لذا يجب تشغيل Node-RED وEasy API على الجهاز نفسه. استبدل القيمة المؤقتة لمفتاح API بمفتاح سري محلي قبل التشغيل. للوصول عن بُعد، اتبع [إرشادات الشبكة والأمان](/docs/operations/security-and-deployment) واستخدم عنوانًا لواجهة API يمكن الوصول إليه من الجهاز المضيف لـ Node-RED.
+
+```bash
+export WA_API_KEY="replace-with-your-api-key"
+npx @open-wa/wa-automate --session-id sales --api-key "$WA_API_KEY"
+```
+
+في Node-RED، أضف عقدة الإعداد **owa-server** واملأ الحقول التالية.
+
+| الحقل | القيمة |
+| --- | --- |
+| Name | اسم وصفي مثل `sales Easy API`. |
+| URL | العنوان الأساسي لخادم Easy API، مثل `http://localhost:8080`. |
+| Key | القيمة نفسها التي مرّرتها إلى `--api-key`. لا تترك الحقل فارغًا إلا إذا كانت واجهة API تعمل دون مفتاح. |
+
+تُنشئ العقدة اتصالًا بالعنوان المحدد عبر [SocketClient](/docs/guides/socket-client). تجاهل أي نص مساعدة في العقدة يشير إلى `--socket`، فالإصدار الخامس لا يستخدم هذا الخيار.
+
+## العُقد [#the-nodes]
+
+### عقدة الإعداد `owa-server` [#owa-server-configuration-node]
+
+تحفظ العقدة قيمتَي `name` و`url` والمفتاح الاختياري `key`. تعرض حالة الاتصال أو انقطاعه أو حدوث خطأ فيه، وتُبقي العميل متاحًا لمسار العمل.
+
+### `Command` [#command]
+
+تظهر العقدة في اللوحة باسم **Command** ونوعها وقت التشغيل هو `cmd`. تحمّل أسماء الأوامر من `/meta/basic/commands`، ثم تستدعي الدالة المختارة عبر الخادم المحدّد في الإعدادات. اضبط `method` و`args` بصيغة JSON في العقدة، أو مرّر `msg.method` و`msg.args` وقت التشغيل. ينتظر الأمر اتصال الخادم، والمهلة الافتراضية 30 ثانية. لا تضبط `timeout` على `-1` إلا إذا أردت السماح بالانتظار دون حد زمني.
+
+عند استخدام `sendText`، مرّر الوسيطات في كائن بهذا الشكل.
+
+```json
+{
+  "to": "1234567890@c.us",
+  "content": "Hello from Node-RED"
+}
+```
+
+### `Listen` [#listen]
+
+تظهر العقدة في اللوحة باسم **Listen** ونوعها وقت التشغيل هو `listen`. تحمّل أسماء المستمعين من `/meta/basic/listeners`، وتسجّل مستمعًا واحدًا لدى الخادم، ثم تمرّر البيانات الواردة في `msg.payload`. استخدم `onMessage` لأحداث الرسائل الواردة. يتوقف المستمع عند إغلاق العقدة.
+
+## مسار رد تلقائي جاهز للاستيراد [#importable-echo-flow]
+
+استورد بيانات JSON التالية من قائمة Node-RED باختيار **Import** ثم **Clipboard**. عدّل قيمتَي `url` و`key` في عقدة الإعداد `owa-server` قبل النشر. يستمع المسار إلى أحداث `onMessage` ويرسل `pong` فقط إذا كان نص الرسالة الواردة يطابق `ping` تمامًا بعد تجاهل حالة الأحرف والمسافات في بداية النص ونهايته. يرسل هذا المسار ردًا فعليًا عبر واتساب، لذا لا تنشره إلا إذا أردت الرد على الرسائل المطابقة.
+
+```json
+[
+  {
+    "id": "openwa-tab",
+    "type": "tab",
+    "label": "open-wa echo",
+    "disabled": false,
+    "info": "Echo inbound messages through the v5 Easy API client"
+  },
+  {
+    "id": "openwa-server",
+    "type": "owa-server",
+    "name": "sales Easy API",
+    "url": "http://localhost:8080",
+    "key": "REPLACE_WITH_API_KEY"
+  },
+  {
+    "id": "openwa-listen",
+    "type": "listen",
+    "z": "openwa-tab",
+    "name": "incoming messages",
+    "server": "openwa-server",
+    "listener": "onMessage",
+    "x": 170,
+    "y": 120,
+    "wires": [["openwa-format"]]
+  },
+  {
+    "id": "openwa-format",
+    "type": "function",
+    "z": "openwa-tab",
+    "name": "make echo command",
+    "func": "const message = msg.payload || {};\nif (!message.from || typeof message.body !== 'string' || message.body.trim().toLowerCase() !== 'ping') return null;\nmsg.method = 'sendText';\nmsg.args = { to: message.from, content: 'pong' };\nreturn msg;",
+    "outputs": 1,
+    "x": 390,
+    "y": 120,
+    "wires": [["openwa-command"]]
+  },
+  {
+    "id": "openwa-command",
+    "type": "cmd",
+    "z": "openwa-tab",
+    "name": "sendText",
+    "server": "openwa-server",
+    "method": "sendText",
+    "args": "{}",
+    "timeout": "30",
+    "x": 610,
+    "y": 120,
+    "wires": [["openwa-debug"]]
+  },
+  {
+    "id": "openwa-debug",
+    "type": "debug",
+    "z": "openwa-tab",
+    "name": "send result",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "x": 820,
+    "y": 120,
+    "wires": []
+  }
+]
+```
+
+القيمة `REPLACE_WITH_API_KEY` مؤقتة. لا تحفظ المفتاح الحقيقي في مستودع الكود. تخزّن العقدة `key` كخاصية عادية في مسار العمل، ولا تسجّله ضمن بيانات الاعتماد في Node-RED. لا تشارك مسارًا مُصدّرًا يحتوي على مفتاح حقيقي أو ترفعه إلى المستودع. قيّد الوصول إلى محرّر Node-RED وملفات المسارات المُصدّرة. تأكد من أن العنوان والمفتاح في `owa-server` يطابقان إعدادات خادم Easy API قيد التشغيل.
+
+## استكشاف الأخطاء وإصلاحها [#troubleshooting]
+
+للتأكد من جاهزية الجلسة، راجع [التحقق من جاهزية الجلسة](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+| المشكلة | الأمر أو ما يجب مراجعته | النتيجة المتوقعة | الخطوة التالية |
+| --- | --- | --- | --- |
+| تظل عقدة `owa-server` غير متصلة | `curl -sS http://localhost:8080/health` | يعني رمز HTTP ‏`200` أن الواجهة متاحة. راجع `connected` و`session.ready` لمعرفة حالة جلسة واتساب. مسار `/health` عام ولا يتحقق من مفتاح API. | إذا رُفض الاتصال، فشغّل Easy API أو صحّح العنوان والمنفذ. إذا لم تكن الجلسة جاهزة، فأكمل المصادقة قبل تشخيص مشكلات Node-RED. استخدم طلب البيانات الوصفية أدناه للتحقق من المفتاح إذا ضبطت واحدًا. |
+| يعيد طلب البيانات الوصفية الرمز `401` | `curl -i -H "X-API-Key: $WA_API_KEY" http://localhost:8080/meta/basic/commands` | تعرض الاستجابة قائمة بالبيانات الوصفية للأوامر. | ضع المفتاح نفسه في **owa-server → Key**. يرفض الخادم المفتاح الفارغ أو المختلف. |
+| تعرض عقدة `Command` رسالة «Waiting for socket connection» | راجع حالة `owa-server` وطلب البيانات الوصفية أعلاه. | تتصل عقدة الخادم وتُحمّل قائمة الأوامر. | صحّح عنوان العقدة أو مفتاحها، ثم أعد النشر. إذا كان خادم Easy API متاحًا والجلسة غير جاهزة، فأكمل المصادقة في واتساب أولًا. |
+| لا يصل رد على رسالة `ping` مطابقة | راجع حالة عقدة `Listen` واستجابة `/meta/basic/listeners`. | يُفترض أن تعرض العقدة `listening` وأن يظهر `onMessage` في القائمة. | تأكد من أن نص الرسالة هو `ping`، وأن الجلسة جاهزة، وأن عقدة **Command** تستخدم `sendText`. يتجاهل المسار الرسائل الأخرى عمدًا. |
+| تنتهي مهلة `sendText` | راجع حالة `Command`. | تعرض العقدة إشعارًا بانتهاء المهلة بعد عدد الثواني المحدّد. | راجع معرّف المحادثة (`@c.us` أو `@g.us`) وجاهزية الجلسة وسجلات Easy API. لا تزد المهلة إلا لعملية تعرف أنها بطيئة. |
+
+## مواضيع ذات صلة [#related]
+
+- [البدء السريع مع Easy API](/docs/getting-started/easy-api)
+- [SocketClient](/docs/guides/socket-client)
+- [استقبال Webhooks](/docs/guides/receive-webhooks)

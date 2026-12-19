@@ -1,0 +1,135 @@
+---
+title: "خادم MCP في Easy API"
+sidebarTitle: "خادم MCP"
+seoTitle: "استضافة خادم MCP لواتساب على جهازك وربطه بـ Claude وChatGPT وCodex | open-wa"
+description: "شغّل خادم MCP لواتساب على جهازك باستخدام open-wa. اربط حساب واتساب تجريبيًا واتصل من Claude Code أو أي عميل MCP آخر، ثم تحقّق من الاتصال بمفتاح يسمح بالإرسال أيضًا."
+sourceHash: 64aa148c9827205b17ce0dfb5ef1db3fdd3b2a2b
+---
+
+# خادم MCP لواتساب
+
+يمنح مفتاح Easy API صلاحية استخدام جميع أدوات MCP المتاحة للجلسة المرتبطة، بما فيها قراءة المحادثات وإرسال الرسائل وتعديل المجموعات. لا يتيح open-wa تحديد صلاحيات لكل أداة على حدة ولا يوفّر مفتاحًا للقراءة فقط. تظل قيود ترخيص الجلسة سارية.
+
+لتطبيق الخطوات التالية، اربط عميل بروتوكول سياق النموذج (MCP) بالعنوان `http://127.0.0.1:8080/mcp`. أما الخادم العام على `openwa.dev/mcp` فوظيفته البحث في التوثيق وقراءة صفحاته.
+
+<Callout type="warning" title="حافظ على سرية المفتاح">
+وصف الأداة بأنها للقراءة فقط هو إرشاد للعميل. لا يقيّد صلاحيات المفتاح. احصر الوصول إلى الخادم في واجهة الاسترجاع المحلية (loopback) واربط حساب واتساب مخصّصًا للاختبار.
+</Callout>
+
+تحتاج إلى Node.js بالإصدار 22.21.1 أو أحدث، وإلى npm وcurl. في هذا الدليل، ستقرأ إصدار واتساب ويب من دون فتح محادثة أو إرسال رسالة.
+
+## تشغيل خادم MCP محليًا [#start-the-mcp-server-locally]
+
+أنشئ ملف `wa.config.mjs` في مجلد جديد. فعّل MCP من خلال الإعدادات التالية.
+
+```js title="wa.config.mjs"
+const apiKey = process.env.WA_API_KEY;
+if (!apiKey) throw new Error('Set WA_API_KEY before starting open-wa');
+
+export default {
+  host: '127.0.0.1',
+  port: 8080,
+  apiKey,
+  mcp: {
+    enabled: true,
+    path: '/mcp',
+    exposeToolsMeta: true,
+    events: { enabled: false },
+  },
+};
+```
+
+أنشئ مفتاحًا لهذه الجلسة المحلية باستخدام الأمر `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. اضبط قيمة `WA_API_KEY` على المفتاح الذي أنشأته في نافذتَي الطرفية. شغّل open-wa في إحدى النافذتين من المجلد الذي يحتوي على `wa.config.mjs`.
+
+```bash
+export WA_API_KEY='replace-with-your-generated-key'
+npx @open-wa/wa-automate@latest --config ./wa.config.mjs --session-id mcp-test
+```
+
+على هاتف الاختبار، افتح **واتساب ← الأجهزة المرتبطة ← ربط جهاز** وامسح رمز QR. اترك open-wa قيد التشغيل. افحص `/health` من نافذة الطرفية الأخرى. انتظر حتى تصبح قيمة كل من `connected` و`session.ready` و`capabilities.mcpAvailable` هي `true`.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/health
+```
+
+## استدعاء أداة واحدة للقراءة فقط [#call-one-read-only-tool]
+
+استخدم عميلًا محليًا يدعم [إصدار MCP ‏`2026-07-28` عبر Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+
+1. أضف `http://127.0.0.1:8080/mcp` كخادم Streamable HTTP. اضبط العميل ليرسل الترويسة `X-API-Key` بقيمة `WA_API_KEY` مع كل طلب.
+2. اعرض أدوات الخادم باستخدام `tools/list` واختر `session.getWAVersion`.
+3. استدعِ الأداة بمعاملات فارغة. إذا كان العميل يقبل معاملات الأداة بصيغتها الخام، فاستخدم ما يلي.
+
+   ```json
+   {
+     "name": "session.getWAVersion",
+     "arguments": {}
+   }
+   ```
+
+تعيد الأداة إصدار واتساب ويب كنص في `result.content[0].text`. يختلف الإصدار باختلاف الجلسة. إذا غاب مفتاح API أو كان غير صحيح، يعيد الخادم حالة HTTP ‏`401`. يمكنك أيضًا عرض الأدوات المتاحة في لوحة Neo على `/dashboard/mcp` أو عبر `/meta/mcp-tools.json`.
+
+## ربط Claude Code [#connect-claude-code]
+
+يتصل Claude Code عبر Streamable HTTP ويرسل المفتاح في ترويسة الطلب. نفّذ الأمر التالي في نافذة طرفية ضبطت فيها `WA_API_KEY`.
+
+```bash
+claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
+```
+
+بعد ذلك، يعرض الأمر `claude mcp list` الخادم `open-wa` بحالة متصل. أما ChatGPT وCodex فيسجّلان الدخول عبر OAuth باستخدام عنوان HTTPS عام. راجع [تشغيل open-wa مع ChatGPT على جهاز واحد](/docs/guides/chatgpt-always-on).
+
+## الإعدادات [#configuration]
+
+| الحقل | القيمة الافتراضية | الوظيفة |
+| --- | --- | --- |
+| `mcp.enabled` | `false` | إتاحة نقطة اتصال MCP. يتطلب ذلك ضبط `apiKey`. |
+| `mcp.path` | `"/mcp"` | مسار نقطة الاتصال ضمن عنوان URL. |
+| `mcp.exposeToolsMeta` | `true` | إتاحة `/meta/mcp-tools.json` للوحة التحكم وتشخيص المشكلات. |
+| `mcp.events` | مفعّل | الاشتراك في الأحداث بالاستطلاع أو البث أو عبر webhook. راجع [متابعة واتساب من ChatGPT](/docs/guides/mcp-events). |
+
+لضبط الإعدادات من متغيرات البيئة، مرّر الكائن كاملًا بصيغة JSON في `WA_MCP`. لا يوجد متغيّران منفصلان باسمَي `WA_MCP_ENABLED` و`WA_MCP_PATH`.
+
+```bash
+WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
+```
+
+## حل المشكلات [#troubleshooting]
+
+<FAQ
+  items={[
+    {
+      question: "يتعذّر تشغيل Easy API عند تفعيل MCP",
+      answer: 'يتطلب MCP مفتاح Easy API. اضبط apiKey في ملف wa.config.* أو اضبط WA_API_KEY أو مرّر الخيار --api-key.',
+    },
+    {
+      question: 'تعيد نقطة اتصال MCP الحالة 401',
+      answer: 'اضبط عميل MCP ليرسل مفتاح Easy API في الترويسة X-API-Key.',
+    },
+    {
+      question: 'لا تظهر أي أدوات في القائمة',
+      answer: 'راجع قيمتَي capabilities.mcpEnabled وcapabilities.mcpAvailable في /health، ثم افحص /meta/mcp-tools.json. إذا بدا كل شيء صحيحًا، فتأكد من أن عميلك يدعم MCP 2026-07-28 وأعد استدعاء tools/list.',
+    },
+    {
+      question: "عند استدعاء الأدوات تظهر رسالة تفيد بأن الجلسة غير جاهزة",
+      answer: 'أكمل ربط حساب واتساب التجريبي وانتظر حتى يعلن /health جاهزية الجلسة عبر session.ready، ثم أعد استدعاء session.getWAVersion.',
+    },
+  ]}
+/>
+
+## العمل من دون MCP [#without-mcp]
+
+يمكن للوكيل أيضًا استخدام واجهة HTTP مباشرةً عبر الموارد التالية.
+
+- التوثيق التفاعلي على `http://localhost:8080/api-docs/` في جهازك.
+- مخطط OpenAPI على `/meta/swagger.json`.
+- مجموعة طلبات Postman على `/meta/postman.json`.
+
+يتيح موقع التوثيق للوكلاء قراءة `/llms.txt` و`/llms-full.txt` ونسخة Markdown لكل صفحة على `/llms.mdx/docs/…`. وينشر أيضًا `/.well-known/agent-skills.index.json` و`/.well-known/api-catalog`. تصف هذه الموارد open-wa. لتنفيذ إجراءات على واتساب، يظل الوكيل بحاجة إلى الاتصال بخادم Easy API لديك.
+
+## مواضيع ذات صلة [#related]
+
+- [البدء السريع](/docs/getting-started/quickstart) لإنشاء مشروع وربط حساب تجريبي.
+- [أنماط بناء وكلاء الذكاء الاصطناعي](/docs/guides/ai-agent-patterns)
+- [Easy API](/docs/getting-started/easy-api)
+- [الأمان والنشر](/docs/operations/security-and-deployment)

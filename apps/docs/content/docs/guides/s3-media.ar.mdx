@@ -1,0 +1,94 @@
+---
+title: "تخزين الوسائط في S3"
+description: "انسخ الصور والرسائل الصوتية والمستندات التي تصلك إلى خدمة تخزين الكائنات الخاصة بك واحتفظ برابط دائم لكل ملف."
+sourceHash: 431812cdf1140639d864841a9b61944e9663467c
+---
+
+# تخزين الوسائط في S3
+
+تنتهي صلاحية روابط الوسائط في واتساب. تفكّ حزمة `@open-wa/integration-s3` تشفير الوسائط الواردة وترفعها إلى خدمة تخزين الكائنات التي تستخدمها، سواء كانت AWS S3 أو Google Cloud Storage أو DigitalOcean Spaces أو Wasabi أو Backblaze. ثم تُعيد رابطًا في `cloudUrl` يمكنك حفظه مع الرسالة.
+
+## رفع الوسائط من معالج الرسائل [#upload-media-from-your-message-handler]
+
+ثبّت المكتبة وحزمة التكامل.
+
+```bash
+npm install @open-wa/wa-automate @open-wa/integration-s3
+```
+
+أنشئ كائنًا من النوع `S3Uploader` واستدعِه من داخل `onMessage`. ينتظر المعالج اكتمال الرفع، فتحصل على الرابط قبل تمرير الرسالة إلى الخطوة التالية.
+
+```js title="app.mjs"
+import { create } from '@open-wa/wa-automate';
+import { S3Uploader } from '@open-wa/integration-s3';
+
+const uploader = new S3Uploader({
+  provider: 'aws',
+  bucket: Bun.env.MEDIA_BUCKET,
+  region: Bun.env.MEDIA_REGION || 'eu-west-2',
+  accessKeyId: Bun.env.MEDIA_ACCESS_KEY_ID,
+  secretAccessKey: Bun.env.MEDIA_SECRET_ACCESS_KEY,
+  public: false,
+  directory: 'DATE_CHAT',
+  ignoreHostAccount: true,
+}, {
+  error: (message) => console.error('S3 upload failed', message),
+});
+
+const client = await create({ sessionId: 'sales' });
+
+function base64Payload(dataUrl) {
+  const match = /^data:[^,]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl));
+  if (!match) throw new Error('decryptMedia did not return a base64 data URL');
+  return match[1];
+}
+
+client.onMessage(async (message) => {
+  if (!message.deprecatedMms3Url || !message.mimetype) return;
+
+  const cloudUrl = await uploader.uploadMedia(message, {
+    decryptMedia: async (media) => base64Payload(await client.decryptMedia(media)),
+  });
+
+  if (cloudUrl) console.info('media stored', { messageId: message.id, cloudUrl });
+});
+
+process.once('SIGTERM', async () => {
+  await uploader.waitForQueue();
+  await uploader.close();
+  await client.stop('SIGTERM');
+});
+```
+
+أسماء المتغيرات التي تبدأ بـ `MEDIA_*` خاصة بهذا المثال. الحقول `provider` و`accessKeyId` و`secretAccessKey` و`bucket` مطلوبة، أما `region` فاختياري. عيّن `provider` إلى إحدى القيم `aws` أو `gcp` أو `do` أو `wasabi` أو `backblaze`. لا يتوفر خيار `endpoint`، لذا لا يمكنك نقل إعدادات نقطة اتصال عامة متوافقة مع S3 كما هي.
+
+تُعيد `uploadMedia()` رابط الملف أو القيمة `null` إذا تعذّر فك التشفير أو الرفع. تسجّل الدالة الخطأ عبر دالة الاستدعاء العكسي `error` ولا تعيد المحاولة. إذا كنت تحتاج إلى أرشفة كل ملف، فسجّل بنفسك الملفات التي تعذّر نسخها.
+
+<Callout type="info" title="التسجيل كإضافة بدلًا من ذلك">
+تضيف `s3Plugin(config)` الحقل `cloudUrl` إلى كل رسالة واردة في الخلفية من دون انتظار اكتمال الرفع. ولأنها كائن إضافة وليست اسم حزمة، تحتاج إلى استخدام الدالة `createClient` ذات المستوى الأدنى. راجع [إنشاء العميل وبرامج التشغيل](/docs/concepts/create-client-and-drivers). قد تعمل دوال الاستماع قبل أن تتوفر قيمة `cloudUrl`، لذا يُفضّل عادةً استخدام معالج الرسائل في المثال السابق.
+</Callout>
+
+## تنظيم المجلدات ومعدّل الرفع [#folder-layout-and-throughput]
+
+يحدّد `directory` بادئة مفتاح الكائن.
+
+| القيمة | مثال على البادئة |
+| --- | --- |
+| `DATE` | `YYYY-MM-DD/` |
+| `CHAT` | `1234567890/` |
+| `DATE_CHAT` | `YYYY-MM-DD/1234567890/` |
+| `CHAT_DATE` | `1234567890/YYYY-MM-DD/` |
+
+يُستخدم أي نص آخر كما هو اسمًا للمجلد. يتّسع طابور الرفع لما يصل إلى 64 ملفًا. تُرفع الملفات بواقع ملفين في آن واحد، وتبدأ عمليتا رفع على الأكثر في الثانية. لذلك تنتظر الملفات في الطابور عند انشغال الجلسة بدلًا من رفع كل ملف فور وصوله.
+
+## من يمكنه الوصول إلى الملف عبر `cloudUrl`؟ [#who-can-read-cloudurl]
+
+يبقي الخيار `public: false` الكائن خاصًا. لفتحه، تحتاج إلى بيانات اعتماد مزوّد الخدمة أو إلى رابط موقّع. يطلب الخيار `public: true` رابطًا عامًا للكائن. استخدمه فقط إذا كانت سياسة حاوية التخزين تسمح بالقراءة العامة، لأن كل من يحصل على الرابط يستطيع قراءة الملف. اضبط مدة صلاحية الروابط الموقّعة وسياسات حاوية التخزين لدى مزوّد الخدمة.
+
+قبل الاعتماد على المزوّد، جرّب رفع ملف فعلي وقراءته بصلاحيات خاصة ثم حذفه. يتيح لك حفظ الوسائط في حاوية التخزين الخاصة بك تطبيق قواعد الاحتفاظ بالبيانات والوصول إليها ومكان تخزينها، لكنه لا يضمن بمفرده الامتثال لأي لوائح.
+
+## مواضيع ذات صلة [#related]
+
+- [إرسال الوسائط واستقبالها](/docs/guides/media)
+- [استقبال الرسائل](/docs/guides/receive-messages)
+- [الأمان والنشر](/docs/operations/security-and-deployment)

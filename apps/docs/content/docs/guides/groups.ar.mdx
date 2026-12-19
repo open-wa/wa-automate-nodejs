@@ -1,0 +1,63 @@
+---
+title: "المجموعات"
+description: "أنشئ مجموعات وأضف المشاركين وأدِر صلاحياتهم، وشارك روابط الدعوة وتابع انضمام الأعضاء ومغادرتهم."
+sourceHash: 00a81dc819f88b028e1a0d692449aa3e00ff92ae
+---
+
+# المجموعات
+
+يعيّن واتساب معرّفات المجموعات. احتفظ بالمعرّف الكامل الذي تحصل عليه من الدالة أو الرسالة، ولا تنشئ معرّفًا من اسم المجموعة أو أرقام المشاركين. يشرح [دليل معرّفات المحادثات](/docs/guides/chatid-primer) صيغ المعرّفات وروابط الدعوة. تفترض الأمثلة أنك أنشأت العميل `client` باستخدام `create()`.
+
+للتعرّف على المجموعات المرتبطة وإجراءات المشرفين على مستوى المجتمع ومجموعة الإعلانات، راجع [إدارة مجتمعات واتساب باستخدام open-wa](/docs/guides/communities).
+
+## إنشاء مجموعة [#create-a-group]
+
+تتطلب الدالة `createGroup` [ترخيصًا](/docs/licensing/pricing). تعيد كائنًا يتضمن معرّف المجموعة الجديدة `gid`، أو `null` إذا لم تُنشأ المجموعة. يجب أيضًا أن يملك الحساب صلاحية إضافة كل جهة اتصال تدرجها.
+
+```ts
+const created = await client.createGroup('Support updates', ['447700900000@c.us']);
+if (!created?.gid) throw new Error('The group was not created');
+
+const groupId = created.gid;
+```
+
+## إدارة المشاركين [#manage-participants]
+
+تعدّل كل من الدوال `addParticipant` و`removeParticipant` و`promoteParticipant` و`demoteParticipant` حالة مشارك واحد في كل استدعاء. يجب أن يكون الحساب مشرفًا على المجموعة. لا تعيد أيّ من هذه الدوال `true` إلا إذا نجح التغيير.
+
+```ts
+const added = await client.addParticipant(groupId, '447700900000@c.us');
+if (!added) console.error('The participant was not added');
+```
+
+يعرض [مرجع دوال المجموعات](/docs/reference/client/groups#addparticipant) التوقيع الدقيق لكل دالة. إذا أردت معالجة رسائل مجموعات محدّدة فقط، فراجع [تصفية رسائل المجموعات](/docs/guides/group-filtering).
+
+## روابط الدعوة [#invite-links]
+
+تعيد الدالة `getGroupInviteLink` رابطًا يتيح للأشخاص الانضمام إلى المجموعة. يختلف هذا الرابط عن معرّف المجموعة. تُبطل الدالة `revokeGroupInviteLink` الرابط الحالي حتى تتمكن من مشاركة رابط جديد. يتطلب الانضمام عبر رابط باستخدام `joinGroupViaLink` [ترخيصًا](/docs/licensing/pricing)، وتعيد الدالة معرّف المجموعة عند النجاح.
+
+```ts
+const inviteUrl = await client.getGroupInviteLink(groupId);
+const result = await client.joinGroupViaLink(inviteUrl);
+
+if (typeof result === 'string') console.log('Joined group:', result);
+else console.error('The invite did not return a group ID:', result);
+```
+
+عبر Easy API، تقبل `joinGroupViaLink` أيضًا الخيار `returnChatObj` لإرجاع كائن المحادثة بدلًا من المعرّف.
+
+## قراءة معلومات المجموعة وتعديلها [#read-and-change-group-details]
+
+يسرد [مرجع دوال المجموعات](/docs/reference/client/groups) الدوال `getGroupInfo` و`getGroupMembers` و`getGroupAdmins` و`setGroupTitle` و`setGroupDescription` و`setGroupIcon` والإعدادات الخاصة بالمشرفين، مع مساراتها في Easy API.
+
+## التعامل مع تغيّرات العضوية [#react-to-membership-changes]
+
+تراقب `onParticipantsChanged` مجموعة واحدة، بينما تراقب `onGlobalParticipantsChanged` كل المجموعات التي ينتمي إليها الحساب.
+
+```ts
+client.onGlobalParticipantsChanged((change) => {
+  console.log(change.groupId, change.action, change.participantIds, change.by);
+});
+```
+
+تكون قيمة `action` إحدى القيم `add` أو `remove` أو `promote` أو `demote` أو `invite` أو `leave`. يحدّد الحقل `by` المشارك الذي أجرى التغيير إذا كان معروفًا. تصف كل دالة رد نداء تغييرًا واحدًا ولا تعرض قائمة الأعضاء كاملة. احتفظ بسجلّ خاص بأعضاء المجموعة إذا كانت الخطوات اللاحقة تعتمد على عضويتهم. عبر HTTP، يصلك التغيير نفسه في الحدث `group.participants.changed.global`. راجع [استقبال الرسائل](/docs/guides/receive-messages).

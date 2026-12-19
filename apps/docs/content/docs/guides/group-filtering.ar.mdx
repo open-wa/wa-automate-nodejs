@@ -1,0 +1,56 @@
+---
+title: "المجموعات والرسائل الخاصة"
+description: "حدّد طريقة التعامل مع رسائل المجموعات والرسائل الخاصة، واحصر عمل البوت في المجموعات التي تختارها."
+sourceHash: 0e49269485cc9f09549cc9dc908947be0011dce2
+---
+
+# المجموعات والرسائل الخاصة
+
+استخدم `isGroupMsg` للتمييز بين رسائل المجموعات والرسائل الخاصة، ثم وجّه الرسالة باستخدام قيمة `chatId` كاملة. لا تحاول استنتاج معرّف مجموعة من اسمها، ولا تفترض أن جميع المعرّفات الواردة تتبع الصيغة نفسها. راجع [دليل معرّفات المحادثات](/docs/guides/chatid-primer) لمعرفة الصيغ المقبولة.
+
+```ts
+client.onMessage(async (message) => {
+  if (message.isGroupMsg) {
+    console.log('Group message:', message.chatId);
+    return;
+  }
+
+  console.log('Direct message:', message.chatId);
+});
+```
+
+## السماح بمجموعات أو حظرها [#allow-or-block-groups]
+
+أضف إلى المجموعة البرمجية معرّفات المجموعات التي تنسخها من نتيجة استعلام أو من حدث رسالة. احتفظ بالقيمة التي حصلت عليها كما هي لتجنّب افتراض لاحقة معيّنة للمعرّف.
+
+```ts
+const allowedGroups = new Set([
+  '447123456789-1445627445@g.us',
+]);
+
+client.onMessage(async (message) => {
+  if (message.isGroupMsg && !allowedGroups.has(message.chatId)) return;
+  await handleMessage(message);
+});
+```
+
+لاستخدام قائمة حظر، استبدل الشرط بالتعبير `message.isGroupMsg && blockedGroups.has(message.chatId)`.
+
+## قواعد المرسلين والمشرفين [#sender-and-administrator-rules]
+
+في رسائل المجموعات، يحدّد الحقل `author` هوية المشارك عندما يوفّر واتساب هذه المعلومة. قارن معرّفات جهات الاتصال كاملة من دون الاكتفاء بالرقم المستخرج من المعرّف. لا يوفّر عميل SDK الدالة `getGroupAdmins`، لكن Easy API يتيحها باسم [`getGroupAdmins`](/docs/reference/client/groups#getgroupadmins). قارن المعرّفات التي تعيدها بقيمة `message.author`، وحدّد صراحةً كيف يتصرّف البوت إذا غاب معرّف المرسل أو فشل الاستعلام.
+
+```ts
+const adminsByGroup = new Map<string, Set<string>>();
+
+client.onMessage(async (message) => {
+  if (!message.isGroupMsg || !message.author) return;
+
+  const adminIds = adminsByGroup.get(message.chatId);
+  if (adminIds?.has(message.author)) return;
+
+  await moderate(message);
+});
+```
+
+يحتفظ هذا المثال بقائمة مشرفين خاصة به. حدّثها من Easy API عند تغيّر الصلاحيات، فقد تختلف القائمة المخزّنة مؤقتًا عن العضوية الحالية. راجع [دليل المجموعات](/docs/guides/groups) لمعرفة الدوال المتاحة و[مرجع الأحداث](/docs/reference/events) للتعرّف على أحداث العضوية في المجموعات.
