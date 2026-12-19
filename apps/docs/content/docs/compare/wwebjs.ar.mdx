@@ -1,0 +1,92 @@
+---
+title: "مقارنة بين open-wa وwwebjs"
+seoTitle: "مقارنة بين whatsapp-web.js وopen-wa لتطبيقات Node.js | open-wa"
+description: "قارن بين whatsapp-web.js وopen-wa من حيث بوتات Node.js وجلسات المتصفح والاتصال عبر HTTP وإشعارات webhook والميزات التي تتطلب ترخيصًا."
+sourceHash: a193d608453b9324105779d22663b314d56e4bf3
+---
+
+# مقارنة بين open-wa وwwebjs
+
+يتيح open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضم حزمة npm المسماة `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API، وهو خادم HTTP تستضيفه بنفسك ويدعم إشعارات webhook وبروتوكول MCP.
+
+اختر whatsapp-web.js ‏(wwebjs) إذا كان تطبيقك يشغّل البوت بالفعل باستخدام Puppeteer. اختر open-wa إذا أردت أيضًا إمكانية تشغيل الجلسة كخدمة منفصلة.
+
+## مقارنة سريعة [#at-a-glance]
+
+| جانب المقارنة | open-wa | whatsapp-web.js |
+| --- | --- | --- |
+| طريقة الاتصال | واتساب ويب في متصفح يتحكم فيه open-wa | واتساب ويب عبر Puppeteer |
+| اللغة وبيئة التشغيل | JavaScript أو TypeScript على Node.js | JavaScript على Node.js |
+| هل يشغّل متصفحًا؟ | نعم | نعم |
+| الاستضافة الذاتية | نعم | نعم، داخل تطبيقك |
+| واجهة HTTP أو REST | Easy API | عليك إضافة طبقة HTTP |
+| إشعارات webhook والأحداث | مستمعات أحداث في SDK وتدفّق أحداث وإضافة webhook | أحداث العميل داخل تطبيقك |
+| تعدد الجلسات | جلسات مسمّاة لكل منها بيانات دخول مستقلة | عملاء منفصلون لكل منهم معرّف مصادقة مختلف |
+| دعم وكلاء الذكاء الاصطناعي وMCP | دعم MCP عبر Easy API وميزة MCP Events | لا يذكر توثيق المكتبة وجود واجهة MCP |
+| الرسائل التفاعلية (الأزرار والقوائم) | الأزرار والقوائم تتطلب ترخيصًا | لم يعد يُنصح باستخدام ميزة إرسال الأزرار والقوائم |
+| الرخصة | Hippocratic + Do Not Harm 1.1 | Apache 2.0 |
+| التكلفة | تكلفة الاستضافة الذاتية مع إمكانية شراء مفتاح ميزات لكل رقم | تكلفة الاستضافة الذاتية من دون رسوم على المكتبة |
+
+## متى يكون wwebjs أنسب؟ [#when-wwebjs-is-the-better-choice]
+
+- استخدم wwebjs إذا كان بوت Node.js يعتمد بالفعل على كائنات `Client` و`Message` و`Chat` الخاصة به. يمكنك الاستمرار في استخدام هذه الكائنات مع معالجات الأحداث الحالية.
+- اختر wwebjs إذا كانت طريقة المصادقة المحلية أو البعيدة التي يوفّرها تناسب مكان تخزين تطبيقك لبيانات جلسة المتصفح.
+- استخدم wwebjs إذا أردت تضمين المكتبة داخل خدمة Node.js واحدة تتولى فيها بالفعل توجيه طلبات HTTP ومعالجة الأحداث والنشر.
+- اختر wwebjs إذا كانت سياسة التبعيات في مشروعك تشترط رخصة Apache 2.0 وكنت تحتاج إلى طريقة بسيطة للمراسلة داخل عملية التطبيق.
+
+## متى يكون open-wa أنسب؟ [#when-open-wa-fits-better]
+
+- استخدم Easy API إذا احتاجت خدمة مكتوبة بلغة Python أو PHP أو أي لغة أخرى إلى إرسال الرسائل من دون تضمين عميل Node.js.
+- اختر إضافة webhook إذا كان خادم تطبيقك يستقبل طلبات HTTP من نوع POST. توفّر مكتبة SDK أيضًا [مستمعات أحداث داخل العملية](/docs/reference/client/events).
+- اختر open-wa إذا كان سير العمل يتضمن إرسال أزرار أو قوائم وكان بإمكانك شراء ترخيص للرقم المرتبط.
+- استخدم Easy API إذا أردت لوحة تحكم للجلسة قيد التشغيل وتوثيقًا يُولّد تلقائيًا لدوال HTTP التي تستدعيها خدماتك.
+
+## الانتقال من wwebjs إلى open-wa [#moving-from-wwebjs-to-open-wa]
+
+يوضّح الجدول التالي الاستدعاءات المتكافئة للمهام الشائعة. احتفظ بمنطق عمل كل بوت عند تبديل الاستدعاءات، ثم عدّل طريقة قراءة الرسائل وبدء الجلسة.
+
+| العملية | whatsapp-web.js | مكتبة SDK في open-wa |
+| --- | --- | --- |
+| الاتصال والمصادقة | أنشئ العميل باستخدام `new Client({ authStrategy: new LocalAuth({ clientId }) })` ثم استدعِ `client.initialize()` وعالج الحدثين `qr` و`ready` | استدعِ `create({ sessionId })` واربط الحساب عند التشغيل الأول |
+| إرسال نص | `client.sendMessage(chatId, text)` | `client.sendText(chatId, text)` |
+| إرسال وسائط | `client.sendMessage(chatId, MessageMedia.fromFilePath(path))` | `client.sendFile(chatId, file, filename)` |
+| استقبال الرسائل | `client.on('message', handler)` | `client.onMessage(handler)` |
+| إنشاء مجموعة | `client.createGroup(title, participants)` | `client.createGroup(name, contacts)` مع مفتاح يفعّل الميزة |
+
+في open-wa، تعيد الدالة `create()` كائن العميل بعد أن تصبح الجلسة جاهزة. افتح واتساب على هاتفك لمسح رمز QR في المرة الأولى. احتفظ ببيانات الدخول المحفوظة لتتمكن من إعادة الاتصال عند تشغيل الجلسة لاحقًا من دون مسح الرمز مجددًا.
+
+عند إرسال ملف، يقبل open-wa بيانات من نوع `Buffer` أو سلسلة نصية بإحدى الصيغ المدعومة. راجع [دوال الرسائل](/docs/reference/client/messages) لمعرفة صيغ الاستدعاء عبر SDK وHTTP.
+
+## أمان الحساب [#account-safety]
+
+يتيح كل من whatsapp-web.js وopen-wa ربط حساب شخصي أو حساب أعمال عبر واتساب ويب. قد يفرض واتساب قيودًا على الحسابات بسبب الأتمتة غير الرسمية أو أي مخالفة أخرى لشروط الخدمة. توفّر Meta عبر Cloud API وسيلة مراسلة الأعمال المدعومة رسميًا.
+
+## الأسئلة الشائعة [#faq]
+
+### هل يمكن استخدام open-wa بديلًا عن whatsapp-web.js في Node.js؟ [#is-open-wa-a-whatsapp-webjs-alternative-for-nodejs]
+
+نعم. ابدأ باستخدام [مكتبة SDK لتطبيقات Node.js](/docs/getting-started/custom-code) لتضمين الجلسة في تطبيقك، أو استخدم Easy API لاستدعائها من عملية منفصلة.
+
+### هل يمكنني إرسال أزرار وقوائم باستخدام open-wa؟ [#can-i-send-buttons-and-lists-with-open-wa]
+
+نعم، باستخدام مفتاح يفعّل هذه الميزات للرقم المرتبط. راجع [الميزات التي تتطلب ترخيصًا](/docs/licensing/licensed-features) لمعرفة الدوال والميزات الأخرى التي تتطلب هذا المفتاح.
+
+### هل يمكنني الرد مجانًا في المحادثات القائمة؟ [#can-i-reply-to-existing-chats-for-free]
+
+نعم. يمكنك إرسال رسائل عادية في المحادثات القائمة من دون مفتاح. راجع [الأسعار](/docs/licensing/pricing) لمعرفة متى تحتاج إلى مفتاح مدفوع.
+
+### هل تتضمن صورة Docker الخاصة بـ open-wa متصفحًا؟ [#does-open-wa-include-a-browser-in-docker]
+
+نعم. تتضمّن [صورة Docker](/docs/getting-started/docker) متصفح Chrome ومكتبات النظام التي يحتاج إليها. اربط وحدة تخزين لحفظ بيانات الدخول إذا كنت ستستبدل الحاوية.
+
+## المصادر [#sources]
+
+- [مستودع whatsapp-web.js وجدول الميزات](https://github.com/wwebjs/whatsapp-web.js)
+- [دوال عميل whatsapp-web.js وأحداثه](https://docs.wwebjs.dev/Client.html)
+- [طرق المصادقة في whatsapp-web.js](https://wwebjs.dev/guide/creating-your-bot/authentication.html)
+- [الدوال المساعدة للتعامل مع الوسائط في whatsapp-web.js](https://docs.wwebjs.dev/MessageMedia.html)
+- [رخصة Apache 2.0 لمكتبة whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js/blob/main/LICENSE)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+تاريخ المراجعة 12 ديسمبر 2026.

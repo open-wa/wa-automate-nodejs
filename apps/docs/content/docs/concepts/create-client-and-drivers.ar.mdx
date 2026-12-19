@@ -1,0 +1,85 @@
+---
+title: "الدالة createClient وبرامج تشغيل المتصفح"
+description: "ابدأ تشغيل بيئة open-wa بنفسك إذا أردت اختيار برنامج تشغيل المتصفح أو التحكم في كل خطوة من خطوات بدء التشغيل."
+sourceHash: 23a7e5550867ef3bb0ebf936fc3c013dc2f4b37e
+---
+
+# الدالة createClient وبرامج تشغيل المتصفح
+
+استخدم [`create()`](/docs/getting-started/custom-code) في معظم البرامج. تختار هذه الدالة متصفحًا وتنزّله عند الحاجة، ثم تعرض رمز QR وتعيد كائن العميل عندما يصبح جاهزًا. استخدم الدالة `createClient()` ذات المستوى الأدنى فقط إذا احتجت إلى ما لا توفره `create()`، مثل تمرير كائن برنامج تشغيل أنشأته بنفسك أو التعامل مباشرةً مع رمز QR وأحداث بدء التشغيل.
+
+## ما الذي يتغيّر عند استخدام createClient؟ [#what-changes-with-createclient]
+
+تعيد `createClient()` كائن بيئة التشغيل قبل بدء تشغيلها. للحصول على عميل المراسلة، اتبع هذه الخطوات:
+
+1. مرّر برنامج تشغيل في الخيار الإلزامي `driver`.
+2. استمع إلى حدث إنشاء رمز QR أو رمز الربط بنفسك، إذ لا يُطبع الرمز تلقائيًا.
+3. أنشئ كائن `Client` يغلّف بيئة التشغيل واستدعِ `start()`.
+
+تختلف أسماء بعض الخيارات عن نظيراتها في `create()`. تُحدَّد المهل بالمللي ثانية في `qrTimeoutMs` و`authTimeoutMs`، وتُمرَّر خيارات المتصفح في `browserArgs` بدلًا من `chromiumArgs`. وكما هي الحال مع `create()`، لا تقرأ هذه الدالة متغيرات البيئة `WA_*` أو ملف الإعدادات.
+
+## مثال باستخدام Puppeteer [#example-with-puppeteer]
+
+```bash
+bun add @open-wa/wa-automate @open-wa/driver-puppeteer
+```
+
+```ts title="index.ts"
+import { Client, createClient } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const runtime = await createClient({
+  sessionId: 'support',
+  driver: new PuppeteerDriver(),
+  // Download Chrome for Testing the first time, then reuse the cached copy.
+  // Set executablePath instead to use a browser you installed yourself.
+  browser: { kind: 'chrome', download: 'auto' },
+  headless: true,
+  licenseKey: Bun.env.WA_LICENSE_KEY,
+});
+
+runtime.events.on('launch.auth.qr.generated', (event) => {
+  // `qr` is the raw QR string; render it with any QR library.
+  console.log(event.details?.ascii ?? event.details?.qr);
+});
+
+const client = new Client({ client: runtime, transport: runtime.getTransport() });
+
+client.onMessage(async (message) => {
+  if (!message.fromMe && message.body === '!ping') {
+    await client.sendText(message.from, 'pong');
+  }
+});
+
+await client.start();
+if (runtime.getState() !== 'READY') throw new Error('WhatsApp did not become ready');
+
+process.once('SIGINT', () => void client.stop('SIGINT'));
+```
+
+تبدأ `client.start()` عملية التشغيل وتعود عند اكتمالها. تأكد من أن `runtime.getState()` تعيد `READY` قبل الإرسال، كما في المثال. تغلق `client.stop()` المتصفح وتحتفظ ببيانات الدخول المحفوظة، كما يحدث عند استخدام `create()`.
+
+## اختيار برنامج تشغيل [#choose-a-driver]
+
+| برنامج التشغيل | الحزمة | ملاحظات |
+| --- | --- | --- |
+| Puppeteer | `@open-wa/driver-puppeteer` | يشغّل Chrome أو Chromium. هو الخيار الافتراضي في `create()` وEasy API والأفضل دعمًا. يُجهّز Chrome أو Chromium عند بدء التشغيل وفقًا للخيار `browser`. |
+| Lightpanda | `@open-wa/driver-lightpanda` | تجريبي. يستهلك ذاكرة قليلة، لكنه لا يدعم الفيديو أو لقطات الشاشة أو تصيير الصفحات أو Live Portal. |
+| Playwright | `@open-wa/driver-playwright` | استخدم `new PlaywrightDriver('chromium')` في المشاريع التي تدير المتصفحات باستخدام Playwright بالفعل. |
+
+يمكنك أيضًا تمرير برنامج تشغيل إلى `create()` عبر الخيار `driver` مع الاحتفاظ ببقية وظائف الدالة:
+
+```ts
+import { create } from '@open-wa/wa-automate';
+import { PuppeteerDriver } from '@open-wa/driver-puppeteer';
+
+const client = await create({ sessionId: 'support', driver: new PuppeteerDriver() });
+```
+
+لاستخدام Lightpanda من دون كتابة كود لبرنامج التشغيل، اضبط `useLightpanda: true` في `create()` أو شغّل Easy API مع الخيار `--use-lightpanda`. ينزّل open-wa ملف Lightpanda التنفيذي إذا لم يكن موجودًا.
+
+## مواضيع ذات صلة [#related]
+
+- [مرجع `create()`](/docs/reference/create) للاطلاع على جميع الخيارات.
+- [الجلسات وتسجيل الدخول](/docs/sessions) للتعرّف على رموز QR ورموز الربط وأحداث الجلسة.
+- [اختيار الحزمة](/docs/concepts/packages) للتعرّف على بقية الحزم.

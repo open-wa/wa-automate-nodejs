@@ -1,0 +1,95 @@
+---
+title: "مقارنة بين open-wa وWPPConnect"
+seoTitle: "مقارنة بين واجهتَي WPPConnect وopen-wa لمراسلة واتساب | open-wa"
+description: "قارن مكتبة WPPConnect وخادمها مع open-wa من حيث جلسات المتصفح والاتصال عبر HTTP وإشعارات webhook وتراخيص الميزات."
+sourceHash: ca4fec69307cdab801c569c83a2de793bf63950c
+---
+
+# مقارنة بين open-wa وWPPConnect
+
+يتيح open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضم حزمة npm المسماة `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API، وهو خادم HTTP تستضيفه بنفسك ويدعم إشعارات webhook وبروتوكول MCP.
+
+اختر WPPConnect إذا احتجت إلى مكتبته المكتوبة بلغة TypeScript أو أدوات WA-JS أو مكوّنَي Server وManager المنفصلين. اختر open-wa إذا أردت حزمة واحدة توفّر عميلًا تدمجه في تطبيقك وخادم HTTP مع لوحة تحكم.
+
+## مقارنة سريعة [#at-a-glance]
+
+| جانب المقارنة | open-wa | WPPConnect |
+| --- | --- | --- |
+| طريقة الاتصال | واتساب ويب في متصفح يتحكم فيه open-wa | واتساب ويب مع حقن مكتبة WA-JS عبر متصفح يتحكم فيه Puppeteer |
+| اللغة وبيئة التشغيل | JavaScript أو TypeScript على Node.js | TypeScript على Node.js |
+| هل يشغّل متصفحًا؟ | نعم | نعم |
+| الاستضافة الذاتية | نعم | نعم |
+| واجهة HTTP أو REST | Easy API | خادم WPPConnect Server منفصل |
+| إشعارات webhook والأحداث | مستمعات أحداث في SDK وتدفّق أحداث وإضافة webhook | مستمعات أحداث في SDK وإشعارات webhook من الخادم |
+| تعدد الجلسات | جلسات مسمّاة لكل منها بيانات دخول مستقلة | جلسات مسمّاة في المكتبة أو الخادم |
+| دعم وكلاء الذكاء الاصطناعي وMCP | دعم MCP عبر Easy API وميزة MCP Events | لا يذكر توثيق المكتبة أو الخادم وجود واجهة MCP |
+| الرسائل التفاعلية (الأزرار والقوائم) | الأزرار والقوائم تتطلب ترخيصًا | يوضّح توثيق المكتبة بنية بيانات الأزرار والقوائم |
+| الرخصة | Hippocratic + Do Not Harm 1.1 | LGPL-3.0-or-later للمكتبة وApache 2.0 للخادم |
+| التكلفة | تكلفة الاستضافة الذاتية مع إمكانية شراء مفتاح ميزات لكل رقم | تكلفة الاستضافة الذاتية من دون رسوم على برنامج الخادم أو المكتبة |
+
+## متى يكون WPPConnect أنسب؟ [#when-wppconnect-is-the-better-choice]
+
+- استخدم WPPConnect إذا كان تطبيق TypeScript يعتمد بالفعل على خيارات الجلسة وكائنات الرسائل الخاصة به. أبقِ هذه التكاملات في بيئة التشغيل نفسها.
+- اختر WPPConnect إذا اعتمد تطبيقك على أدوات WA-JS داخل المتصفح. ينشر المشروع مكتبة الحقن وواجهاتها البرمجية بصورة مستقلة.
+- شغّل WPPConnect Server إذا كان تطبيقك يستخدم بالفعل مسارات REST الخاصة بكل جلسة وبيانات إشعارات webhook وواجهة Manager.
+- إذا كنت تعيد توزيع مكوّنات WPPConnect، فراجع شروط استخدام كل مكوّن. تختلف رخصة المكتبة عن رخصة خادم REST.
+
+## متى يكون open-wa أنسب؟ [#when-open-wa-fits-better]
+
+- استخدم open-wa إذا أردت البدء باستخدام Docker مع [Easy API](/docs/getting-started/easy-api) وتوثيق دوالها جاهزين للاستخدام.
+- فعّل MCP إذا احتاج العميل إلى اكتشاف أدوات الجلسة من العملية نفسها التي تستجيب لطلبات HTTP.
+- استخدم [إضافات open-wa](/docs/plugins/getting-started) إذا أردت تحميل تكامل من إعدادات الجلسة.
+- شغّل عملية Easy API مستقلة لكل حساب إذا احتجت إلى إعادة تشغيل الحسابات كلًّا على حدة أو تخصيص مفاتيح API مستقلة لها. خصّص لكل عملية اسم جلسة ومنفذًا مختلفين.
+
+## الانتقال من WPPConnect إلى open-wa [#moving-from-wppconnect-to-open-wa]
+
+إذا كنت تستخدم المكتبة مباشرةً، فاحتفظ بقواعد عمل البوت واستبدل استدعاءات الجلسة والرسائل بنظيراتها في الجدول أدناه. أما نقاط نهاية WPPConnect Server فلها واجهة مستقلة.
+
+| العملية | مكتبة WPPConnect | مكتبة SDK في open-wa |
+| --- | --- | --- |
+| الاتصال والمصادقة | استدعِ `wppconnect.create({ session })` وامسح رمز QR | استدعِ `create({ sessionId })` واربط الحساب عند التشغيل الأول |
+| إرسال نص | `client.sendText(chatId, text)` | `client.sendText(chatId, text)` |
+| إرسال وسائط | `client.sendFile(chatId, pathOrBase64)` | `client.sendFile(chatId, file, filename)` |
+| استقبال الرسائل | `client.onMessage(handler)` | `client.onMessage(handler)` |
+| إنشاء مجموعة | `client.createGroup(name, contacts)` | `client.createGroup(name, contacts)` مع مفتاح يفعّل الميزة |
+
+إذا كنت تستدعي WPPConnect Server، فاستخدم المسار `POST /api/messages/sendText` في Easy API بدلًا من `POST /api/{session}/send-message`. يحدّد عنوان API الأساسي الجلسة في open-wa. يتضمّن جسم الطلب الحقلين `to` و`content`. راجع [إرسال رسالة عبر HTTP](/docs/guides/send-message-api).
+
+قارن [بيانات إشعار webhook](/docs/guides/receive-webhooks) بما يرسله خادمك الحالي إذا كان يمرّر الرسائل الواردة إلى خدمة أخرى. قد يتطابق اسم المستمع في المكتبتين وتختلف حقول الرسالة.
+
+## أمان الحساب [#account-safety]
+
+يتيح كل من WPPConnect وopen-wa ربط حساب شخصي أو حساب أعمال عبر واتساب ويب. قد يفرض واتساب قيودًا على الحسابات بسبب الأتمتة غير الرسمية أو أي مخالفة أخرى لشروط الخدمة. توفّر Meta عبر Cloud API وسيلة مراسلة الأعمال المدعومة رسميًا.
+
+## الأسئلة الشائعة [#faq]
+
+### هل WPPConnect Server هو نفسه مكتبة WPPConnect؟ [#is-wppconnect-server-the-same-as-the-wppconnect-library]
+
+يشغّل WPPConnect Server المكتبة ويتيح الوصول إليها عبر نقاط نهاية REST. في open-wa تتولى [Easy API](/docs/getting-started/easy-api) معالجة طلبات HTTP، وتعمل [مكتبة SDK](/docs/getting-started/custom-code) داخل تطبيقك.
+
+### هل يمكنني استخدام open-wa من خادم تطبيق مكتوب بلغة PHP؟ [#can-i-run-open-wa-from-a-php-backend]
+
+نعم. شغّل Easy API على خادم يدعم Node.js أو داخل Docker، ثم [أرسل رسالة عبر HTTP](/docs/guides/send-message-api) من PHP.
+
+### هل يتقاضى open-wa رسومًا على كل رسالة؟ [#does-open-wa-charge-per-message]
+
+لا يتطلب إرسال الرسائل العادية في المحادثات القائمة مفتاحًا. تشرح [صفحة الأسعار](/docs/licensing/pricing) مفاتيح الميزات التي تُخصّص لكل رقم على حدة.
+
+### هل يمكنني إبقاء عدة حسابات متصلة؟ [#can-i-keep-multiple-accounts-connected]
+
+نعم. لكل حساب في open-wa اسم جلسة وبيانات دخول محفوظة تخصّه. راجع [الجلسات المتعددة](/docs/sessions/multiple-sessions) لمعرفة كيفية إعدادها في عملية واحدة أو في عمليات منفصلة.
+
+## المصادر [#sources]
+
+- [مكتبة WPPConnect ورخصتها](https://github.com/wppconnect-team/wppconnect)
+- [رخصة LGPL لمكتبة WPPConnect](https://github.com/wppconnect-team/wppconnect/blob/master/LICENSE.md)
+- [حقن WA-JS في المتصفح](https://github.com/wppconnect-team/wa-js)
+- [إنشاء جلسة WPPConnect](https://wppconnect.io/wppconnect/functions/create.html)
+- [دوال WPPConnect وبنية بيانات الرسائل التفاعلية](https://wppconnect.io/wppconnect/classes/Whatsapp.html)
+- [خادم WPPConnect Server وواجهة Manager](https://github.com/wppconnect-team/wppconnect-server)
+- [واجهة WPPConnect Server البرمجية](https://wppconnect.io/swagger/wppconnect-server/)
+- [رخصة Apache لخادم WPPConnect Server](https://github.com/wppconnect-team/wppconnect-server/blob/main/LICENSE)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+تاريخ المراجعة 12 ديسمبر 2026.

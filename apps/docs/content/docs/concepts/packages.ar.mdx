@@ -1,0 +1,39 @@
+---
+title: "اختيار الحزمة"
+description: "اختر حزمة npm المناسبة لمكان تشغيل جلسة واتساب ونوع التطبيق الذي تبنيه."
+sourceHash: 55329000b89ba9c7b591b026856395ea2c8750e0
+---
+
+# اختيار الحزمة
+
+لا تحتاج معظم التطبيقات إلا إلى `@open-wa/wa-automate`. أضف حزمة أخرى إذا كان الكود يعمل في مكان مختلف عن الجلسة أو إذا كنت تطوّر إضافة.
+
+| ما تريد تنفيذه | الحزمة | من أين تبدأ |
+| --- | --- | --- |
+| تشغيل خادم HTTP للجلسة | `@open-wa/wa-automate` | [Easy API](/docs/getting-started/easy-api) |
+| تشغيل الجلسة داخل برنامج Node.js | `@open-wa/wa-automate` | [مكتبة SDK](/docs/getting-started/custom-code) |
+| استدعاء خادم Easy API قيد التشغيل من خدمة Node.js أخرى | `@open-wa/socket-client` | [SocketClient](/docs/guides/socket-client) |
+| تمرير الأحداث إلى خادم تطبيقك عبر HTTP | `@open-wa/integration-webhook` | [استقبال إشعارات webhook](/docs/guides/receive-webhooks) |
+| ربط صندوق وارد Chatwoot | `@open-wa/integration-chatwoot` | [Chatwoot](/docs/guides/chatwoot) |
+| استخدام واتساب في تدفقات Node-RED | `@open-wa/node-red` | [Node-RED](/docs/guides/node-red) |
+| حفظ الوسائط الواردة في S3 | `@open-wa/integration-s3` | [تخزين الوسائط في S3](/docs/guides/s3-media) |
+| تطوير إضافة | `@open-wa/plugin-sdk` | [الإضافات](/docs/plugins/getting-started) |
+| فك تشفير الوسائط المنزّلة من واتساب | `@open-wa/decrypt` | [الوسائط](/docs/guides/media) |
+
+ثبّت الحزمة من دون تحديد رقم الإصدار ليختار npm الإصدار الحالي، مثلًا `npm install @open-wa/wa-automate`. استخدم رقم الإصدار نفسه لجميع حزم `@open-wa` في المشروع. تجد ملاحظات الإصدارات على [GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
+
+## برامج تشغيل المتصفح [#browser-drivers]
+
+تثبّت `create()` متصفح Chrome وتشغّله عبر Puppeteer، لذلك لا تحتاج إلى حزمة منفصلة لبرنامج التشغيل عند استخدام SDK أو Easy API. تحتاج إلى حزم برامج التشغيل فقط عند بدء تشغيل البيئة بنفسك باستخدام `createClient()`:
+
+| الحزمة | الاستخدام |
+| --- | --- |
+| `@open-wa/driver-puppeteer` | لتشغيل Chrome أو Chromium. الخيار الافتراضي والأفضل دعمًا. |
+| `@open-wa/driver-lightpanda` | لتشغيل متصفح Lightpanda التجريبي. لا يدعم الفيديو أو لقطات الشاشة أو تصيير الصفحات. |
+| `@open-wa/driver-playwright` | محوّل للمشاريع التي تستخدم Playwright بالفعل. |
+
+يشرح دليل [الدالة createClient وبرامج تشغيل المتصفح](/docs/concepts/create-client-and-drivers) كيفية تمرير برنامج التشغيل.
+
+## الحزم منخفضة المستوى [#lower-level-packages]
+
+لا تحتاج إلى هذه الحزم مباشرةً لبناء تطبيقك باستخدام open-wa. نذكرها هنا لتعرف وظيفتها إذا صادفتها في ملف قفل التبعيات. تحتوي `@open-wa/client` على دوال العميل، وتدير `@open-wa/core` الجلسة وأحداثها، وتحمّل `@open-wa/config` الإعدادات وتتحقق من صحتها. تزامن `@open-wa/session-sync` بيانات الدخول المحفوظة مع وحدة التخزين، وتبث `@open-wa/screencaster` شاشة المتصفح، أما `@open-wa/hyperemitter` فتوفّر مُصدِر أحداث يدعم التحقق من الأنواع.

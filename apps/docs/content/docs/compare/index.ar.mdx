@@ -1,0 +1,63 @@
+---
+title: "المقارنات"
+seoTitle: "مقارنة مكتبات واتساب وواجهات API | open-wa"
+description: "قارن open-wa بمكتبات واتساب وخوادم REST التي تستضيفها بنفسك وواجهة Cloud API من Meta وبوابات المراسلة المستضافة."
+sourceHash: a74c1c8b328a69c732cc8411bb87a8323a94c287
+---
+
+# المقارنات
+
+يتيح لك open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضمّ حزمة npm باسم `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API الذي تستضيفه بنفسك ويعمل عبر HTTP ويدعم إشعارات الويب (webhooks) وبروتوكول MCP.
+
+اختر [مكتبة SDK](/docs/getting-started/custom-code) لتشغيل الحساب المرتبط داخل تطبيقك. وإذا أردت الوصول إلى الحساب من خدمة أخرى، فاختر Easy API. أما [OpenWA على موقع open-wa.org](/openwa) فهو مشروع مستقل.
+
+تشغّل المكتبات التي تعتمد على المتصفح واتساب ويب على خادمك. وتتصل مكتبات البروتوكول بواتساب عبر WebSocket من دون تشغيل متصفح. تضيف طبقات REST واجهة HTTP إلى محرّك اتصال واحد أو أكثر. وتستضيف Meta واجهة Cloud API الرسمية لأرقام الأنشطة التجارية المسجّلة. أما البوابات غير الرسمية المستضافة فتشغّل جهازًا مرتبطًا على بنية تحتية يديرها مزوّد الخدمة.
+
+## نظرة سريعة [#at-a-glance]
+
+| الخيار | طريقة الاتصال | اللغة | هل تستضيفه بنفسك؟ | واجهة REST | الترخيص أو التكلفة |
+| --- | --- | --- | --- | --- | --- |
+| open-wa | واتساب ويب في متصفح تتحكم فيه المكتبة | مكتبة Node.js أو أي عميل HTTP | نعم | Easy API | Hippocratic + Do Not Harm 1.1. معظم الميزات مجانية، وللميزات المدفوعة مفتاح لكل رقم. |
+| Baileys | بروتوكول واتساب ويب عبر WebSocket | TypeScript على Node.js | نعم | تنشئها بنفسك | MIT. المكتبة مجانية. |
+| whatsapp-web.js | واتساب ويب عبر Puppeteer | JavaScript على Node.js | نعم | تنشئها بنفسك | Apache 2.0. المكتبة مجانية. |
+| WPPConnect | تشغيل WA-JS في متصفح يتحكم فيه Puppeteer | TypeScript على Node.js | نعم | خادم WPPConnect Server منفصل | المكتبة بترخيص LGPL-3.0-or-later والخادم بترخيص Apache 2.0. |
+| Evolution API | موصّل Baileys أو Meta Cloud API | TypeScript على Node.js | نعم، تستضيف طبقة REST | مدمجة | Apache 2.0 مع شروط إضافية. تسري رسوم Meta عند استخدام موصّلها. |
+| WAHA | متصفح أو اتصال مباشر عبر WebSocket بحسب المحرّك | خادم Node.js مع إمكانية اختيار محرّك بلغة Go | نعم | مدمجة | إصدار Core بترخيص Apache 2.0، ولا رسوم على استخدام برمجياته. |
+| Meta Cloud API | واجهة Graph API لأرقام الأنشطة التجارية المسجّلة | أي عميل HTTP | تستضيف Meta الواجهة | Graph API | تسري شروط المنصة وأسعارها على الرسائل الخاضعة للرسوم عند تسليمها. |
+| Whapi.Cloud | يستضيف المزوّد اتصال الجهاز المرتبط | أي عميل HTTP | لا | واجهة مستضافة | خطط مدفوعة لكل رقم متصل، مع بيئة اختبار معزولة. |
+| Fonnte | يستضيف المزوّد اتصال الجهاز المرتبط | أي عميل HTTP | لا | واجهة مستضافة | باقات مجانية ومدفوعة لكل جهاز متصل. |
+
+يغطي مفتاح الترخيص رقمًا مرتبطًا واحدًا. معظم الميزات مجانية، ولا تحتاج إلى مفتاح لإرسال رسائل عادية في محادثات قائمة. تشمل [الميزات التي تتطلب ترخيصًا](/docs/licensing/licensed-features) بدء محادثات جديدة وإرسال رسائل تفاعلية والقصص والحالات وبعض عمليات الاستعلام والمكالمات.
+
+## كيف أرسل ردًا من Python؟ [#how-do-i-send-a-reply-from-python]
+
+شغّل [Easy API في Docker](/docs/getting-started/docker) واربط وحدة تخزين لحفظ بيانات الدخول. امسح رمز QR وانتظر حتى تصبح قيمة كل من `connected` و`session.ready` في `/health` هي `true`. تشغّل الحاوية Node.js وChrome، لذا يمكنك إرسال ردّ بأي لغة يتوفر لها عميل HTTP.
+
+ثبّت `requests` على الخادم الذي يشغّل Docker. ضع مفتاح API الخاص بالخادم في `WA_API_KEY` ومعرّف محادثة قائمة في `CHAT_ID`.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+لا تؤكد استجابة HTTP الناجحة وصول الرسالة. للرد على الرسائل الواردة، اتبع [مثال بوت Python](/docs/build/whatsapp-bot-python) أو استورد [سير عمل n8n](/docs/guides/n8n-whatsapp).
+
+## مقارنات تفصيلية [#head-to-head-comparisons]
+
+- [مقارنة open-wa وBaileys](/docs/compare/baileys) بين مكتبة SDK التي تعتمد على المتصفح وخادم Easy API من جهة، ومكتبة تتعامل مع البروتوكول مباشرة من جهة أخرى.
+- [مقارنة open-wa وwwebjs](/docs/compare/wwebjs) بين خيارين لتشغيل واتساب ويب باستخدام Node.js.
+- [مقارنة open-wa وWPPConnect](/docs/compare/wppconnect) تتناول مكتبة WPPConnect وخادم REST المنفصل الخاص بها.
+- [مقارنة open-wa وEvolution API](/docs/compare/evolution-api) تتناول خادمًا يدير عدة نُسخ تشغيل عبر موصّلَي Baileys وMeta.
+- [مقارنة open-wa وWAHA](/docs/compare/waha) بين واجهات HTTP التي تستضيفها بنفسك، مع عرض خيارات محرّك الاتصال في WAHA.
+- [مقارنة open-wa وMeta Cloud API](/docs/compare/cloud-api) بين أتمتة جهاز مرتبط والمراسلة الرسمية للأنشطة التجارية.
+- [مقارنة open-wa والبوابات المستضافة](/docs/compare/hosted-gateways) بين الاستضافة الذاتية وخدمات مثل Whapi.Cloud وFonnte.
+
+راجع [مقارنة طرق إعداد واجهة واتساب ويب](/whatsapp-web-api) لمزيد من التفاصيل عن الإعداد والأحداث الواردة والتراخيص.

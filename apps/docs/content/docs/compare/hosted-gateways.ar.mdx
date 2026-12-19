@@ -1,0 +1,112 @@
+---
+title: "مقارنة open-wa وبوابات المراسلة المستضافة"
+seoTitle: "بدائل Whapi.Cloud وFonnte | open-wa"
+description: "قارن الاستضافة الذاتية لخدمة open-wa بخدمتَي Whapi.Cloud وFonnte من حيث تكلفة كل رقم واستضافة الجلسات وإشعارات الويب والوصول إلى الحساب."
+sourceHash: 4a54bca1c7a605032445757f016f46ffdc10cd12
+---
+
+# مقارنة open-wa وبوابات المراسلة المستضافة
+
+يتيح لك open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضمّ حزمة npm باسم `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API الذي تستضيفه بنفسك ويعمل عبر HTTP ويدعم إشعارات الويب (webhooks) وبروتوكول MCP.
+
+اختر Whapi.Cloud أو Fonnte إذا أردت أن يتولى مزوّد الخدمة تشغيل الجلسة. واختر open-wa إذا أردت التحكم في مكان تشغيل المتصفح وواجهة API ومكان حفظ بيانات الدخول.
+
+## هل يمكنني تشغيل البوابة على خادمي الافتراضي الخاص؟ [#can-i-run-the-gateway-on-my-own-vps]
+
+شغّل [Easy API في Docker](/docs/getting-started/docker) على خادمك الافتراضي الخاص (VPS). اربط وحدة تخزين لحفظ بيانات الدخول، ثم امسح رمز QR وانتظر حتى تصبح الجلسة جاهزة. تتولى أنت إدارة Chrome وإعادة ربط الحساب إذا انقطع الربط. يمكن لتطبيقك استدعاء البوابة من أي لغة عبر HTTP.
+
+لاستخدام Python على الخادم نفسه، ثبّت `requests`. ضع مفتاح API الخاص بالخادم في `WA_API_KEY` ومعرّف محادثة قائمة في `CHAT_ID`. تحصر إعدادات دليل Docker الوصول إلى المنفذ في الخادم المضيف.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+لإرسال ردود تلقائية، اربط [بوت Python](/docs/build/whatsapp-bot-python) أو استورد [سير عمل n8n](/docs/guides/n8n-whatsapp). يتطلب بدء محادثة جديدة [ترخيصًا للرقم المرسل](/docs/licensing/licensed-features).
+
+## نظرة سريعة [#at-a-glance]
+
+| وجه المقارنة | open-wa | البوابات المستضافة |
+| --- | --- | --- |
+| طريقة الاتصال | ربط حساب عبر متصفح تشغّله بنفسك | تربط خدمتا Whapi.Cloud وFonnte الرقم بمزوّد الخدمة |
+| اللغة وبيئة التشغيل | مكتبة Node.js أو أي عميل HTTP | أي عميل HTTP |
+| هل يشغّل متصفحًا؟ | نعم، على خادمك | لا يحتاج تطبيقك إلى متصفح |
+| الاستضافة الذاتية | نعم | لا تتيحها هاتان الخدمتان المستضافتان |
+| واجهة HTTP/REST | Easy API | واجهة HTTP مستضافة |
+| إشعارات الويب والأحداث | مستمعات SDK وتدفّق الأحداث وإضافة webhook | تدعم كل من Whapi.Cloud وFonnte إشعارات الويب |
+| الجلسات المتعددة | لكل جلسة اسم وبيانات دخول مستقلة | قنوات في Whapi.Cloud أو أجهزة في Fonnte |
+| دعم وكلاء الذكاء الاصطناعي وبروتوكول MCP | ‏Easy API MCP وMCP Events | توفّر Whapi.Cloud خادم MCP محليًا يستدعي واجهتها المستضافة. وتوثّق Fonnte واجهة HTTP. |
+| الرسائل التفاعلية (الأزرار والقوائم) | تتطلب الأزرار والقوائم ترخيصًا | توثّق Whapi.Cloud الأزرار والقوائم. وتصنّف Fonnte الأزرار ضمن الميزات التي لم تعد توصي باستخدامها. |
+| الترخيص | Hippocratic + Do Not Harm 1.1 | شروط مزوّد الخدمة |
+| التكلفة | تكلفة الاستضافة الذاتية ومفتاح مدفوع اختياري لكل رقم | خطط Whapi.Cloud لكل رقم وباقات Fonnte لكل جهاز. |
+
+## متى تكون البوابات المستضافة الخيار الأنسب؟ [#when-hosted-gateways-are-the-better-choice]
+
+- اختر بوابة مستضافة إذا احتاج تطبيقك إلى استدعاء واجهة API وأردت أن يتولى المزوّد تشغيل البنية التحتية للأجهزة المرتبطة.
+- استخدم Whapi.Cloud إذا كان اشتراك ثابت لكل رقم متصل يناسب ميزانيتك. توضح صفحة الأسعار تفاصيل بيئة الاختبار المعزولة والخطط المدفوعة.
+- استخدم Fonnte إذا كانت الباقات المخصّصة لكل جهاز وحصص الرسائل تناسب حجم عملك. يختلف دعم المرفقات والميزات الأخرى بحسب الباقة.
+- ضع Whapi.Cloud ضمن خياراتك إذا أردت أدوات MCP لرقم مستضاف. يعمل خادم `whapi-mcp` محليًا عبر stdio ويستدعي واجهة Whapi المستضافة. لا توجد نقطة نهاية MCP عن بُعد.
+
+## متى يكون open-wa الخيار الأنسب؟ [#when-open-wa-fits-better]
+
+- استخدم open-wa إذا أردت حفظ بيانات الدخول على بنية تحتية تديرها بنفسك. يشرح [دليل مصادقة الجلسة](/docs/sessions/authentication) كيفية تخزين open-wa لهذه البيانات.
+- اختر Easy API إذا كانت خدمتك الخلفية تحتاج إلى بوابة على شبكة خاصة وأردت إدارة بيانات اعتماد الواجهة وعمليات تشغيل الجلسات بنفسك.
+- استخدم مكتبة Node.js إذا أردت تشغيل دوال معالجة الرسائل داخل تطبيقك إلى جانب كود البوت.
+- اختر open-wa إذا كانت معظم رسائلك ردودًا في محادثات قائمة. لا يتطلب إرسال الرسائل العادية مفتاح ترخيص لكل رقم، وتتحمل أنت تكلفة الاستضافة.
+
+## الانتقال بين الخيارين [#switching-between-them]
+
+للانتقال إلى open-wa، شغّل [Easy API](/docs/getting-started/easy-api) واربط الحساب من الهاتف. خصّص معرّف جلسة لكل رقم واحفظ في تطبيقك العنوان الأساسي للواجهة ومفتاحها الخاصين بهذا الرقم. إذا كنت تشغّل البوابة في Docker، فاحفظ بيانات الدخول في وحدة تخزين دائمة.
+
+حدّث استدعاءات الإرسال لتستخدم مسار open-wa وحقول الطلب ومعرّفات المحادثات الخاصة به. اضبط إضافة webhook ثم عدّل خدمة الاستقبال لتتعامل مع أسماء الأحداث الجديدة والبيانات المرفقة بها. راجع دليلَي [إرسال رسالة عبر HTTP](/docs/guides/send-message-api) و[استقبال إشعارات الويب](/docs/guides/receive-webhooks).
+
+عند الانتقال إلى خدمة مستضافة، أنشئ قناة أو جهازًا لكل رقم واتبع خطوات الربط لدى المزوّد. راعِ حدود الباقة وأي اختلاف في الميزات قبل توجيه طلبات التطبيق إلى الخدمة الجديدة. ألغِ صلاحية وصول الخدمة القديمة من قائمة الأجهزة المرتبطة عند اكتمال الانتقال.
+
+## سلامة الحساب [#account-safety]
+
+يربط open-wa والبوابات المستضافة المذكورة هنا حسابًا شخصيًا أو تجاريًا عبر واتساب ويب أو نظام الأجهزة المتعددة. قد يقيّد واتساب الحسابات بسبب الأتمتة غير الرسمية أو مخالفة شروط الاستخدام الأخرى. واجهة Cloud API من Meta هي القناة المدعومة رسميًا لمراسلة العملاء.
+
+## الأسئلة الشائعة [#faq]
+
+### هل يمكنني استضافة open-wa بنفسي بديلًا عن Whapi.Cloud وFonnte؟ [#is-open-wa-a-self-hosted-alternative-to-whapicloud-and-fonnte]
+
+نعم. تشغّل Easy API بنفسك وتحتفظ بالجلسة على الخادم نفسه. يوضّح [دليل Docker](/docs/getting-started/docker) كيفية الاحتفاظ ببيانات الدخول عند استبدال الحاوية.
+
+### هل يمكنني استخدام webhook بلغة PHP أو Python مع open-wa؟ [#can-i-use-a-php-or-python-webhook-with-open-wa]
+
+نعم. ترسل [إضافة webhook](/docs/guides/receive-webhooks) طلبات HTTP من نوع POST، لذا يمكنك كتابة خدمة الاستقبال بأي لغة تعمل على الخادم.
+
+### هل يجب أن أدفع مقابل كل رقم أربطه بخدمة open-wa؟ [#do-i-need-to-pay-for-every-linked-open-wa-number]
+
+تعمل معظم الميزات من دون مفتاح، ومنها إرسال رسائل عادية في محادثات قائمة. عندما يحتاج حساب إلى ميزات تتطلب ترخيصًا، يُخصّص المفتاح لرقم ذلك الحساب. راجع [الأسعار](/docs/licensing/pricing).
+
+### هل تستخدم البوابات المستضافة واجهة Cloud API الرسمية؟ [#do-hosted-gateways-use-the-official-cloud-api]
+
+تعتمد خدمات الأجهزة المرتبطة لدى Whapi.Cloud وFonnte على إقران الجهاز بالحساب. راجع [مقارنة Cloud API](/docs/compare/cloud-api) للتعرّف على إجراءات التسجيل ونموذج المراسلة الرسميين لدى Meta.
+
+## المصادر [#sources]
+
+- [خطط Whapi.Cloud والأسعار وإقران الحساب](https://whapi.cloud/)
+- [ميزات Whapi.Cloud وإشعارات الويب](https://whapi.cloud/features)
+- [أنواع الرسائل التفاعلية في Whapi.Cloud](https://whapi.readme.io/reference/sendmessageinteractive)
+- [بروتوكول MCP في Whapi.Cloud](https://whapi.cloud/mcp-whatsapp-api)
+- [إعداد MCP في Whapi.Cloud](https://support.whapi.cloud/help-desk/ai-tools/mcp-model-context-protocol)
+- [خطط Fonnte والأسئلة الشائعة](https://fonnte.com/)
+- [ربط الأجهزة وإدارتها في Fonnte](https://docs.fonnte.com/device/)
+- [باقات Fonnte لكل جهاز](https://docs.fonnte.com/about-package)
+- [واجهة الرسائل في Fonnte](https://docs.fonnte.com/api-send-message/)
+- [إشعارات الويب في Fonnte](https://docs.fonnte.com/category/webhook/)
+- [لوحة تحكم Fonnte وإيقاف التوصية باستخدام الأزرار](https://docs.fonnte.com/category/dashboard/)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [إرشادات واتساب للأجهزة المرتبطة](https://faq.whatsapp.com/378279804439436/)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+تاريخ المراجعة 12 ديسمبر 2026.

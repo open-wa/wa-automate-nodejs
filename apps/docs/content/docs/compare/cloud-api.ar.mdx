@@ -1,0 +1,93 @@
+---
+title: "مقارنة open-wa وMeta Cloud API"
+seoTitle: "مقارنة واجهة واتساب Cloud API وopen-wa | open-wa"
+description: "قارن واجهة واتساب Cloud API الرسمية من Meta بخدمة open-wa من حيث مراسلة العملاء وإعداد الحساب وإشعارات الويب والقوالب والتكلفة."
+sourceHash: 55c8bca7187aa1d7957622567fbd3a3bcf529abe
+---
+
+# مقارنة open-wa وMeta Cloud API
+
+يتيح لك open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضمّ حزمة npm باسم `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API الذي تستضيفه بنفسك ويعمل عبر HTTP ويدعم إشعارات الويب (webhooks) وبروتوكول MCP.
+
+اختر Cloud API من Meta إذا كنت تريد قناة رسمية لمراسلة العملاء وقوالب معتمدة ومعدلات إرسال موثّقة عند التعامل مع أعداد كبيرة من الرسائل. واختر open-wa لأتمتة حساب مرتبط قائم إذا كنت تتقبّل مخاطر الأتمتة غير الرسمية.
+
+## نظرة سريعة [#at-a-glance]
+
+| وجه المقارنة | open-wa | Meta Cloud API |
+| --- | --- | --- |
+| طريقة الاتصال | ربط حساب قائم عبر واتساب ويب | واجهة Graph API لرقم هاتف تجاري مسجّل |
+| اللغة وبيئة التشغيل | JavaScript أو TypeScript على Node.js | أي عميل HTTP |
+| هل يشغّل متصفحًا؟ | نعم | لا |
+| الاستضافة الذاتية | نعم | تستضيف Meta الواجهة وتستضيف أنت التطبيق الذي يتكامل معها. |
+| واجهة HTTP/REST | Easy API | Meta Graph API |
+| إشعارات الويب والأحداث | مستمعات SDK وتدفّق الأحداث وإضافة webhook | إشعارات ويب من Meta بالرسائل الواردة وحالة التسليم |
+| الجلسات المتعددة | لكل جلسة اسم وبيانات دخول مستقلة | أرقام تجارية متعددة، تحدد الرقم المطلوب بمعرّف رقم الهاتف |
+| دعم وكلاء الذكاء الاصطناعي وبروتوكول MCP | ‏Easy API MCP وMCP Events | ‏WhatsApp Business Tools MCP للإعداد والاختبار |
+| الرسائل التفاعلية (الأزرار والقوائم) | تتطلب الأزرار والقوائم ترخيصًا | أزرار رد تفاعلية ورسائل قوائم |
+| الترخيص | Hippocratic + Do Not Harm 1.1 | شروط منصة واتساب للأعمال وسياساتها |
+| التكلفة | تكلفة الاستضافة الذاتية ومفتاح مدفوع اختياري لكل رقم | تُحتسب رسوم الرسائل الخاضعة للتسعير عند تسليمها. اعتبارًا من 1 أكتوبر 2026، يحصل كل رقم على 1,000 رسالة خدمة مجانية شهريًا. تبدأ الرسوم من الرسالة رقم 1,001 خارج الفترة المجانية المرتبطة بنقطة الدخول. |
+
+## متى تكون Meta Cloud API الخيار الأنسب؟ [#when-meta-cloud-api-is-the-better-choice]
+
+- اختر Cloud API إذا كانت مؤسستك تحتاج إلى القناة المدعومة رسميًا ويمكنها إتمام إجراءات تسجيل النشاط التجاري والحصول على موافقة العملاء واحترام طلبات إلغاء الاشتراك.
+- استخدم Cloud API لإرسال إشعارات على نطاق واسع إذا كان بإمكانك تقديم قوالب الرسائل للاعتماد والالتزام بحدود المراسلة التي توثّقها Meta.
+- اختر Cloud API إذا أردت أن يبدأ نشاطك التجاري المحادثات باستخدام قوالب معتمدة أو يواصل المراسلة خارج فترة خدمة العملاء البالغة 24 ساعة.
+- استخدم Cloud API إذا أردت أن تستضيف Meta واجهة المراسلة. يستطيع فريقك عندئذ التركيز على تطوير التكامل الذي يعالج الرسائل ويستقبل إشعارات الويب.
+
+## متى يكون open-wa الخيار الأنسب؟ [#when-open-wa-fits-better]
+
+- اختر open-wa إذا احتجت إلى ربط حساب شخصي أو تجاري قائم بجهاز وكنت تدرك تبعات الربط غير الرسمي.
+- استخدم open-wa إذا أردت أن تعالج عملية Node.js رسائل الحساب المرتبط مباشرة عبر [مستمعات أحداث العميل](/docs/reference/client/events).
+- استخدم Easy API إذا أردت تشغيل الجلسة المرتبطة ودوال HTTP ولوحة التحكم على بنية تحتية تديرها بنفسك.
+- فعّل [MCP Events](/docs/guides/mcp-events) في open-wa إذا احتاج عميل متصل إلى متابعة النشاط في محادثة قائمة.
+
+## الانتقال بين الخيارين [#switching-between-them]
+
+للانتقال إلى Cloud API، أعدّ حافظة الأعمال والتطبيق ورقم الهاتف التجاري. استخدم رمز الوصول من Meta بدلًا من مفتاح API الخاص ببيئة التشغيل، ووجّه استدعاءات Graph API إلى معرّف رقم الهاتف. توثّق Meta إجراءات تفعيل ميزة الاستخدام المتزامن (Coexistence) للأرقام المؤهلة في تطبيق واتساب للأعمال.
+
+حدّث مهام الإرسال لتلتزم بقواعد موافقة العملاء وفترة خدمة العملاء على المنصة. استخدم القوالب المعتمدة للرسائل التي يبدأ بها النشاط التجاري المحادثة وللرسائل المرسلة خارج تلك الفترة. اضبط دالة ردّ لمعالجة طلب التحقّق من webhook الذي ترسله Meta وقراءة حقول الرسائل الواردة وحالة التسليم.
+
+للانتقال إلى open-wa، اربط الحساب من الهاتف وانتظر حتى تصبح الجلسة جاهزة. استخدم معرّفات محادثات open-wa في استدعاءات الإرسال. عدّل خدمة الاستقبال لتتعامل مع أسماء الأحداث وبنية الطلب التي تستخدمها إضافة Easy API. راجع [مصادقة الجلسة](/docs/sessions/authentication) و[إعداد إشعارات الويب](/docs/guides/receive-webhooks).
+
+## سلامة الحساب [#account-safety]
+
+يربط open-wa حسابًا شخصيًا أو تجاريًا عبر واتساب ويب. قد يقيّد واتساب الحسابات بسبب الأتمتة غير الرسمية أو مخالفة شروط الاستخدام الأخرى. واجهة Cloud API من Meta هي القناة المدعومة رسميًا، وتطبّق Meta على هذه المنصة أيضًا سياساتها الخاصة بالمراسلة التجارية.
+
+## الأسئلة الشائعة [#faq]
+
+### هل open-wa هو واجهة واتساب الرسمية؟ [#is-open-wa-the-official-whatsapp-api]
+
+يربط open-wa الحساب بجهاز عبر واتساب ويب. يوضّح [دليل آلية عمل open-wa](/docs/concepts/how-it-works) أين تعمل الجلسة. تقدّم Meta واجهة Cloud API الرسمية.
+
+### كم يكلّف إرسال تحديث عن طلب باستخدام open-wa؟ [#how-much-does-it-cost-to-send-an-order-update-with-open-wa]
+
+لا يتقاضى open-wa رسومًا على كل رسالة. يمكنك إرسال رقم تتبّع في رسالة نصية عادية من دون ترخيص في محادثة قائمة أو مجموعة أنت عضو فيها.
+
+يتطلب بدء محادثة جديدة [ترخيصًا للرقم المرسل](/docs/licensing/pricing). وتتطلب الرسائل التفاعلية ترخيصًا حتى في المحادثات القائمة. راجع [openwa.cloud](https://openwa.cloud) للاطلاع على العرض الحالي. اختر واجهة Cloud API الرسمية من Meta إذا كانت إشعارات الطلبات ضرورية لاستمرار عملك.
+
+### هل يحتاج open-wa إلى متصفح؟ [#does-open-wa-need-a-browser]
+
+نعم. يشغّل برنامج التشغيل الافتراضي Chrome أو Chromium على الخادم الذي يدير الجلسة. تتضمن [صورة Docker](/docs/getting-started/docker) متصفح Chrome.
+
+### هل يمكن لمعالج webhook واحد استقبال أحداث من Cloud API وEasy API؟ [#can-one-webhook-handler-receive-events-from-cloud-api-and-easy-api]
+
+نعم، إذا طبّق آلية التحقق الخاصة بكل واجهة وعالج البيانات بالتنسيق الذي ترسله. يشرح [دليل إشعارات الويب في open-wa](/docs/guides/receive-webhooks) حقول Easy API وإعداداتها.
+
+## المصادر [#sources]
+
+- [نظرة عامة من Meta على منصة Cloud API وإجراءات التسجيل](https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform/)
+- [قواعد الإرسال وأنواع الرسائل لدى Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/)
+- [توثيق Meta لمعدلات الإرسال](https://developers.facebook.com/documentation/business-messaging/whatsapp/throughput/)
+- [توثيق Meta لإشعارات الويب](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+- [أزرار الرد في Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-reply-buttons-messages/)
+- [القوائم التفاعلية في Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-list-messages/)
+- [إعلان Meta عن WhatsApp Business Tools MCP](https://developers.facebook.com/blog/post/2026/09/15/whatsapp-business-messaging-mcp-ai-agent/)
+- [توثيق Meta لأدوات WhatsApp Business Tools MCP](https://developers.facebook.com/documentation/business-messaging/whatsapp/mcp)
+- [إجراءات تفعيل الاستخدام المتزامن لدى Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/)
+- [سياسة المراسلة في واتساب للأعمال](https://whatsappbusiness.com/policy/)
+- [شروط منصة واتساب للأعمال](https://www.whatsapp.com/legal/WhatsApp-Terms-for-WhatsApp-Business-Platform)
+- [أسعار منصة واتساب للأعمال](https://whatsappbusiness.com/products/platform-pricing/)
+- [أسعار رسائل الخدمة لدى Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+
+تاريخ المراجعة 12 ديسمبر 2026.

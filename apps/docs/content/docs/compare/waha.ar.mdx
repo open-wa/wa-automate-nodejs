@@ -1,0 +1,115 @@
+---
+title: "مقارنة بين open-wa وWAHA"
+seoTitle: "مقارنة بين واجهتَي WAHA وopen-wa لمراسلة واتساب عبر HTTP | open-wa"
+description: "قارن بين WAHA وopen-wa من حيث استضافة خادم HTTP بنفسك ومحركات المتصفح وWebSocket وإدارة الجلسات ودعم MCP والتراخيص."
+sourceHash: de07a7845c87894f80fe22426400a6d8bded32f3
+---
+
+# مقارنة بين open-wa وWAHA
+
+يتيح open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضم حزمة npm المسماة `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API، وهو خادم HTTP تستضيفه بنفسك ويدعم إشعارات webhook وبروتوكول MCP.
+
+اختر WAHA إذا أردت تشغيل خادم في Docker يتيح لك الاختيار بين محركات تعتمد على المتصفح وأخرى تستخدم WebSocket. اختر open-wa إذا أردت بوابة تعتمد على المتصفح مع إمكانية دمج مكتبة SDK داخل تطبيقك.
+
+## مقارنة سريعة [#at-a-glance]
+
+| جانب المقارنة | open-wa | WAHA |
+| --- | --- | --- |
+| طريقة الاتصال | واتساب ويب في متصفح يتحكم فيه open-wa | عبر المتصفح أو باتصال WebSocket مباشر حسب المحرك |
+| اللغة وبيئة التشغيل | مكتبة SDK لتطبيقات Node.js أو أي عميل HTTP | خادم Node.js مع خيار استخدام محرك مكتوب بلغة Go |
+| هل يشغّل متصفحًا؟ | نعم | يشغّل WEBJS وWPP متصفحًا، بينما يعمل NOWEB وGOWS من دونه |
+| الاستضافة الذاتية | نعم | نعم |
+| واجهة HTTP أو REST | Easy API | واجهة REST مدمجة |
+| إشعارات webhook والأحداث | مستمعات أحداث في SDK وتدفّق أحداث وإضافة webhook | إشعارات webhook لكل جلسة وأحداث عبر WebSocket |
+| تعدد الجلسات | جلسات مسمّاة لكل منها بيانات دخول مستقلة | عدة جلسات مسمّاة داخل حاوية واحدة |
+| دعم وكلاء الذكاء الاصطناعي وMCP | دعم MCP عبر Easy API وميزة MCP Events | تطبيق MCP يحدّد صلاحيات الوصول على مستوى الجلسة |
+| الرسائل التفاعلية (الأزرار والقوائم) | الأزرار والقوائم تتطلب ترخيصًا | أزرار الرد في WEBJS والقوائم في NOWEB وGOWS |
+| الرخصة | Hippocratic + Do Not Harm 1.1 | Apache 2.0 لنسخة Core |
+| التكلفة | تكلفة الاستضافة الذاتية مع إمكانية شراء مفتاح ميزات لكل رقم | تكلفة الاستضافة الذاتية من دون رسوم على برنامج Core |
+
+## متى يكون WAHA أنسب؟ [#when-waha-is-the-better-choice]
+
+- استخدم WAHA إذا احتجت إلى محرك يتصل مباشرةً عبر WebSocket. اختر NOWEB لمحرك يعمل على Node.js أو GOWS لمحرك بلغة Go. يستخدم كلاهما واجهة HTTP نفسها.
+- استخدم WAHA إذا أردت إنشاء عدة جلسات مسمّاة وإدارتها عبر REST داخل حاوية واحدة.
+- اختر WAHA إذا أردت الرجوع إلى جدول موثّق يوضّح ما يدعمه كل محرك قبل بناء سير عمل يعتمد على عملية محددة.
+- استخدم WAHA Core إذا كانت بيئة النشر تتطلب رخصة Apache 2.0. نقل المشروع ميزات Plus السابقة إلى Core في الإصدار 2026.6.1.
+
+## متى يكون open-wa أنسب؟ [#when-open-wa-fits-better]
+
+- اختر open-wa إذا أردت أن يدير تطبيق Node.js الجلسة بنفسه. تتيح [مكتبة SDK](/docs/getting-started/custom-code) استدعاء الدوال والاستماع إلى الأحداث داخل عملية التطبيق.
+- استخدم Easy API إذا احتاجت خدمة أخرى إلى الاتصال عبر HTTP وأردت إتاحة دوال الجلسة نفسها عبر MCP أيضًا.
+- شغّل عملية Easy API مستقلة لكل حساب إذا أردت التحكم في بدء تشغيل كل متصفح وإيقافه على حدة وتخصيص بيانات اعتماد لكل جلسة.
+- استخدم open-wa إذا أردت تعريف التكامل على شكل [إضافة](/docs/plugins/getting-started) وتحميلها من إعدادات الجلسة.
+
+## الانتقال من WAHA إلى open-wa [#moving-from-waha-to-open-wa]
+
+احتفظ بالخدمة التي تستقبل الرسائل وعدّل مسارات الإرسال وأسماء الأحداث وطريقة اختيار الجلسة. لكل عملية Easy API عنوان أساسي ومفتاح API خاصان بها، بينما يستخدم WAHA جلسات مسمّاة عبر واجهة مشتركة.
+
+| العملية | WAHA | واجهة Easy API في open-wa |
+| --- | --- | --- |
+| الاتصال والمصادقة | أرسل `POST /api/sessions/` مع اسم الجلسة وتفعيل خيار البدء، ثم أرسل `GET /api/{session}/auth/qr` | شغّل Easy API مع معرّف الجلسة وامسح رمز QR الخاص بها |
+| إرسال نص | `POST /api/sendText` | `POST /api/messages/sendText` |
+| إرسال ملف | `POST /api/sendFile` | `POST /api/messages/sendFile` |
+| استقبال الرسائل | اشترك في حدث `message` عبر webhook الجلسة | اضبط إضافة webhook لتستقبل الحدث `message.received` |
+| إنشاء مجموعة | `POST /api/{session}/groups` | `POST /api/groups/create` مع مفتاح يفعّل الميزة |
+
+لإرسال نص، غيّر اسمَي الحقلين `chatId` و`text` في طلب WAHA إلى `to` و`content` على الترتيب. لإرسال ملف، راجع [مدخلات sendFile](/docs/reference/client/messages#sendfile) لمعرفة صيغ البيانات المقبولة. لاستقبال الرسائل، عدّل معالج الأحداث ليقرأ [محتوى الحدث](/docs/guides/receive-webhooks) الذي يرسله open-wa.
+
+### إرسال رد من Python [#send-a-reply-from-python]
+
+شغّل [Easy API في Docker](/docs/getting-started/docker) مع وحدة تخزين لحفظ بيانات الدخول. امسح رمز QR وانتظر حتى تصبح الجلسة جاهزة. يمكنك استدعاء الواجهة عبر HTTP من أي لغة برمجة.
+
+ثبّت `requests` على الجهاز المضيف لـ Docker واضبط `WA_API_KEY` و`CHAT_ID` لمحادثة قائمة. يحدّد عنوان الخادم الجلسة، لذا لا تُدرج `session` في جسم الطلب.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "Thanks for your message."},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+لاستقبال الرسائل، اتبع [مثال بوت Python](/docs/build/whatsapp-bot-python) أو استورد [سير عمل n8n](/docs/guides/n8n-whatsapp).
+
+## أمان الحساب [#account-safety]
+
+يتيح كل من WAHA وopen-wa ربط حساب شخصي أو حساب أعمال عبر واتساب ويب أو بروتوكول الأجهزة المتعددة. قد يفرض واتساب قيودًا على الحسابات بسبب الأتمتة غير الرسمية أو أي مخالفة أخرى لشروط الخدمة. توفّر Meta عبر Cloud API وسيلة مراسلة الأعمال المدعومة رسميًا.
+
+## الأسئلة الشائعة [#faq]
+
+### هل يمكنني استخدام عميل HTTP نفسه مع WAHA وopen-wa؟ [#can-i-use-open-wa-from-the-same-http-client-i-use-for-waha]
+
+نعم. حدّث عنوان API الأساسي والمفتاح والمسار وحقول جسم الطلب. يوضّح [دليل إرسال الرسائل](/docs/guides/send-message-api) الصيغة المطلوبة لإرسال نص.
+
+### هل يمكنني الاستغناء عن المتصفح في open-wa؟ [#can-i-switch-off-the-browser-in-open-wa]
+
+يستخدم open-wa برنامج تشغيل متصفح لتشغيل الجلسة. راجع [الدالة createClient وبرامج تشغيل المتصفح](/docs/concepts/create-client-and-drivers) لمعرفة الخيارات المدعومة والتجريبية.
+
+### هل أحتاج إلى مفتاح لاستخدام الأزرار والقوائم في open-wa؟ [#does-open-wa-need-a-key-for-buttons-and-lists]
+
+نعم. تتطلب هذه الدوال مفتاحًا يفعّل الميزات للرقم المرتبط. راجع [الميزات التي تتطلب ترخيصًا](/docs/licensing/licensed-features) لمعرفة ما يشمله المفتاح.
+
+### هل يستطيع عميل MCP متابعة المحادثات في open-wa؟ [#can-an-mcp-client-watch-chats-in-open-wa]
+
+نعم. تتيح Easy API استدعاء الدوال عبر [MCP](/docs/guides/mcp)، وتسمح [MCP Events](/docs/guides/mcp-events) للعملاء بمتابعة الرسائل الجديدة في المحادثات.
+
+## المصادر [#sources]
+
+- [مستودع خادم WAHA](https://github.com/devlikeapro/waha)
+- [محركات WAHA وجدول الميزات التي يدعمها كل محرك](https://waha.devlike.pro/docs/how-to/engines/)
+- [رخصة WAHA Core](https://github.com/devlikeapro/waha/blob/core/LICENSE)
+- [تاريخ نسختَي WAHA Core وPlus](https://waha.devlike.pro/docs/how-to/waha-plus/)
+- [جلسات WAHA والمصادقة برمز QR](https://waha.devlike.pro/docs/how-to/sessions/)
+- [إرسال النصوص والملفات في WAHA](https://waha.devlike.pro/docs/how-to/send-messages/)
+- [عمليات المجموعات في WAHA](https://waha.devlike.pro/docs/how-to/groups/)
+- [أحداث الرسائل وإشعارات webhook في WAHA](https://waha.devlike.pro/docs/how-to/events/)
+- [تطبيق MCP في WAHA](https://waha.devlike.pro/docs/apps/mcp/)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+تاريخ المراجعة 12 ديسمبر 2026.

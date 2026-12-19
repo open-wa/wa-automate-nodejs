@@ -1,0 +1,93 @@
+---
+title: "مقارنة open-wa وBaileys"
+seoTitle: "مقارنة Baileys وopen-wa لأتمتة واتساب | open-wa"
+description: "قارن مكتبة Baileys التي تعمل من دون متصفح بمكتبة open-wa وخادم Easy API من حيث الجلسات والمراسلة والأحداث والتراخيص."
+sourceHash: 132e98bdf794809c0fb70158d3252733f8209595
+---
+
+# مقارنة open-wa وBaileys
+
+يتيح لك open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضمّ حزمة npm باسم `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API الذي تستضيفه بنفسك ويعمل عبر HTTP ويدعم إشعارات الويب (webhooks) وبروتوكول MCP.
+
+اختر Baileys للاتصال مباشرة عبر WebSocket من دون متصفح. واختر open-wa لتشغيل واتساب ويب في متصفح واستخدام مكتبة SDK أو واجهة HTTP.
+
+## نظرة سريعة [#at-a-glance]
+
+| وجه المقارنة | open-wa | Baileys |
+| --- | --- | --- |
+| طريقة الاتصال | واتساب ويب في متصفح تتحكم فيه المكتبة | بروتوكول واتساب ويب للأجهزة المتعددة عبر WebSocket |
+| اللغة وبيئة التشغيل | JavaScript أو TypeScript على Node.js | مكتبة TypeScript لتطبيقات Node.js |
+| هل يشغّل متصفحًا؟ | نعم | لا |
+| الاستضافة الذاتية | نعم | نعم، داخل تطبيقك |
+| واجهة HTTP/REST | Easy API | تضيف طبقة HTTP بنفسك |
+| إشعارات الويب والأحداث | مستمعات SDK وتدفّق الأحداث وإضافة webhook | أحداث اتصال لها أنواع محددة في TypeScript |
+| الجلسات المتعددة | لكل جلسة اسم وبيانات دخول مستقلة | اتصال مستقل وبيانات مصادقة منفصلة لكل جلسة |
+| دعم وكلاء الذكاء الاصطناعي وبروتوكول MCP | ‏Easy API MCP وMCP Events | لا توثّق المكتبة واجهة MCP |
+| الرسائل التفاعلية (الأزرار والقوائم) | تتطلب الأزرار والقوائم ترخيصًا | أزرار رد وقوائم في واجهة الإرسال |
+| الترخيص | Hippocratic + Do Not Harm 1.1 | MIT |
+| التكلفة | تكلفة الاستضافة الذاتية ومفتاح مدفوع اختياري لكل رقم | تكلفة الاستضافة الذاتية، والمكتبة مجانية |
+
+## متى يكون Baileys الخيار الأنسب؟ [#when-baileys-is-the-better-choice]
+
+- اختر Baileys إذا كانت بيئة النشر تتطلب العمل من دون تشغيل متصفح. يمكنك تشغيل اتصال WebSocket داخل خدمة Node.js.
+- استخدم Baileys إذا احتاج تطبيقك إلى أحداث اتصال محددة الأنواع وإلى التحكم في طريقة حفظ بيانات المصادقة واستعادتها.
+- استمر في استخدام Baileys إذا كان تطبيقك يتعامل بالفعل مع أحداث الاتصال ويدير قائمة انتظار أو طبقة HTTP خاصة به. يمكنك الاحتفاظ بالواجهة الحالية.
+- اختر Baileys إذا كنت تحتاج إلى مكتبة بترخيص MIT. راجع شروط استخدام البرمجيات والقواعد التي تنطبق على الحساب المرتبط كلًّا على حدة.
+
+## متى يكون open-wa الخيار الأنسب؟ [#when-open-wa-fits-better]
+
+- ابدأ باستخدام Easy API إذا كانت لديك خدمة بلغة Python أو أي خدمة خلفية أخرى تحتاج إلى إرسال رسائل. يرسل تطبيقك طلبات HTTP ويتولى open-wa تشغيل الجلسة.
+- استخدم إضافة webhook إذا كان تطبيقك يستقبل الأحداث على نقطة نهاية HTTP. واستخدم تدفّق الأحداث إذا كان التطبيق يبقي اتصال البث مفتوحًا.
+- استخدم مكتبة SDK إذا أردت تضمين بيئة تشغيل المتصفح واستدعاء دوال معالجة الرسائل في عملية Node.js نفسها.
+- فعّل MCP إذا احتاج عميل متصل إلى اكتشاف دوال Easy API أو الاشتراك في أحداث المحادثات عبر MCP Events.
+
+## الانتقال من Baileys إلى open-wa [#moving-from-baileys-to-open-wa]
+
+احتفظ بقواعد العمل داخل البوت واستبدل الاستدعاءات التي تقرأ من واتساب أو ترسل إليه. اربط الحساب عبر open-wa واحفظ بيانات الدخول ضمن جلسة لها اسم محدد.
+
+| العملية | Baileys | مكتبة open-wa |
+| --- | --- | --- |
+| الاتصال والمصادقة | استدعِ `makeWASocket({ auth })` وعالج `connection.update` واحفظ تحديثات `creds.update` | استدعِ `create({ sessionId })` واربط الحساب عند التشغيل الأول |
+| إرسال نص | `sock.sendMessage(jid, { text })` | `client.sendText(chatId, text)` |
+| إرسال صورة | `sock.sendMessage(jid, { image: { url } })` | `client.sendImage(chatId, image)` |
+| استقبال الرسائل | `sock.ev.on('messages.upsert', handler)` | `client.onMessage(handler)` |
+| إنشاء مجموعة | `sock.groupCreate(subject, participants)` | `client.createGroup(name, contacts)` مع مفتاح ترخيص |
+
+في خطوة الاتصال والمصادقة، امسح رمز QR أثناء انتظار `create()` جاهزية الجلسة. في المرات التالية، يستخدم open-wa بيانات الدخول المحفوظة.
+
+تمرّر Baileys إلى معالج `messages.upsert` كائن حدث يحتوي على الرسائل في المصفوفة `messages`. اقرأ `event.messages` ومرّ على عناصرها واحدًا تلو الآخر. أما دالة الاستدعاء في مكتبة open-wa فتتلقى رسالة واحدة في كل مرة. ويشمل `messages.upsert` الرسائل التي أرسلها الحساب نفسه، بينما يتلقى `onMessage` الرسائل الواردة فقط. استخدم [`onAnyMessage`](/docs/reference/client/events#anymessage) إذا كان المعالج يسجّل الرسائل الصادرة أيضًا. راجع [معرّفات المحادثات](/docs/reference/client/chatids) و[نموذج الرسالة](/docs/concepts/data-models) قبل إعادة استخدام معرّفات المستلمين المحفوظة أو حقول الأحداث.
+
+## سلامة الحساب [#account-safety]
+
+يربط كل من Baileys وopen-wa حسابًا شخصيًا أو تجاريًا في جلسة واتساب ويب أو جلسة متعددة الأجهزة. قد يقيّد واتساب الحسابات بسبب الأتمتة غير الرسمية أو مخالفة شروط الاستخدام الأخرى. واجهة Cloud API من Meta هي القناة المدعومة رسميًا لمراسلة العملاء.
+
+## الأسئلة الشائعة [#faq]
+
+### هل open-wa مجاني؟ [#is-open-wa-free]
+
+تعمل معظم الميزات من دون مفتاح. ولا تحتاج أبدًا إلى مفتاح لإرسال رسائل عادية في محادثات قائمة. يغطي المفتاح المخصّص لكل رقم بدء محادثات جديدة وإرسال الرسائل التفاعلية والقصص والحالات وبعض عمليات الاستعلام والمكالمات. راجع [الميزات التي تتطلب ترخيصًا](/docs/licensing/licensed-features).
+
+### هل يمكنني استخدام open-wa من Python أو PHP؟ [#can-i-use-open-wa-from-python-or-php]
+
+نعم. أبقِ Easy API قيد التشغيل على خادمك واستدعِه من أي عميل HTTP. يوضّح [دليل إرسال الرسائل](/docs/guides/send-message-api) حقول الطلب.
+
+### هل يحتاج open-wa إلى Chrome؟ [#does-open-wa-need-chrome]
+
+يستخدم برنامج التشغيل الافتراضي Chrome أو Chromium، وتتضمن صورة Docker متصفح Chrome. راجع [برامج تشغيل المتصفح](/docs/concepts/create-client-and-drivers) للاطلاع على الخيارات الأخرى.
+
+### هل يمكنني تشغيل أكثر من رقم؟ [#can-i-run-more-than-one-number]
+
+نعم. خصّص لكل حساب معرّف جلسة مختلفًا. وإذا شغّلت عمليات Easy API منفصلة، فخصّص لكل حساب منفذًا ومفتاحًا مستقلين. راجع [الجلسات المتعددة](/docs/sessions/multiple-sessions).
+
+## المصادر [#sources]
+
+- [نظرة عامة على Baileys وبيئة التشغيل](https://baileys.wiki/introduction)
+- [مثال لاتصال Baileys والمصادقة والأحداث](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/Example/example.ts)
+- [إرسال الرسائل عبر Baileys](https://baileys.wiki/messaging/sending-messages)
+- [أنواع الرسائل التفاعلية في Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/src/Types/Message.ts)
+- [استدعاءات إدارة المجموعات في Baileys](https://baileys.wiki/features/groups)
+- [ترخيص MIT لمكتبة Baileys](https://github.com/WhiskeySockets/Baileys/blob/master/packages/baileys/LICENSE)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+تاريخ المراجعة 12 ديسمبر 2026.

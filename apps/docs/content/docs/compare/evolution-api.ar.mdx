@@ -1,0 +1,126 @@
+---
+title: "مقارنة open-wa وEvolution API"
+seoTitle: "مقارنة Evolution API وopen-wa لمراسلة واتساب | open-wa"
+description: "قارن موصّلَي Baileys وMeta في Evolution API بخدمة open-wa من حيث الاستضافة الذاتية للمراسلة وإشعارات الويب والجلسات والتراخيص."
+sourceHash: a3533e55792a5e4d8560a0d32e261253c32dbdad
+---
+
+# مقارنة open-wa وEvolution API
+
+يتيح لك open-wa ‏(openwa.dev) أتمتة حساب واتساب مرتبط. تضمّ حزمة npm باسم `@open-wa/wa-automate` مكتبة SDK لتطبيقات Node.js وخادم Easy API الذي تستضيفه بنفسك ويعمل عبر HTTP ويدعم إشعارات الويب (webhooks) وبروتوكول MCP.
+
+اختر Evolution API لإدارة عدة نُسخ تشغيل أو استخدام موصّلَي Baileys وMeta أو التكامل مع Typebot. واختر open-wa لربط رقم عبر واتساب ويب وتشغيله من تطبيقك أو من خادم منفصل.
+
+## كيف أربط open-wa بمنصة n8n؟ [#how-do-i-connect-open-wa-to-n8n]
+
+استورد [سير عمل open-wa في n8n](/docs/guides/n8n-whatsapp) لترى كيف تتولى عقدتا Webhook وHTTP Request معالجة الردّ. إذا كان سير العمل يعتمد على المسارات الخاصة بكل نسخة في Evolution، فإن الاستمرار في استخدام Evolution يوفّر عليك إعادة كتابة تلك الاستدعاءات.
+
+شغّل [Easy API في Docker](/docs/getting-started/docker) مع وحدة تخزين لحفظ بيانات الدخول، ثم امسح رمز QR. وجّه إضافة webhook إلى عنوان Webhook URL في n8n. اضبط عقدة الردّ على عنوان Easy API الذي يمكن لمنصة n8n الوصول إليه. أرسل `ping n8n` في المحادثة التي خصّصتها للاختبار وابحث عن الردّ `pong from n8n`.
+
+يمكنك إجراء طلب HTTP نفسه بأي لغة برمجة. بعد أن تصبح الجلسة جاهزة، ثبّت `requests` على الخادم الذي يشغّل Docker. ضع مفتاح API الخاص بالجلسة في `WA_API_KEY` ومعرّف مرسل الرسالة الواردة في `CHAT_ID`.
+
+```python
+import os
+import requests
+
+response = requests.post(
+    "http://127.0.0.1:8080/api/messages/sendText",
+    headers={"X-API-Key": os.environ["WA_API_KEY"]},
+    json={"to": os.environ["CHAT_ID"], "content": "pong from n8n"},
+    timeout=15,
+)
+response.raise_for_status()
+```
+
+يوضّح [مثال بوت Python](/docs/build/whatsapp-bot-python) كيفية قراءة معرّف المرسل من إشعار الويب.
+
+## نظرة سريعة [#at-a-glance]
+
+| وجه المقارنة | open-wa | Evolution API |
+| --- | --- | --- |
+| طريقة الاتصال | واتساب ويب في متصفح تتحكم فيه المكتبة | ‏Baileys عبر WebSocket أو Meta Cloud API |
+| اللغة وبيئة التشغيل | مكتبة Node.js أو أي عميل HTTP | TypeScript على Node.js |
+| هل يشغّل متصفحًا؟ | نعم | لا عند استخدام Baileys أو Cloud API |
+| الاستضافة الذاتية | نعم | نعم، تستضيف خادم Evolution |
+| واجهة HTTP/REST | Easy API | واجهة REST مدمجة |
+| إشعارات الويب والأحداث | مستمعات SDK وتدفّق الأحداث وإضافة webhook | إشعارات ويب وتكاملات لمعالجة الأحداث |
+| الجلسات المتعددة | لكل جلسة اسم وبيانات دخول مستقلة | لكل نسخة تشغيل اسم ومسارات خاصة بها |
+| دعم وكلاء الذكاء الاصطناعي وبروتوكول MCP | ‏Easy API MCP وMCP Events | تكاملات للبوتات مثل Dify وOpenAI |
+| الرسائل التفاعلية (الأزرار والقوائم) | تتطلب الأزرار والقوائم ترخيصًا | نقاط نهاية للأزرار والقوائم. يختلف سلوكها باختلاف الموصّل. |
+| الترخيص | Hippocratic + Do Not Harm 1.1 | ‏Apache 2.0 مع شروط إضافية |
+| التكلفة | تكلفة الاستضافة الذاتية ومفتاح مدفوع اختياري لكل رقم | خطة Community مجانية للاستضافة الذاتية. قد تسري شروط تجارية أو رسوم Meta. |
+
+## متى تكون Evolution API الخيار الأنسب؟ [#when-evolution-api-is-the-better-choice]
+
+- اختر Evolution API إذا أردت إدارة عدة حسابات عبر خدمة REST واحدة وتحديد نسخة التشغيل في كل طلب.
+- استخدم موصّل Baileys إذا أردت تشغيل جلسات لأجهزة مرتبطة من دون تشغيل متصفح.
+- استخدم موصّل Meta إذا أردت طبقة تكامل مشتركة تجمع بين المراسلة التجارية الرسمية عبر Cloud API وقنوات أخرى.
+- اختر Evolution API إذا كان سير العمل يعتمد على تكاملاتها مع Typebot أو Chatwoot أو RabbitMQ. يوفّر المشروع أيضًا توثيقًا باللغة البرتغالية.
+- راجع ترخيص المستودع إذا كنت توزّع منتجًا مبنيًا على Evolution API. يفرض الترخيص شروطًا تخصّ الإشعارات والعلامة التجارية تضاف إلى نص ترخيص Apache 2.0.
+
+يذكر توثيق Evolution أن تفعيل خطة Community مجاني في الإصدار 2.4.0 من Evolution API والإصدارات اللاحقة. راجع تعليمات الإعداد الخاصة بالإصدار الذي تنوي نشره.
+
+## متى يكون open-wa الخيار الأنسب؟ [#when-open-wa-fits-better]
+
+- اختر open-wa إذا احتاج البوت إلى تضمين مكتبة Node.js تعتمد على متصفح ومعالجة الرسائل الواردة عبر دالة استدعاء في العميل.
+- استخدم [Easy API](/docs/getting-started/easy-api) إذا احتاجت خدمة منفصلة إلى توثيق دوال HTTP ولوحة تحكّم لحساب مرتبط.
+- فعّل [MCP](/docs/guides/mcp) إذا احتاج عميل متصل إلى اكتشاف أدوات الجلسة المتاحة. واستخدم [MCP Events](/docs/guides/mcp-events) لمتابعة المحادثات.
+- شغّل عمليات Easy API منفصلة إذا أردت إعادة تشغيل حساب مرتبط بصورة مستقلة أو تخصيص بيانات اعتماد API له.
+
+## الانتقال من Evolution API إلى open-wa [#moving-from-evolution-api-to-open-wa]
+
+يوضّح الجدول الاستدعاءات المتقابلة عند استخدام موصّل Baileys. إذا كانت نسختك تستخدم Meta Cloud API، فراجع [مقارنة open-wa وMeta Cloud API](/docs/compare/cloud-api) لمعرفة الفروق في إعداد الحساب والمراسلة.
+
+| العملية | Evolution API v2 | open-wa Easy API |
+| --- | --- | --- |
+| الاتصال والمصادقة | استخدم `POST /instance/create` مع `WHATSAPP-BAILEYS` ثم `GET /instance/connect/{instance}` للربط | شغّل Easy API باسم جلسة محدد وامسح رمز QR الخاص بها |
+| إرسال نص | `POST /message/sendText/{instance}` | `POST /api/messages/sendText` |
+| إرسال وسائط | `POST /message/sendMedia/{instance}` | `POST /api/messages/sendFile` |
+| استقبال الرسائل | `POST /webhook/set/{instance}` مع `MESSAGES_UPSERT` | اضبط إضافة webhook لاستقبال `message.received` |
+| إنشاء مجموعة | `POST /group/create/{instance}` | `POST /api/groups/create` مع مفتاح ترخيص |
+
+إذا كنت تستدعي عدة نُسخ من Evolution من خدمة واحدة، فخصّص لكل نسخة عنوانًا أساسيًا ومفتاحًا لواجهة open-wa. عدّل جسم طلب إرسال النص ليستخدم `to` و`content`. واضبط المشترك في الأحداث ليقرأ الرسالة الواردة من `payload.message`.
+
+## سلامة الحساب [#account-safety]
+
+يربط كل من open-wa وموصّل Baileys في Evolution API حسابًا شخصيًا أو تجاريًا عبر نظام واتساب للأجهزة المتعددة. قد يقيّد واتساب الحسابات بسبب الأتمتة غير الرسمية أو مخالفة شروط الاستخدام الأخرى. القناة الرسمية هي Cloud API من Meta، وهي متاحة أيضًا عبر موصّل Meta في Evolution API.
+
+## الأسئلة الشائعة [#faq]
+
+### هل يمكن استخدام open-wa بديلًا عن Evolution API مع عملاء REST؟ [#is-open-wa-an-evolution-api-alternative-for-rest-clients]
+
+نعم. تتيح [Easy API](/docs/getting-started/easy-api) دوال HTTP للتحكم في جلسة تعمل عبر متصفح، وتقدّم توثيق الواجهة من الخادم نفسه.
+
+### هل يمكنني الاحتفاظ بخدمة استقبال إشعارات الويب التي أستخدمها مع Evolution API؟ [#can-i-keep-my-evolution-api-webhook-receiver]
+
+نعم، إذا حدّثتها لتتعامل مع أسماء الأحداث وبنية البيانات في open-wa. راجع [دليل إشعارات الويب](/docs/guides/receive-webhooks) للاطلاع على إعدادات الإضافة ومثال لجسم الطلب.
+
+### هل يمكنني إرسال نص من دون ترخيص؟ [#can-i-send-text-without-a-license]
+
+يمكنك إرسال نص عادي في محادثة قائمة من دون مفتاح. لبدء محادثة جديدة، استخدم مفتاحًا مخصّصًا للرقم المرتبط. راجع [الميزات التي تتطلب ترخيصًا](/docs/licensing/licensed-features).
+
+### كيف أوجّه الطلبات إلى عدة حسابات في open-wa؟ [#how-do-i-route-requests-to-several-open-wa-accounts]
+
+خصّص معرّف جلسة لكل حساب. إذا كنت تشغّل عمليات Easy API منفصلة، فخصّص أيضًا منفذًا ومفتاح API لكل حساب. راجع [الجلسات المتعددة](/docs/sessions/multiple-sessions).
+
+## المصادر [#sources]
+
+- [مستودع Evolution API ونظرة عامة على الموصّلات والتكاملات](https://github.com/evolution-foundation/evolution-api)
+- [توثيق Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/)
+- [تفعيل خطة Community من Evolution Foundation والإصدارات المشمولة](https://docs.evolutionfoundation.com.br/licensing)
+- [أحداث إشعارات الويب في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/configuration/webhooks)
+- [إنشاء نسخة تشغيل في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-instance)
+- [ربط نسخة تشغيل في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/connect-instance)
+- [نقطة نهاية إرسال النصوص في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-text-message)
+- [نقطة نهاية إرسال الوسائط في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-media-message)
+- [إنشاء المجموعات في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/create-group)
+- [نقطة نهاية إعداد إشعارات الويب في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/set-webhook)
+- [نقطة نهاية الأزرار في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-buttons)
+- [نقطة نهاية القوائم في Evolution API](https://docs.evolutionfoundation.com.br/evolution-api/send-list)
+- [ترخيص Evolution API والشروط الإضافية](https://github.com/evolution-foundation/evolution-api/blob/main/LICENSE)
+- [موصّل Baileys ومعالجة الرسائل في Evolution API](https://github.com/evolution-foundation/evolution-api/blob/main/src/api/integrations/channel/whatsapp/whatsapp.baileys.service.ts)
+- [شروط خدمة واتساب](https://www.whatsapp.com/legal/terms-of-service)
+- [منصة واتساب للأعمال من Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+- [أسعار منصة Meta](https://whatsappbusiness.com/products/platform-pricing/)
+
+تاريخ المراجعة 12 ديسمبر 2026.
