@@ -1,0 +1,93 @@
+---
+title: "الجلسات المتعددة"
+description: "شغّل عدة حسابات واتساب معًا، ولكل حساب بيانات دخول ومنفذ ومفتاح API خاص به."
+sourceHash: f2a028dbc0e2cd370063d7f5ac4c9a51b967296a
+---
+
+# الجلسات المتعددة
+
+خصّص لكل حساب واتساب معرّف `sessionId` فريدًا. تُحفظ بيانات الدخول لكل حساب في ملف مستقل اسمه `<sessionId>.data.json`. إذا شغّلت كل جلسة في عملية Easy API مستقلة، فخصّص لها أيضًا منفذًا ومفتاح API فريدين. يشرح [دليل البدء السريع مع Easy API](/docs/getting-started/easy-api) خطوات التثبيت وإعداد مفتاح API. راجع [دليل Docker](/docs/getting-started/docker) إذا كانت كل جلسة تحتاج إلى وحدة تخزين دائمة خاصة بها.
+
+## عملية مستقلة لكل جلسة [#one-process-per-session]
+
+عند فصل العمليات، يقتصر أثر أعطال المتصفح وعمليات إعادة التشغيل على حساب واحد، وتبقى بيانات اعتماد API لكل حساب منفصلة. خصّص منفذًا لكل عملية، واضبط أولًا قيمتين مختلفتين للمتغيرين `SALES_API_KEY` و`SUPPORT_API_KEY` في مخزن الأسرار أو في بيئة سطر الأوامر.
+
+```bash
+npx @open-wa/wa-automate \
+  --session-id sales --port 8081 --api-key "$SALES_API_KEY"
+
+npx @open-wa/wa-automate \
+  --session-id support --port 8082 --api-key "$SUPPORT_API_KEY"
+```
+
+تستمع العمليتان على المضيف الافتراضي `localhost`.
+
+أبقِ عمليات API على واجهة الاتصال المحلي أو داخل شبكة خاصة. اضبط الوكيل العكسي ليستخدم بيانات اعتماد مستقلة عند الاتصال بخادم كل جلسة. لا يتطلّب المسار `/health` مصادقة وقد تتضمّن استجابته رمز QR أو بيانات تشخيصية، لذا لا تُتِح الوصول إليه عبر وكيل عام. راجع [الأمان والنشر](/docs/operations/security-and-deployment).
+
+## تشغيل الجلسات في عملية Node.js واحدة [#one-nodejs-process]
+
+عند استخدام المكتبة، استدعِ `create()` مرة لكل حساب، واحتفظ بكل عميل، ثم أوقف جميع العملاء عند إيقاف التطبيق.
+
+```ts
+import { create } from '@open-wa/wa-automate';
+
+const sessions = new Map();
+
+for (const sessionId of ['sales', 'support']) {
+  const client = await create({
+    sessionId,
+    sessionDataPath: `./private/sessions/`,
+  });
+  sessions.set(sessionId, client);
+}
+
+process.once('SIGTERM', async () => {
+  await Promise.all([...sessions.values()].map(client => client.stop('SIGTERM')));
+});
+```
+
+تنتظر `create()` حتى تصبح كل جلسة جاهزة، لذا اربط الحساب الأول حتى يظهر رمز QR للحساب الثاني. تشغّل كل جلسة متصفحًا مستقلًا، فيزداد استهلاك الذاكرة مع عدد الحسابات. إذا توقّفت العملية، توقّفت معها جميع جلساتها. راقب هذه الجلسات واستعدها معًا، أو شغّل كل جلسة في عملية مستقلة إذا أردت أن تظل متاحة عند توقّف الجلسات الأخرى.
+
+## توجيه الطلبات إلى الجلسة المقصودة [#route-requests-to-the-intended-session]
+
+احتفظ في تطبيقك بعنوان خادم كل جلسة ومفتاحها. استخدم مفتاح الجلسة للمصادقة عند إرسال الطلب إلى خادمها. ارفض أسماء الجلسات غير المعروفة قبل تمرير أي طلب.
+
+| الجلسة | عنوان خادم API المحلي | مصدر مفتاح API |
+| --- | --- | --- |
+| `sales` | `http://localhost:8081` | `SALES_API_KEY` |
+| `support` | `http://localhost:8082` | `SUPPORT_API_KEY` |
+
+على سبيل المثال، يمكنك تمرير طلب موجّه إلى `sales` إلى مسار الدالة في عملية API الخاصة بهذه الجلسة.
+
+```ts
+const salesApiKey = Bun.env.SALES_API_KEY;
+if (!salesApiKey) {
+  throw new Error('Set SALES_API_KEY before sending requests');
+}
+
+const response = await fetch('http://localhost:8081/api/messages/sendText', {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    'x-api-key': salesApiKey,
+  },
+  body: JSON.stringify({
+    to: '447700900000@c.us',
+    content: 'Your update is ready.',
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`The sales session returned ${response.status}`);
+}
+```
+
+يحدّد عقد الدالة البنية الدقيقة للمدخلات. راجع [مرجع `sendText`](/docs/reference/client/messages#sendtext). تأكّد من أن منح المستخدم صلاحية الوصول إلى جلسة لا يمنحه تلقائيًا صلاحية الإرسال من جلسة أخرى.
+
+## استعادة الجلسات وتقدير السعة [#recovery-and-capacity]
+
+راقب كل عملية Easy API على حدة. بعد بدء التشغيل أو إعادة التشغيل، انتظر حتى تُعيد `/health` القيمتين `connected: true` و`session.ready: true`. استجابة المنفذ تعني فقط أن خادم HTTP يعمل. احتفظ بمعرّف كل جلسة وملفها ومفتاح API وسجلّاتها وسياسة إعادة تشغيلها معًا حتى تتمكن من استعادة حساب من دون تغيير حساب آخر.
+
+يعتمد عدد الجلسات التي يستوعبها الخادم على استهلاك المتصفحات للذاكرة، واستخدام المعالج، ومعالجة الوسائط، واتصالات الشبكة، وعدد محاولات إعادة الاتصال المتزامنة. لا يوجد عدد آمن ثابت. قِس الحمل على الخادم الذي ستستخدمه قبل إضافة جلسات أخرى. لإدارة العمليات، استخدم مدير الخدمات في منصّتك أو بيئة تشغيل الحاويات.
+
+راجع [تسجيل الدخول وحفظ الجلسة](/docs/sessions/authentication) لمعرفة مكان حفظ بيانات الدخول، و[الإعدادات وسطر الأوامر](/docs/guides/configuration-and-cli) للاطلاع على خيارات التشغيل.

@@ -1,0 +1,153 @@
+---
+title: "أحداث الجلسة"
+description: "تابع بدء الجلسة واستجب لأحداث دورة حياتها واستخدم ناقل أحداث واحدًا في عدة ملفات."
+sourceHash: 72db4e76378ff39855e5d1f76ec5b81c079c98f9
+---
+
+# أحداث الجلسة
+
+استخدم `ev` عندما تحتاج إلى مشاركة أداة التعامل مع الأحداث بين عدة ملفات أو متابعة المصادقة قبل عودة الدالة `create()`. تشترك جميع الملفات التي تستورد `ev` في باعث الأحداث نفسه داخل العملية الحالية. استخدم `client.events` لتلقّي الأحداث الأصلية من عميل واحد.
+
+## متابعة أحداث بدء التشغيل [#observe-startup-events]
+
+سجّل مستمع الأحداث قبل بدء الجلسة.
+
+```ts
+import { create, ev } from '@open-wa/wa-automate';
+
+ev.on('client.ready', (_event, sessionId) => {
+  console.log(`Session ${sessionId} is ready`);
+});
+
+const client = await create({ sessionId: 'support' });
+```
+
+ينطلق الحدث `client.ready` عندما تصبح الجلسة قادرة على الإرسال. عند استخدام Easy API، انتظر حتى تُعيد `/health` القيمتين `connected: true` و`session.ready: true` قبل الإرسال. راجع [التأكد من جاهزية الجلسة](/docs/sessions/authentication#check-that-the-session-is-ready).
+
+تُمرّر الأحداث الأصلية بيانات الحدث الأساسية في الوسيط الأول. يحدّد الوسيط الثاني الجلسة ويحتوي الثالث على اسم الحدث.
+
+```ts
+ev.on('session.connection.disconnected', (event, sessionId) => {
+  console.warn(`Session ${sessionId} disconnected`, event.details?.reason);
+});
+```
+
+## مشاركة أحداث التطبيق بين الملفات [#share-application-events-between-files]
+
+سجّل مستمعًا في ملف `jobs.ts`.
+
+```ts
+import { ev } from '@open-wa/wa-automate';
+
+ev.on('app.job.finished', ({ jobId }) => {
+  console.log('Finished:', jobId);
+});
+```
+
+في ملف `index.ts`، حمّل تلك الوحدة قبل إطلاق الحدث.
+
+```ts
+import './jobs';
+import { ev } from '@open-wa/wa-automate';
+
+ev.emit('app.job.finished', { jobId: 'daily-summary' });
+```
+
+شغّل `bun index.ts`. ستظهر النتيجة `Finished: daily-summary`. تستدعي `emit()` المستمعين فورًا داخل العملية نفسها. لا تحفظ الأحداث ولا تعيد إرسالها إلى الوحدات التي تشترك لاحقًا. استخدم `await ev.emitAsync(...)` إذا احتاج تطبيقك إلى انتظار اكتمال عمل المستمعين غير المتزامنين.
+
+## الاشتراك بأنماط المطابقة في الإصدار الرابع [#use-v4-wildcard-subscriptions]
+
+يطابق `*` مقطعًا واحدًا من اسم الحدث، ويطابق `**` صفرًا أو أكثر من المقاطع. يمكن وضع رموز المطابقة في بداية النمط أو نهايته، كما في `qr.**` و`**.support`.
+
+تتّبع الأسماء البديلة المدعومة لمستمعي الرسائل والحالة الصيغة `<listener>.<sessionId>.<instanceId>` وتستخدم غلاف البيانات المعتاد.
+
+```ts
+ev.on('onAck.**', ({ sessionId, data: message }) => {
+  console.log(sessionId, message.id, message.ack);
+});
+
+ev.on('onMessage.support.**', ({ data: message }) => {
+  console.log('Incoming message:', message.id);
+});
+```
+
+يضم الغلاف الحقول `{ ts, sessionId, id, event, data }`. يعرّف `id` الحدث، ويعرّف `data.id` الرسالة. تتوفر أسماء بديلة لكل من `onMessage` و`onAnyMessage` و`onAck` و`onPollVote` و`onEvent` و`onEventResponse` و`onStateChanged` و`onLogout` و`onInteractiveResponse` و`onFormResponse`. لا يضيف الاسم البديل مستمعًا يفتقر إليه الإصدار الخامس. راجع [دليل الانتقال](/docs/upgrading/migrating-to-v5#known-gaps) لمعرفة المستمعين غير المدعومين.
+
+القيمة الافتراضية للخيار `eventMode` هي `true`. اضبطه على `false` في `create()` لتعطيل إنشاء الأسماء البديلة للمستمعين تلقائيًا. تظل أحداث دورة الحياة الأصلية وأحداث تطبيقك متاحة. يتلقى الاشتراك بالنمط `**` الأحداث الأصلية وأسماءها البديلة معًا، لذا استخدم أسلوب تسمية واحدًا لمعالجة كل رسالة مرة واحدة.
+
+## المصادقة وبيانات الجلسة [#authentication-and-session-data]
+
+تتّبع الأسماء البديلة لأحداث دورة الحياة الصيغة `<namespace>.<sessionId>` وتستدعي المستمعين بالوسائط `(data, sessionId, namespace)`.
+
+| النمط | الوسيط الأول |
+| --- | --- |
+| `qr.**` | سلسلة الربط التي تستخدمها أداة عرض رمز QR. |
+| `linkCode.**` | رمز الربط الذي جرى إنشاؤه. |
+| `sessionData.**` | كائن الجلسة المدمج والمشفّر بعد قبول وحدة التخزين الدائمة عملية الحفظ. |
+| `sessionDataBase64.**` | بيانات JSON للجلسة المدمجة نفسها بترميز base64. |
+
+يحتوي كائن الجلسة على قيمتَي `auth` و`data` المشفّرتين، ولا يعيد إنشاء حقول الرموز المميّزة التي كان يستخدمها الإصدار الرابع. لا تتضمن هذه الأحداث مفاتيح التشفير المخصّصة. أبقِ بيانات الربط والجلسة داخل تطبيق خاص. لا ترسلها مطلقًا إلى السجلّات المشتركة أو أدوات التحليلات أو نقاط النهاية العامة.
+
+عند استخدام أسماء الأحداث الأصلية، ينطلق الحدث `launch.auth.qr.generated` عند إنشاء رمز QR وتجد القيمة في `event.details.qr`. وعند إنشاء رمز الربط، ينطلق الحدث `launch.auth.linkCode.generated` وتجد القيمة في `event.details.linkCode`. راجع [الربط باستخدام رمز](/docs/sessions/link-code) و[مرجع الأحداث](/docs/reference/events) لمعرفة تفاصيل العمليتين.
+
+## إلغاء الاشتراك [#remove-a-subscription]
+
+احتفظ بمرجع دالة رد النداء حتى تتمكن من إزالة المستمع الخاص بك وحده.
+
+```ts
+const onFinished = ({ jobId }: { jobId: string }) => {
+  console.log('Finished:', jobId);
+};
+
+ev.on('app.job.finished', onFinished);
+ev.off('app.job.finished', onFinished);
+```
+
+تلغي `once()` اشتراكها بعد أول حدث مطابق. عند إيقاف عميل، ينقطع اتصال تمرير الأحداث الخاص بجلسته. تظل الجلسات الأخرى والمستمعون الذين سجّلتهم الملفات الأخرى قيد العمل.
+
+### استخدام نطاق في Effect [#use-an-effect-scope]
+
+إذا كان تطبيقك يستخدم Effect، تدير `onGlobalEvent()` الاشتراك ضمن نطاقها الحالي وتلغيه تلقائيًا عند إغلاق النطاق.
+
+```ts
+import { Effect } from 'effect';
+import { ev, onGlobalEvent } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  yield* onGlobalEvent('app.job.finished', ({ jobId }) => {
+    console.log('Finished:', jobId);
+  });
+
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+})));
+
+// The scoped listener has now been removed.
+```
+
+تستخدم هذه الدالة المساعدة باعث الأحداث المتزامن نفسه. لا تُنشئ قائمة انتظار أو وحدة تنفيذ خفيفة (fiber) لكل رسالة. يتوقف تمرير أحداث الجلسة بعد إيقاف التشغيل أو فشل بدء التشغيل. راجع [نطاقات Effect](https://effect.website/docs/resource-management/scope/) لفهم كيفية إدارة عمر الموارد.
+
+### انتظار مستمعي Effect [#await-effect-listeners]
+
+يمكن أن يُعيد المستمع كائن Promise أو Effect. تظل `emit()` تستدعي المستمعين العاديين بشكل متزامن، بينما يُنفّذ عمل Effect وPromise ضمن نطاق باعث الأحداث. تنتظر `emitAsync()` اكتمال عمل المستمعين وتُعيد النتائج بترتيب المستمعين. استخدم `yield* ev.emitEffect(name, ...args)` داخل Effect للانتظار من دون بدء بيئة تشغيل جذرية أخرى. تقاطع `ev.onScoped()` و`ev.onAnyScoped()` أيضًا العمل الجاري للمستمعين عند إغلاق النطاق.
+
+### متابعة الأحداث عبر PubSub [#observe-through-pubsub]
+
+توفّر `ev.pubsub()` كائن PubSub أصليًا من Effect للمراقبين الذين يتلقّون الأحداث عبر قائمة انتظار. توفّر `ev.subscribe()` اشتراكًا مرتبطًا بنطاق، وتوفّر `ev.stream()` تدفّقًا من نوع Stream للتصفية أو التجميع في دفعات أو المعالجة بالتتابع. تحتفظ دوال رد النداء العادية بسلوكها المتزامن.
+
+```ts
+import { Effect, PubSub } from 'effect';
+import { ev } from '@open-wa/wa-automate';
+
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const subscription = yield* ev.subscribe();
+  ev.emit('app.job.finished', { jobId: 'daily-summary' });
+  const { event, args } = yield* PubSub.take(subscription);
+  console.log(event, args[0]);
+})));
+```
+
+تحتوي الحزم في قائمة الانتظار على `{ event, args }`، فتحتفظ بجميع وسائط دالة رد النداء، بما فيها البيانات الوصفية للجلسة. يُنشأ مركز التوزيع الافتراضي عند أول استخدام. لا يعيد بث الأحداث السابقة، ويحتفظ بالأحداث المعلّقة للمشتركين النشطين من دون حدّ لاستهلاك الذاكرة. إذا كنت تفضّل الاحتفاظ بأحدث الأحداث على تراكم الأحداث المعلّقة، فحدّد سياسة بسعة محدودة عند أول استخدام، مثل `ev.pubsub({ strategy: 'sliding', capacity: 256 })`. قد تفقد بعض الأحداث عند استخدام سياسة إسقاط الأحداث الجديدة أو إزاحة الأحداث القديمة. يعرض `pubsubStatus` محاولات النشر التي رُفضت عند بث الأحداث.
+
+تصل الأحداث التي تطلقها دوال الباعث إلى دوال رد النداء والمراقبين الذين يستخدمون قائمة الانتظار. أما النشر مباشرة عبر `PubSub.publish(ev.pubsub(), packet)` فيصل إلى مراقبي قائمة الانتظار وحدهم. تنتظر `emitAsync()` نتائج دوال رد النداء، لذا يحدّد كل مستهلك لقائمة الانتظار سياسة إكمال العمل وإعادة المحاولة الخاصة به. ينتهي الاشتراك بانتهاء نطاق Effect المرتبط به. يوقف إغلاق عميل واحد تمرير أحداثه من دون إلغاء الاشتراكات العامة للجلسات الأخرى.
+
+للاطلاع على أمثلة كاملة ومستقلة ومعرفة كيفية تحرير موارد المستهلكين، اقرأ [استهلاك الأحداث باستخدام Effect](/docs/guides/effect-event-streams). يوضّح [مرجع HyperEmitter](/docs/reference/hyperemitter) الدوال وخيارات التخزين المؤقت والعدّادات بالتفصيل.
