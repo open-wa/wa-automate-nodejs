@@ -1,0 +1,25 @@
+{
+  "title": "الإضافات",
+  "icon": "Puzzle",
+  "defaultOpen": false,
+  "pages": [
+    "---ابدأ هنا---",
+    "getting-started",
+    "security-model",
+    "reference-plugin-walkthrough",
+    "---أمثلة---",
+    "example-dictation",
+    "example-moderation",
+    "---المرجع---",
+    "plugin-input",
+    "hooks-reference",
+    "plugin-client",
+    "---موضوعات متقدمة---",
+    "dashboard-pages",
+    "hono-routes",
+    "ai-tools",
+    "external-api-patterns",
+    "---النشر---",
+    "publishing"
+  ]
+}

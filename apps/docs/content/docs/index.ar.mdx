@@ -7,27 +7,36 @@ sourceHash: f8dc00ea4a83cb449cfea998d890afae265a37c6
 
 # open-wa
 
-شغّل واجهة واتساب على خادمك باستخدام حزمة [`@open-wa/wa-automate`](https://www.npmjs.com/package/@open-wa/wa-automate). راجع [موقع المشروع](https://openwa.dev) أو [الكود على GitHub](https://github.com/open-wa/wa-automate-nodejs).
+يوفّر open-wa واجهة برمجة لتطبيق واتساب تستضيفها على خادمك ومكتبة لتطبيقات Node.js. اربط حساب واتساب عاديًا، ثم أرسل الرسائل واستقبلها عبر HTTP أو من داخل تطبيقك. ثبّت حزمة [`@open-wa/wa-automate`](https://www.npmjs.com/package/@open-wa/wa-automate). راجع [موقع المشروع](https://openwa.dev) أو [الكود على GitHub](https://github.com/open-wa/wa-automate-nodejs).
 
 ```bash
 npm init @open-wa@latest my-bot
 ```
 
-اختر **Easy API** لإرسال طلبات HTTP أو **SDK** لتشغيل البوت داخل تطبيق Node.js. يشرح [دليل البدء السريع](/docs/getting-started/quickstart) طريقة ربط الحساب. تحتاج إلى Node.js 22.21.1 أو أحدث وهاتف عليه واتساب.
+اختر **Easy API** لإرسال طلبات HTTP من أي لغة برمجة أو **SDK** لكتابة البوت بلغة JavaScript في Node.js. يشرح [دليل البدء السريع](/docs/getting-started/quickstart) الخطوات من تنفيذ الأمر السابق حتى إرسال رسالتك الأولى. تحتاج إلى Node.js 22.21.1 أو أحدث وهاتف عليه واتساب.
 
 ## أمثلة عملية [#what-you-can-build]
 
 - [إرسال رمز تحقق](/docs/build/send-otp) لعميل طلبه.
-- [تأكيد حجز بالأزرار](/docs/build/booking-confirmation) وإرسال تذكير بالموعد.
-- [إنشاء بوت للدعم](/docs/build/support-bot) يحوّل المحادثة إلى موظف عند الحاجة.
-- [الرد من تطبيق Python](/docs/build/whatsapp-bot-python) عبر Flask.
-- [تمرير الرسائل](/docs/guides/receive-webhooks) إلى خادمك أو نظام خدمة العملاء.
+- [تأكيد حجز بالأزرار](/docs/build/booking-confirmation) ومعالجة الرد وإرسال تذكير قبل الموعد.
+- [إنشاء بوت للدعم](/docs/build/support-bot) يجيب عن الأسئلة الشائعة ويحوّل المحادثة إلى موظف عند الحاجة.
+- [الرد من تطبيق Python](/docs/build/whatsapp-bot-python) عبر نقطة استقبال webhook في Flask.
+- [تمرير الرسائل](/docs/guides/receive-webhooks) إلى خادمك أو نظام إدارة علاقات العملاء أو مكتب الدعم.
 
 ## أقسام التوثيق [#how-these-docs-are-organised]
 
-ابدأ بقسم [الوصفات البرمجية](/docs/build) للأمثلة الكاملة. راجع أدلة الإعداد والجلسات والتكاملات ومرجع الدوال، ثم راجع [ملاحظات الإصدارات](https://github.com/open-wa/wa-automate-nodejs/releases) عند الترقية.
+- **[الوصفات البرمجية](/docs/build)** أمثلة كاملة لتنفيذ المهام الشائعة.
+- **الخطوات الأولى** دليل البدء السريع وEasy API وSDK وDocker وتسجيل الدخول برمز ربط.
+- **الأدلة** إرسال الرسائل واستقبالها والتكامل مع الخدمات وضبط الإعدادات.
+- **الجلسات وتسجيل الدخول** رموز QR ورموز الربط وأحداث الجلسة واستعادتها.
+- **المفاهيم** آلية عمل الجلسة والحزم والمصطلحات.
+- **الإضافات** توسيع إمكانات الجلسة أثناء تشغيلها باستخدام الكود الخاص بك.
+- **مرجع API** جميع الدوال مع أمثلة باستخدام SDK وSocketClient وHTTP.
+- **التشغيل والصيانة** قائمة التحضير للنشر والأمان وحدود الاستخدام والأخطاء.
+- **التراخيص** الميزات التي تتطلب مفتاح ترخيص.
+- **الترقية** الانتقال من الإصدار الرابع و[ملاحظات الإصدارات على GitHub](https://github.com/open-wa/wa-automate-nodejs/releases).
 
-للاتصال بجلسة على جهاز آخر استخدم [SocketClient](/docs/guides/socket-client) أو [وكيل جلسات Cloudflare](/docs/guides/cf-proxy).
+إذا كانت الجلسة تعمل على جهاز آخر، فاستخدم [SocketClient](/docs/guides/socket-client) من تطبيق Node.js أو اتصل بها عبر [وكيل جلسات Cloudflare](/docs/guides/cf-proxy) من دون فتح منفذ.
 
 ## قبل البدء [#before-you-start]
 

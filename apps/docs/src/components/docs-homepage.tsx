@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BellRing,
   CalendarCheck,
@@ -28,6 +29,9 @@ const jobs = [
 ] as const;
 
 const arabicJobs = [
+  { href: DOCS_PATHS.supportBot, icon: Headset },
+  { href: DOCS_PATHS.bookingConfirmation, icon: CalendarCheck },
+  { href: DOCS_PATHS.goToProduction, icon: Rocket },
   { href: '/docs/tools/sound-sticker-studio', icon: BellRing },
   { href: '/docs/build/sound-sticker-reply', icon: Inbox },
   { href: '/docs/build/send-voice-note', icon: Headset },
@@ -36,8 +40,7 @@ const arabicJobs = [
   { href: '/docs/tools/voice-note-converter', icon: Rocket },
 ];
 
-const lookups = [
-  DOCS_PATHS.referenceClient,
+const sharedLookups = [
   DOCS_PATHS.sendMessage,
   DOCS_PATHS.webhooks,
   DOCS_PATHS.sessions,
@@ -55,7 +58,7 @@ type HubCopy = {
   jobs: Array<[string, string]>;
   choice: (easyApi: string, sdk: string) => React.ReactNode;
   lookupsLabel: string;
-  /** One label per entry in `lookups`, in order. */
+  /** The reference label followed by one label per shared lookup. */
   lookups: string[];
   licenseTitle: string;
   licenseText: string;
@@ -98,6 +101,9 @@ const COPY: Record<Locale, HubCopy> = {
     source: 'الكود على GitHub',
     jobsTitle: 'ماذا تريد أن تبني؟',
     jobs: [
+      ['إنشاء بوت للدعم', 'أجب عن الأسئلة الشائعة وحوّل المحادثة إلى موظف عند الحاجة.'],
+      ['تأكيد حجز', 'أرسل بطاقة تتيح للعميل تأكيد الموعد أو تغييره.'],
+      ['تشغيل المشروع على خادمك', 'شغّل المشروع في Docker وأمّن واجهة API وراقب الجلسات.'],
       ['إنشاء ملصق بصوت', 'اجمع صورة أو فيديو مع تسجيل قصير في المتصفح.'],
       ['الرد التلقائي بملصق', 'أرسل ملصقًا عندما يطلبه العميل في محادثة خاصة.'],
       ['إرسال رسالة صوتية', 'حوّل تسجيل MP3 إلى رسالة صوتية في واتساب.'],
@@ -228,7 +234,10 @@ function CopyCommand({ command, locale }: { command: string; locale: Locale }) {
 export function DocsHomepage() {
   const locale = useLocale();
   const copy = COPY[locale];
+  const NextArrow = locale === 'ar' ? ArrowLeft : ArrowRight;
   const link = (path: string) => localizePath(path, locale);
+  // The client reference is generated in English. Start Arabic readers on the translated overview.
+  const reference = locale === 'ar' ? '/docs/reference' : DOCS_PATHS.referenceClient;
 
   return (
     <div className="docs-hub">
@@ -239,7 +248,7 @@ export function DocsHomepage() {
           <CopyCommand command={CREATE_COMMAND} locale={locale} />
           <p className="docs-hub-next">
             <a href={link(DOCS_PATHS.quickstart)}>
-              {copy.quickstart} <ArrowRight size={15} aria-hidden="true" />
+              {copy.quickstart} <NextArrow size={15} aria-hidden="true" />
             </a>
             <a href={DOCS_PATHS.releases} className="docs-hub-version">
               v{CURRENT_VERSION}
@@ -273,12 +282,19 @@ export function DocsHomepage() {
       </section>
 
       <nav className="docs-hub-lookups" aria-label={copy.lookupsLabel}>
-        {lookups.map((href, index) => (
+        {[reference, ...sharedLookups].map((href, index) => (
           <a key={href} href={link(href)}>
             {copy.lookups[index]}
-            <ArrowRight size={14} aria-hidden="true" />
+            <NextArrow size={14} aria-hidden="true" />
           </a>
         ))}
+        {locale === 'ar' && (
+          <>
+            <a href={link('/docs/compare')}>مقارنة المكتبات وواجهات API <NextArrow size={14} aria-hidden="true" /></a>
+            <a href={link('/docs/plugins/getting-started')}>إنشاء إضافة <NextArrow size={14} aria-hidden="true" /></a>
+            <a href={link('/docs/upgrading/migrating-to-v5')}>الترقية إلى الإصدار الخامس <NextArrow size={14} aria-hidden="true" /></a>
+          </>
+        )}
       </nav>
 
       <aside className="docs-hub-license">
@@ -288,7 +304,7 @@ export function DocsHomepage() {
           <p>{copy.licenseText}</p>
         </div>
         <a href={link(DOCS_PATHS.pricing)}>
-          {copy.licenseLink} <ArrowRight size={16} aria-hidden="true" />
+          {copy.licenseLink} <NextArrow size={16} aria-hidden="true" />
         </a>
       </aside>
     </div>
