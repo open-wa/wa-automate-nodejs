@@ -138,5 +138,9 @@ export const LLMS_PREAMBLE = `# open-wa
 
 /** Put the preamble above the fumadocs page index, whose own "# Docs" heading becomes a section. */
 export function withLlmsPreamble(index: string): string {
-  return `${LLMS_PREAMBLE}\n${index.replace(/^# Docs\n/, '## Docs\n')}`;
+  return `${LLMS_PREAMBLE}\n${LLMS_MORE}\n${index.replace(/^# Docs\n/, '## Docs\n')}`;
 }
+
+/** Where the translated indexes and the pricing summary live. */
+const LLMS_MORE = `Docs in other languages: ${['id', 'pt-br', 'es', 'ar'].map((lang) => `${SITE_ORIGIN}/${lang}/llms.txt`).join(', ')}. Pricing as Markdown: ${SITE_ORIGIN}/pricing.md
+`;
