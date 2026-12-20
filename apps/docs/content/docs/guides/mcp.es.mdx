@@ -1,18 +1,34 @@
 ---
-title: "Servidor MCP"
+title: "Servidor MCP de la Easy API"
 sidebarTitle: "Servidor MCP"
-seoTitle: "Servidor MCP de WhatsApp para Claude y ChatGPT | open-wa"
-description: "Ejecuta un servidor MCP de WhatsApp autoalojado con open-wa. Vincula una cuenta de prueba, conecta Claude Code u otro cliente MCP y usa una herramienta de solo lectura para comprobar la conexión."
-sourceHash: 57506afdad0a0547fc115f92560628a15e399c75
+seoTitle: "Servidor MCP de WhatsApp para Claude, ChatGPT y Codex, autoalojado | open-wa"
+description: "Ejecuta un servidor MCP de WhatsApp autoalojado con open-wa. Vincula una cuenta de prueba, conecta Claude Code, ChatGPT, Codex u otro cliente MCP y comprueba la conexión con una clave que también permite enviar mensajes."
+sourceHash: ad80cb94dcc1632afc4d3499881570383214b88d
 ---
 
-# Servidor MCP
+# Servidor MCP de open-wa
 
-Conecta una herramienta local o un cliente de IA a WhatsApp mediante el endpoint del Model Context Protocol (MCP) de la Easy API. Con esta guía puedes consultar la versión de WhatsApp Web sin abrir un chat ni enviar un mensaje. Necesitas Node.js 22.21.1 o posterior, npm, curl y una cuenta de WhatsApp dedicada a pruebas que puedas vincular desde tu teléfono.
+open-wa ejecuta un servidor de Model Context Protocol (MCP) dentro de la [Easy API](/docs/getting-started/easy-api). Así, Claude, ChatGPT, Codex y otros clientes MCP pueden leer chats, enviar mensajes y administrar grupos a través de una cuenta que vinculas tú mismo. Es autoalojado: el servidor se ejecuta en tu equipo y los mensajes salen desde tu cuenta vinculada, no a través de un servicio de terceros.
 
-<Callout type="warning" title="La clave de la Easy API también permite hacer cambios">
-La misma clave autentica las solicitudes de la Easy API y de MCP. Un cliente con la clave puede usar las herramientas disponibles para la sesión vinculada. Por ejemplo, puede leer chats, enviar mensajes y hacer cambios en grupos, según las funciones habilitadas y la licencia de la sesión. La clave da acceso a todas las herramientas habilitadas y puede autorizar cambios. La anotación de solo lectura es una indicación para el cliente. Para seguir esta guía, deja el servidor en la interfaz local de loopback, mantén la clave en privado y vincula únicamente tu cuenta de prueba.
+La clave de la Easy API da acceso completo a las herramientas MCP disponibles para la sesión vinculada, como leer chats, enviar mensajes y modificar grupos. open-wa no tiene permisos por herramienta ni claves de solo lectura. Los límites de la licencia de la sesión siguen aplicándose.
+
+Para esta guía, conecta tu cliente de Model Context Protocol (MCP) a `http://127.0.0.1:8080/mcp`. El servidor público en `openwa.dev/mcp` busca y lee la documentación.
+
+<Callout type="warning" title="Mantén la clave en privado">
+La anotación de solo lectura de una herramienta es una indicación para el cliente. No limita lo que puede hacer la clave. Deja el servidor en loopback y vincula una cuenta de WhatsApp dedicada a pruebas.
 </Callout>
+
+Necesitas Node.js 22.21.1 o posterior, npm y curl. Esta guía consulta la versión de WhatsApp Web sin abrir un chat ni enviar un mensaje.
+
+## Qué puede hacer el agente [#what-the-agent-can-do]
+
+Cada método de la Easy API es una herramienta MCP con el nombre de su namespace y de su método, por ejemplo `messages.sendText`, `chats.getAllChats` y `groups.getGroupMembers`. La [referencia del cliente](/docs/reference/client) documenta cada método, y `/meta/mcp-tools.json` enumera exactamente las herramientas que ofrece tu versión. Con los [eventos MCP](/docs/guides/mcp-events), el agente también puede detectar mensajes nuevos y responderlos.
+
+Con el servidor conectado, puedes usar instrucciones como estas:
+
+- «Resume los mensajes no leídos de mi grupo de soporte».
+- «Envía "Tu pedido ya está en camino" al 447700900123».
+- «Muestra los miembros del grupo Club de lectura y quiénes se unieron esta semana».
 
 ## Inicia el servidor MCP de forma local [#start-the-mcp-server-locally]
 
@@ -54,7 +70,7 @@ Usa un cliente local compatible con [MCP `2026-07-28` sobre Streamable HTTP](htt
 
 1. Agrega `http://127.0.0.1:8080/mcp` como servidor Streamable HTTP. Configura el cliente para enviar el valor de `WA_API_KEY` en el encabezado `X-API-Key` de cada solicitud.
 2. Enumera las herramientas del servidor con `tools/list` y selecciona `session.getWAVersion`.
-3. Llama a la herramienta con argumentos vacíos. Si tu cliente acepta los parámetros de la herramienta directamente, usa este ejemplo.
+3. Llama a la herramienta con argumentos vacíos. Si tu cliente acepta los parámetros de la herramienta directamente, usa este ejemplo:
 
    ```json
    {
@@ -67,28 +83,62 @@ La herramienta devuelve la versión de WhatsApp Web como texto en `result.conten
 
 ## Conecta Claude Code [#connect-claude-code]
 
-Claude Code se conecta mediante Streamable HTTP con la clave en un encabezado. Ejecuta el siguiente comando en una terminal donde hayas definido `WA_API_KEY`.
+Claude Code se conecta mediante Streamable HTTP con la clave en un encabezado. Ejecuta el siguiente comando en una terminal donde hayas definido `WA_API_KEY`:
 
 ```bash
 claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
 ```
 
-`claude mcp list` muestra `open-wa` como conectado. Para ChatGPT y Codex, inicia sesión con OAuth en una dirección HTTPS pública. Consulta [Ejecuta open-wa para ChatGPT en un solo equipo](/docs/guides/chatgpt-always-on).
+Después, `claude mcp list` muestra `open-wa` como conectado.
+
+## Conecta ChatGPT o Codex [#connect-chatgpt-or-codex]
+
+ChatGPT no puede enviar un encabezado personalizado, así que inicia sesión con OAuth en una dirección HTTPS pública en lugar de usar `X-API-Key`. Con una licencia, open-wa obtiene esa dirección del router de open-wa, y tú apruebas la conexión con un código de un solo uso que open-wa envía a tu propio chat. [Ejecuta open-wa para ChatGPT en un solo equipo](/docs/guides/chatgpt-always-on) explica la configuración paso a paso.
+
+Codex usa la misma dirección y el mismo inicio de sesión:
+
+```bash
+codex mcp add open-wa --url https://your-address.open-wa.com/mcp
+codex mcp login open-wa
+```
 
 ## Configuración [#configuration]
 
 | Campo | Valor predeterminado | Función |
 | --- | --- | --- |
-| `mcp.enabled` | `false` | Serve the MCP endpoint. Needs `apiKey`. |
+| `mcp.enabled` | `false` | Expone el endpoint MCP. Requiere `apiKey`. |
 | `mcp.path` | `"/mcp"` | Ruta de la URL del endpoint. |
-| `mcp.exposeToolsMeta` | `true` | Serve `/meta/mcp-tools.json` for the dashboard and debugging. |
+| `mcp.exposeToolsMeta` | `true` | Expone `/meta/mcp-tools.json` para el panel y la depuración. |
 | `mcp.events` | Habilitado | Suscripciones a eventos mediante consultas periódicas, flujos o webhooks. Consulta [Recibe eventos en ChatGPT](/docs/guides/mcp-events). |
 
-Para configurar MCP desde el entorno, pasa el objeto completo como JSON en `WA_MCP`. Las variables `WA_MCP_ENABLED` y `WA_MCP_PATH` no están disponibles por separado.
+Para configurar MCP desde el entorno, pasa el objeto completo como JSON en `WA_MCP`. Las variables `WA_MCP_ENABLED` y `WA_MCP_PATH` no existen por separado.
 
 ```bash
 WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
 ```
+
+## Preguntas frecuentes [#questions]
+
+<FAQ
+  items={[
+    {
+      question: '¿Puedo conectar WhatsApp a Claude?',
+      answer: 'Sí. Inicia open-wa con MCP habilitado, vincula tu cuenta escaneando el QR code y agrega el servidor a Claude Code con claude mcp add. Después, Claude llama a las herramientas para leer chats y enviar mensajes desde esa cuenta.',
+    },
+    {
+      question: '¿Cuál es la URL del servidor MCP?',
+      answer: 'En un servidor local es http://127.0.0.1:8080/mcp, o la ruta que definas en mcp.path. Con el router de open-wa, es la URL que open-wa muestra al iniciar como ChatGPT / MCP server URL. openwa.dev/mcp es un servidor público aparte que solo busca en esta documentación.',
+    },
+    {
+      question: '¿Tiene algún costo?',
+      answer: 'El servidor MCP forma parte de open-wa y se ejecuta en tu propio equipo. Iniciar un chat con un número nuevo requiere una licencia, igual que la dirección del router que usan ChatGPT y Codex.',
+    },
+    {
+      question: '¿Puedo darle al agente acceso de solo lectura?',
+      answer: 'No. La clave de la Easy API permite usar todas las herramientas, incluido el envío de mensajes. Mientras haces pruebas, vincula una cuenta dedicada y deja el servidor en loopback.',
+    },
+  ]}
+/>
 
 ## Solución de problemas [#troubleshooting]
 
@@ -115,11 +165,11 @@ WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
 
 ## Sin MCP [#without-mcp]
 
-Un agente también puede usar la API HTTP directamente.
+Un agente también puede usar la API HTTP directamente:
 
-- Consulta la documentación interactiva en `http://localhost:8080/api-docs/` en tu equipo.
-- Consulta el esquema OpenAPI en `/meta/swagger.json`.
-- Usa la colección de Postman en `/meta/postman.json`.
+- la documentación interactiva en `http://localhost:8080/api-docs/` (en tu equipo);
+- el esquema OpenAPI en `/meta/swagger.json`;
+- una colección de Postman en `/meta/postman.json`.
 
 Este sitio publica `/llms.txt`, `/llms-full.txt` y Markdown por página en `/llms.mdx/docs/…` para agentes que leen documentación. También publica `/.well-known/agent-skills.index.json` y `/.well-known/api-catalog`. Estos recursos describen open-wa. Para actuar en WhatsApp, el agente debe conectarse a tu Easy API.
 

@@ -7,6 +7,8 @@ description: Run a self-hosted WhatsApp MCP server with open-wa. Link a test Wha
 
 # WhatsApp MCP server
 
+open-wa runs a Model Context Protocol (MCP) server inside the [Easy API](/docs/getting-started/easy-api), so Claude, ChatGPT, Codex and other MCP clients can read chats, send messages and manage groups through an account you link yourself. It's self-hosted: the server runs on your machine, and messages go out from your linked account, not through a third-party service.
+
 The Easy API key grants full access to the linked session’s available MCP tools, including reading chats, sending messages and changing groups. open-wa has no per-tool permissions and no read-only key. The session’s license limits still apply.
 
 Connect your Model Context Protocol (MCP) client to `http://127.0.0.1:8080/mcp` for this walkthrough. The public server at `openwa.dev/mcp` searches and reads documentation.
@@ -16,6 +18,16 @@ A tool’s read-only annotation is a hint to the client. It does not limit what 
 </Callout>
 
 You need Node.js 22.21.1 or newer, npm and curl. This walkthrough reads the WhatsApp Web version without opening a chat or sending a message.
+
+## What the agent can do
+
+Each Easy API method is an MCP tool named after its namespace and method, for example `messages.sendText`, `chats.getAllChats` and `groups.getGroupMembers`. The [client reference](/docs/reference/client) documents each method, and `/meta/mcp-tools.json` lists the exact set your version serves. With [MCP events](/docs/guides/mcp-events), the agent can also watch for new messages and answer them.
+
+Once the server is connected, prompts like these work:
+
+- "Summarise the unread messages in my support group."
+- "Send 'Your order has shipped' to 447700900123."
+- "List the members of the Book club group and who joined this week."
 
 ## Start the MCP server locally
 
@@ -84,7 +96,18 @@ Claude Code connects over Streamable HTTP with the key in a header. Run this in 
 claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
 ```
 
-`claude mcp list` then shows `open-wa` as connected. ChatGPT and Codex sign in with OAuth at a public HTTPS address instead; see [Run open-wa for ChatGPT on one computer](/docs/guides/chatgpt-always-on).
+`claude mcp list` then shows `open-wa` as connected.
+
+## Connect ChatGPT or Codex
+
+ChatGPT can't send a custom header, so it signs in with OAuth at a public HTTPS address instead of `X-API-Key`. With a license, open-wa gets that address from the open-wa router, and you approve the connection with a one-time code that open-wa sends to your own chat. [Run open-wa for ChatGPT on one computer](/docs/guides/chatgpt-always-on) walks through the setup.
+
+Codex uses the same address and sign-in:
+
+```bash
+codex mcp add open-wa --url https://your-address.open-wa.com/mcp
+codex mcp login open-wa
+```
 
 ## Configuration
 
@@ -101,6 +124,29 @@ there are no separate `WA_MCP_ENABLED` or `WA_MCP_PATH` variables:
 ```bash
 WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
 ```
+
+## Questions
+
+<FAQ
+  items={[
+    {
+      question: 'Can I connect WhatsApp to Claude?',
+      answer: 'Yes. Start open-wa with MCP enabled, link your account by scanning the QR code, and add the server to Claude Code with claude mcp add. Claude then calls the tools to read chats and send messages from that account.',
+    },
+    {
+      question: 'What is the MCP server URL?',
+      answer: 'For a local server it is http://127.0.0.1:8080/mcp, or the path set in mcp.path. With the open-wa router, it is the ChatGPT / MCP server URL that open-wa prints at startup. openwa.dev/mcp is a separate public server that only searches this documentation.',
+    },
+    {
+      question: 'Does it cost anything?',
+      answer: 'The MCP server is part of open-wa and runs on your own machine. Starting a chat with a new number needs a license, and so does the router address that ChatGPT and Codex use.',
+    },
+    {
+      question: 'Can I give the agent read-only access?',
+      answer: 'No. The Easy API key allows every tool, including sending. Link a dedicated test account while you try it, and keep the server on loopback.',
+    },
+  ]}
+/>
 
 ## Troubleshooting
 

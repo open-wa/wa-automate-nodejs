@@ -1,26 +1,34 @@
 ---
-title: Server MCP open-wa
+title: Server MCP Easy API
 sidebarTitle: Server MCP
-seoTitle: "Server MCP WhatsApp untuk Claude dan ChatGPT | open-wa"
-description: "Jalankan server MCP WhatsApp self-hosted dengan open-wa. Tautkan akun WhatsApp untuk pengujian, hubungkan Claude Code atau klien MCP lain, lalu panggil tool baca saja untuk memeriksa koneksi."
-sourceHash: 57506afdad0a0547fc115f92560628a15e399c75
+seoTitle: "Server MCP WhatsApp untuk Claude, ChatGPT dan Codex | open-wa"
+description: "Jalankan server MCP WhatsApp self-hosted dengan open-wa. Tautkan akun WhatsApp untuk pengujian, hubungkan Claude Code atau klien MCP lain, lalu periksa koneksi dengan kunci yang juga bisa mengirim pesan."
+sourceHash: ad80cb94dcc1632afc4d3499881570383214b88d
 ---
 
-# Server MCP open-wa
+# Server MCP WhatsApp
 
-Hubungkan tool lokal atau klien AI ke WhatsApp melalui endpoint Model Context
-Protocol (MCP) di Easy API. Panduan ini membaca versi WhatsApp Web tanpa
-membuka chat atau mengirim pesan. Anda memerlukan Node.js 22.21.1 atau lebih
-baru, npm, curl, dan akun WhatsApp khusus pengujian yang bisa ditautkan dari ponsel.
+open-wa menjalankan server Model Context Protocol (MCP) di dalam [Easy API](/docs/getting-started/easy-api), sehingga Claude, ChatGPT, Codex, dan klien MCP lain bisa membaca chat, mengirim pesan, dan mengelola grup melalui akun yang Anda tautkan sendiri. Server ini self-hosted: server berjalan di mesin Anda, dan pesan dikirim dari akun tertaut Anda, bukan lewat layanan pihak ketiga.
 
-<Callout type="warning" title="Kunci Easy API juga memberi akses tulis">
-Kunci yang sama mengautentikasi request Easy API dan MCP. Klien yang memiliki
-kunci dapat memanggil tool yang tersedia untuk sesi tertaut, termasuk membaca
-chat, mengirim pesan, dan mengubah grup, sesuai batasan fitur dan lisensi sesi.
-open-wa tidak menyediakan izin per tool atau kunci baca saja. Anotasi baca saja
-hanya berfungsi sebagai petunjuk bagi klien. Batasi server ke alamat loopback,
-jaga kerahasiaan kunci, dan tautkan hanya akun pengujian Anda untuk panduan ini.
+Kunci Easy API memberi akses penuh ke semua tool MCP yang tersedia untuk sesi tertaut, termasuk membaca chat, mengirim pesan, dan mengubah grup. open-wa tidak menyediakan izin per tool atau kunci baca saja. Batasan lisensi sesi tetap berlaku.
+
+Untuk panduan ini, hubungkan klien Model Context Protocol (MCP) Anda ke `http://127.0.0.1:8080/mcp`. Server publik di `openwa.dev/mcp` berfungsi untuk mencari dan membaca dokumentasi.
+
+<Callout type="warning" title="Jaga kerahasiaan kunci">
+Anotasi baca saja pada tool hanya petunjuk bagi klien. Anotasi itu tidak membatasi apa yang bisa dilakukan dengan kunci. Batasi server ke alamat loopback dan tautkan akun WhatsApp khusus pengujian.
 </Callout>
+
+Anda memerlukan Node.js 22.21.1 atau lebih baru, npm, dan curl. Panduan ini membaca versi WhatsApp Web tanpa membuka chat atau mengirim pesan.
+
+## Yang bisa dilakukan agen [#what-the-agent-can-do]
+
+Setiap metode Easy API menjadi tool MCP yang dinamai sesuai namespace dan metodenya, misalnya `messages.sendText`, `chats.getAllChats`, dan `groups.getGroupMembers`. [Referensi klien](/docs/reference/client) mendokumentasikan setiap metode, dan `/meta/mcp-tools.json` memuat daftar persis tool yang disediakan versi Anda. Dengan [event MCP](/docs/guides/mcp-events), agen juga bisa memantau pesan baru dan membalasnya.
+
+Setelah server terhubung, Anda bisa memakai prompt seperti ini:
+
+- "Ringkas pesan yang belum dibaca di grup support saya."
+- "Kirim 'Pesanan Anda sudah dikirim' ke 447700900123."
+- "Tampilkan anggota grup Book club dan siapa saja yang bergabung minggu ini."
 
 ## Jalankan server MCP secara lokal [#start-the-mcp-server-locally]
 
@@ -90,7 +98,18 @@ Claude Code terhubung lewat Streamable HTTP dengan kunci di header. Jalankan per
 claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
 ```
 
-Setelah itu, `claude mcp list` menampilkan `open-wa` sebagai terhubung. ChatGPT dan Codex menggunakan OAuth untuk login ke alamat HTTPS publik. Lihat [Jalankan open-wa untuk ChatGPT di satu komputer](/docs/guides/chatgpt-always-on).
+Setelah itu, `claude mcp list` menampilkan `open-wa` sebagai terhubung.
+
+## Hubungkan ChatGPT atau Codex [#connect-chatgpt-or-codex]
+
+ChatGPT tidak bisa mengirim header kustom, jadi ChatGPT login dengan OAuth di alamat HTTPS publik, bukan dengan `X-API-Key`. Dengan lisensi, open-wa mendapatkan alamat itu dari router open-wa, dan Anda menyetujui koneksi dengan kode sekali pakai yang dikirim open-wa ke chat Anda sendiri. [Jalankan open-wa untuk ChatGPT di satu komputer](/docs/guides/chatgpt-always-on) menjelaskan langkah penyiapannya.
+
+Codex memakai alamat dan cara login yang sama:
+
+```bash
+codex mcp add open-wa --url https://your-address.open-wa.com/mcp
+codex mcp login open-wa
+```
 
 ## Konfigurasi [#configuration]
 
@@ -108,6 +127,29 @@ yang terpisah:
 ```bash
 WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
 ```
+
+## Pertanyaan umum [#questions]
+
+<FAQ
+  items={[
+    {
+      question: 'Bisakah saya menghubungkan WhatsApp ke Claude?',
+      answer: 'Bisa. Jalankan open-wa dengan MCP aktif, tautkan akun Anda dengan memindai QR code, lalu tambahkan server ke Claude Code dengan claude mcp add. Setelah itu, Claude memanggil tool untuk membaca chat dan mengirim pesan dari akun tersebut.',
+    },
+    {
+      question: 'Apa URL server MCP-nya?',
+      answer: 'Untuk server lokal, URL-nya http://127.0.0.1:8080/mcp, atau path yang diatur di mcp.path. Dengan router open-wa, URL-nya adalah ChatGPT / MCP server URL yang ditampilkan open-wa saat mulai berjalan. openwa.dev/mcp adalah server publik terpisah yang hanya mencari di dokumentasi ini.',
+    },
+    {
+      question: 'Apakah ada biayanya?',
+      answer: 'Server MCP adalah bagian dari open-wa dan berjalan di mesin Anda sendiri. Memulai chat dengan nomor baru memerlukan lisensi, begitu juga alamat router yang dipakai ChatGPT dan Codex.',
+    },
+    {
+      question: 'Bisakah saya memberi agen akses baca saja?',
+      answer: 'Tidak. Kunci Easy API mengizinkan semua tool, termasuk pengiriman. Tautkan akun khusus pengujian selama Anda mencobanya, dan batasi server ke alamat loopback.',
+    },
+  ]}
+/>
 
 ## Pemecahan masalah [#troubleshooting]
 

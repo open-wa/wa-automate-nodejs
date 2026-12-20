@@ -1,12 +1,14 @@
 ---
 title: "خادم MCP في Easy API"
 sidebarTitle: "خادم MCP"
-seoTitle: "استضافة خادم MCP لواتساب على جهازك وربطه بـ Claude وChatGPT وCodex | open-wa"
-description: "شغّل خادم MCP لواتساب على جهازك باستخدام open-wa. اربط حساب واتساب تجريبيًا واتصل من Claude Code أو أي عميل MCP آخر، ثم تحقّق من الاتصال بمفتاح يسمح بالإرسال أيضًا."
-sourceHash: 64aa148c9827205b17ce0dfb5ef1db3fdd3b2a2b
+seoTitle: "خادم MCP واتساب لـ Claude وChatGPT وCodex على جهازك | open-wa"
+description: "شغّل خادم MCP لواتساب على جهازك باستخدام open-wa، ليتمكّن Claude وChatGPT وCodex من قراءة المحادثات وإرسال الرسائل. اربط حساب واتساب تجريبيًا واتصل من Claude Code أو أي عميل MCP آخر، ثم تحقّق من الاتصال بمفتاح يسمح بالإرسال أيضًا."
+sourceHash: ad80cb94dcc1632afc4d3499881570383214b88d
 ---
 
 # خادم MCP لواتساب
+
+يشغّل open-wa خادم بروتوكول سياق النموذج (MCP) داخل [Easy API](/docs/getting-started/easy-api)، فيستطيع Claude وChatGPT وCodex وغيرها من عملاء MCP قراءة المحادثات وإرسال الرسائل وإدارة المجموعات عبر حساب تربطه بنفسك. الخادم مستضاف ذاتيًا: يعمل على جهازك، وتخرج الرسائل من حسابك المرتبط وليس عبر خدمة طرف ثالث.
 
 يمنح مفتاح Easy API صلاحية استخدام جميع أدوات MCP المتاحة للجلسة المرتبطة، بما فيها قراءة المحادثات وإرسال الرسائل وتعديل المجموعات. لا يتيح open-wa تحديد صلاحيات لكل أداة على حدة ولا يوفّر مفتاحًا للقراءة فقط. تظل قيود ترخيص الجلسة سارية.
 
@@ -17,6 +19,16 @@ sourceHash: 64aa148c9827205b17ce0dfb5ef1db3fdd3b2a2b
 </Callout>
 
 تحتاج إلى Node.js بالإصدار 22.21.1 أو أحدث، وإلى npm وcurl. في هذا الدليل، ستقرأ إصدار واتساب ويب من دون فتح محادثة أو إرسال رسالة.
+
+## ما الذي يستطيع الوكيل فعله [#what-the-agent-can-do]
+
+كل دالة في Easy API هي أداة MCP تحمل اسم مساحة الأسماء (namespace) واسم الدالة، مثل `messages.sendText` و`chats.getAllChats` و`groups.getGroupMembers`. يوثّق [مرجع العميل](/docs/reference/client) كل دالة، ويسرد `/meta/mcp-tools.json` الأدوات التي يقدّمها إصدارك بالضبط. ومع [أحداث MCP](/docs/guides/mcp-events)، يستطيع الوكيل أيضًا متابعة الرسائل الجديدة والرد عليها.
+
+بعد ربط الخادم، يمكنك استخدام طلبات مثل التالية.
+
+- «لخّص الرسائل غير المقروءة في مجموعة الدعم الخاصة بي.»
+- «أرسل "تم شحن طلبك" إلى 447700900123.»
+- «اعرض أعضاء مجموعة نادي الكتاب ومن انضم منهم هذا الأسبوع.»
 
 ## تشغيل خادم MCP محليًا [#start-the-mcp-server-locally]
 
@@ -77,7 +89,18 @@ curl --fail-with-body http://127.0.0.1:8080/health
 claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-API-Key: $WA_API_KEY"
 ```
 
-بعد ذلك، يعرض الأمر `claude mcp list` الخادم `open-wa` بحالة متصل. أما ChatGPT وCodex فيسجّلان الدخول عبر OAuth باستخدام عنوان HTTPS عام. راجع [تشغيل open-wa مع ChatGPT على جهاز واحد](/docs/guides/chatgpt-always-on).
+بعد ذلك، يعرض الأمر `claude mcp list` الخادم `open-wa` بحالة متصل.
+
+## ربط ChatGPT أو Codex [#connect-chatgpt-or-codex]
+
+لا يستطيع ChatGPT إرسال ترويسة مخصّصة، لذلك يسجّل الدخول عبر OAuth على عنوان HTTPS عام بدلًا من `X-API-Key`. إذا كان لديك ترخيص، يحصل open-wa على هذا العنوان من موجّه open-wa (router)، وتوافق أنت على الاتصال برمز لمرة واحدة يرسله open-wa إلى محادثتك مع نفسك. يشرح دليل [تشغيل open-wa مع ChatGPT على جهاز واحد](/docs/guides/chatgpt-always-on) خطوات الإعداد.
+
+يستخدم Codex العنوان نفسه وطريقة تسجيل الدخول نفسها.
+
+```bash
+codex mcp add open-wa --url https://your-address.open-wa.com/mcp
+codex mcp login open-wa
+```
 
 ## الإعدادات [#configuration]
 
@@ -93,6 +116,29 @@ claude mcp add --transport http open-wa http://127.0.0.1:8080/mcp --header "X-AP
 ```bash
 WA_MCP='{"enabled":true,"path":"/mcp","exposeToolsMeta":true}'
 ```
+
+## أسئلة شائعة [#questions]
+
+<FAQ
+  items={[
+    {
+      question: 'هل يمكنني ربط واتساب بـ Claude؟',
+      answer: 'نعم. شغّل open-wa مع تفعيل MCP، واربط حسابك بمسح رمز QR، ثم أضف الخادم إلى Claude Code باستخدام claude mcp add. بعد ذلك يستدعي Claude الأدوات لقراءة المحادثات وإرسال الرسائل من ذلك الحساب.',
+    },
+    {
+      question: 'ما عنوان URL لخادم MCP؟',
+      answer: 'للخادم المحلي، العنوان هو http://127.0.0.1:8080/mcp، أو المسار المحدّد في mcp.path. ومع موجّه open-wa، العنوان هو قيمة ChatGPT / MCP server URL التي يطبعها open-wa عند التشغيل. أما openwa.dev/mcp فهو خادم عام منفصل يقتصر على البحث في هذا التوثيق.',
+    },
+    {
+      question: 'هل لاستخدامه أي تكلفة؟',
+      answer: 'خادم MCP جزء من open-wa ويعمل على جهازك. يتطلب بدء محادثة مع رقم جديد ترخيصًا، وكذلك عنوان الموجّه الذي يستخدمه ChatGPT وCodex.',
+    },
+    {
+      question: 'هل يمكنني منح الوكيل صلاحية القراءة فقط؟',
+      answer: 'لا. يسمح مفتاح Easy API باستخدام جميع الأدوات، بما فيها الإرسال. اربط حسابًا مخصّصًا للاختبار أثناء التجربة، واحصر الخادم في واجهة الاسترجاع المحلية (loopback).',
+    },
+  ]}
+/>
 
 ## حل المشكلات [#troubleshooting]
 
