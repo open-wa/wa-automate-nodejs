@@ -1,13 +1,13 @@
 ---
 title: "Kirim OTP"
-seoTitle: "Kirim kode OTP WhatsApp dari backend Anda | open-wa"
-description: "Kirim kode OTP WA sekali pakai lewat WhatsApp dari backend Anda. Verifikasi dengan masa berlaku, batas percobaan, dan kirim ulang, serta tangani kegagalan tanpa mengirim pesan dua kali."
-sourceHash: 1c611dbe4a71d69162cc662d610ce3a6d366c2dc
+seoTitle: "OTP WhatsApp di PHP, Laravel, Node.js: kirim kode verifikasi | open-wa"
+description: "Kirim kode OTP WA sekali pakai lewat WhatsApp dari Node.js, PHP, atau Laravel. Verifikasi dengan masa berlaku, batas percobaan, dan kirim ulang, serta tangani kegagalan tanpa mengirim pesan dua kali."
+sourceHash: 89e33a5a49fa2ee0c8923a2a1ff8dd84e74e6af3
 ---
 
 # Kirim OTP
 
-Contoh ini mengirim kode enam digit ke WhatsApp pengguna untuk masuk atau mendaftar. Aplikasi memeriksa kode saat pengguna memasukkannya. **Aplikasi Anda menangani verifikasi.** Backend membuat kode, menyimpan hash beserta waktu kedaluwarsanya, menghitung percobaan, dan menentukan kapan kode boleh dikirim ulang. open-wa bertugas mengirim teks melalui [`sendText`](/docs/reference/client/messages#sendtext). Anda bisa menggunakan bahasa pemrograman apa pun melalui Easy API. Contoh dengan SDK ada di bagian akhir.
+Contoh ini mengirim kode enam digit ke WhatsApp pengguna untuk masuk atau mendaftar. Aplikasi memeriksa kode saat pengguna memasukkannya. **Aplikasi Anda menangani verifikasi.** Backend membuat kode, menyimpan hash beserta waktu kedaluwarsanya, menghitung percobaan, dan menentukan kapan kode boleh dikirim ulang. open-wa bertugas mengirim teks melalui [`sendText`](/docs/reference/client/messages#sendtext). Anda bisa menggunakan bahasa pemrograman apa pun melalui Easy API. Contoh di halaman ini memakai Node.js, PHP murni, dan Laravel, dan contoh dengan SDK ada di bagian akhir.
 
 ## Sebelum memulai [#before-you-start]
 
@@ -130,6 +130,160 @@ Backend Anda menerapkan aturan berikut:
 - **Verifikasi berhasil.** `/otp/verify` mengembalikan `{ "verified": true }` sekali, lalu kode tidak bisa dipakai lagi.
 
 Di lingkungan produksi, simpan `pending` di basis data atau Redis agar kode tetap berlaku setelah proses dimulai ulang dan dapat dipakai di beberapa instans aplikasi. Terapkan batas request ke `/otp/request` per alamat IP dan per nomor telepon.
+
+## Kirim dan verifikasi kode dari PHP atau Laravel [#send-and-verify-a-code-from-php-or-laravel]
+
+Aturan yang sama juga berlaku di PHP. Kedua contoh di bawah menyimpan hash kode beserta waktu kedaluwarsa dan jumlah percobaannya, menerapkan jeda 60 detik, lalu mengirim teks melalui Easy API.
+
+### PHP murni [#plain-php]
+
+Versi ini menyimpan kode yang menunggu verifikasi di SQLite melalui PDO, jadi bisa berjalan tanpa framework. Contoh ini memakai ulang fungsi `sendText()` dari [Kirim pesan dari PHP](/docs/build/send-whatsapp-message-php): salin fungsi tersebut ke `openwa.php`, tanpa dua baris terakhir yang mengirim pesan uji.
+
+```php title="otp.php"
+<?php
+
+require __DIR__ . '/openwa.php'; // sendText() from the PHP send guide
+
+const CODE_TTL = 300;     // a code works for five minutes
+const RESEND_AFTER = 60;  // seconds before a new code can be sent
+const MAX_ATTEMPTS = 5;
+
+function otpDb(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO('sqlite:' . __DIR__ . '/otp.sqlite');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS otp (phone TEXT PRIMARY KEY, hash TEXT, expires_at INTEGER, sent_at INTEGER, attempts INTEGER)');
+    }
+    return $pdo;
+}
+
+function sendOtp(string $rawPhone): void
+{
+    $phone = preg_replace('/\D/', '', $rawPhone);
+    $stmt = otpDb()->prepare('SELECT sent_at FROM otp WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $sentAt = $stmt->fetchColumn();
+    if ($sentAt !== false && time() - (int) $sentAt < RESEND_AFTER) {
+        throw new RuntimeException('Wait before requesting another code', 429);
+    }
+
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    otpDb()->prepare('REPLACE INTO otp VALUES (?, ?, ?, ?, 0)')
+        ->execute([$phone, hash('sha256', $code), time() + CODE_TTL, time()]);
+
+    sendText("$phone@c.us", "$code is your verification code. It expires in 5 minutes. Don't share it with anyone.");
+}
+
+function verifyOtp(string $rawPhone, string $code): bool
+{
+    $phone = preg_replace('/\D/', '', $rawPhone);
+    $stmt = otpDb()->prepare('SELECT hash, expires_at, attempts FROM otp WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $entry = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$entry || time() > (int) $entry['expires_at']) {
+        return false;
+    }
+
+    $forget = otpDb()->prepare('DELETE FROM otp WHERE phone = ?');
+    if ((int) $entry['attempts'] + 1 > MAX_ATTEMPTS) {
+        $forget->execute([$phone]);
+        return false;
+    }
+    otpDb()->prepare('UPDATE otp SET attempts = attempts + 1 WHERE phone = ?')->execute([$phone]);
+
+    $ok = hash_equals($entry['hash'], hash('sha256', trim($code)));
+    if ($ok) {
+        $forget->execute([$phone]);
+    }
+    return $ok;
+}
+```
+
+Panggil `sendOtp($_POST['phone'])` dari rute yang meminta kode dan `verifyOtp($_POST['phone'], $_POST['code'])` dari rute yang memeriksanya. Balas `RuntimeException` dengan kode `429` menggunakan HTTP 429, dan exception lainnya dengan pesan "coba lagi sebentar lagi".
+
+### Laravel [#laravel]
+
+Di Laravel, cache menyimpan kode yang menunggu verifikasi dan HTTP client mengirimkannya. Tambahkan alamat dan kunci Easy API ke `config/services.php`:
+
+```php title="config/services.php"
+'openwa' => [
+    'url' => env('OPENWA_URL', 'http://127.0.0.1:8080'),
+    'key' => env('WA_API_KEY'),
+],
+```
+
+```php title="app/Http/Controllers/OtpController.php"
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+class OtpController extends Controller
+{
+    public function send(Request $request)
+    {
+        $phone = preg_replace('/\D/', '', (string) $request->input('phone'));
+        if (! Cache::add("otp-cooldown:$phone", true, 60)) {
+            return response()->json(['error' => 'Wait before requesting another code'], 429);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = now()->addMinutes(5)->getTimestamp();
+        Cache::put("otp:$phone", ['hash' => hash('sha256', $code), 'expiresAt' => $expiresAt, 'attempts' => 0], 300);
+
+        $response = Http::withHeaders(['X-API-Key' => config('services.openwa.key')])
+            ->timeout(30)
+            ->post(config('services.openwa.url') . '/api/messages/sendText', [
+                'to' => "$phone@c.us",
+                'content' => "$code is your verification code. It expires in 5 minutes. Don't share it with anyone.",
+            ]);
+
+        if (! $response->successful()) {
+            logger()->error('open-wa send failed', ['status' => $response->status(), 'error' => $response->json('error')]);
+            return response()->json(['error' => 'We could not send the code. Try again shortly.'], 502);
+        }
+
+        return response()->json(['sent' => true, 'expiresInSeconds' => 300, 'resendAfterSeconds' => 60]);
+    }
+
+    public function verify(Request $request)
+    {
+        $phone = preg_replace('/\D/', '', (string) $request->input('phone'));
+        $entry = Cache::get("otp:$phone");
+        if (! $entry || now()->getTimestamp() > $entry['expiresAt']) {
+            return response()->json(['verified' => false], 401);
+        }
+
+        if (++$entry['attempts'] > 5) {
+            Cache::forget("otp:$phone");
+            return response()->json(['verified' => false], 401);
+        }
+
+        if (! hash_equals($entry['hash'], hash('sha256', trim((string) $request->input('code'))))) {
+            Cache::put("otp:$phone", $entry, max(1, $entry['expiresAt'] - now()->getTimestamp()));
+            return response()->json(['verified' => false], 401);
+        }
+
+        Cache::forget("otp:$phone");
+        // The number is verified: sign the user in or mark the number confirmed here.
+        return response()->json(['verified' => true]);
+    }
+}
+```
+
+```php title="routes/api.php"
+use App\Http\Controllers\OtpController;
+
+Route::post('/otp/request', [OtpController::class, 'send'])->middleware('throttle:10,1');
+Route::post('/otp/verify', [OtpController::class, 'verify'])->middleware('throttle:30,1');
+```
+
+`Cache::add` hanya menulis jika key belum ada, jadi dua request beruntun untuk nomor yang sama tidak bisa sama-sama mengirim kode. Middleware `throttle` menambahkan batas per IP. Gunakan cache store bersama seperti Redis atau database jika aplikasi berjalan di lebih dari satu server.
 
 ## Tangani kegagalan pengiriman [#handle-failed-sends]
 

@@ -1,12 +1,12 @@
 ---
 title: Send an OTP
-seoTitle: "Send WhatsApp OTP verification codes from your app | open-wa"
-description: Send one-time verification codes over WhatsApp from your backend, verify them with expiry, attempt limits and resends, and handle failed sends without double-sending.
+seoTitle: "WhatsApp OTP API: send verification codes from Node.js, PHP or Laravel | open-wa"
+description: Send one-time verification codes over WhatsApp from Node.js, PHP or Laravel, verify them with expiry, attempt limits and resends, and handle failed sends without double-sending.
 ---
 
 # Send an OTP
 
-This recipe sends a six-digit login or sign-up code to a user's WhatsApp and checks it when they type it back. **Verification belongs to your app:** your backend generates the code, stores its hash with an expiry, counts attempts and decides when a resend is allowed, and open-wa only delivers the text with [`sendText`](/docs/reference/client/messages#sendtext). It works from any language through the Easy API, and there's an SDK version at the end.
+This recipe sends a six-digit login or sign-up code to a user's WhatsApp and checks it when they type it back. **Verification belongs to your app:** your backend generates the code, stores its hash with an expiry, counts attempts and decides when a resend is allowed, and open-wa only delivers the text with [`sendText`](/docs/reference/client/messages#sendtext). It works from any language through the Easy API: the examples use Node.js, plain PHP and Laravel, and there's an SDK version at the end.
 
 ## Before you start
 
@@ -129,6 +129,160 @@ Each rule lives in your backend:
 - **Success.** `/otp/verify` returns `{ "verified": true }` once, and the code can't be used again.
 
 In production, keep `pending` in your database or Redis so codes survive a restart and work across several app instances, and rate-limit `/otp/request` per IP address as well as per phone number.
+
+## Send and verify a code from PHP or Laravel
+
+The same rules work from PHP. Both examples below store a hash of the code with its expiry and attempt count, enforce the 60-second cooldown, and send the text through the Easy API.
+
+### Plain PHP
+
+This version keeps pending codes in SQLite through PDO, so it runs without a framework. It reuses the `sendText()` function from [Send a message from PHP](/docs/build/send-whatsapp-message-php): copy that function into `openwa.php`, without the two lines at the bottom that send a test message.
+
+```php title="otp.php"
+<?php
+
+require __DIR__ . '/openwa.php'; // sendText() from the PHP send guide
+
+const CODE_TTL = 300;     // a code works for five minutes
+const RESEND_AFTER = 60;  // seconds before a new code can be sent
+const MAX_ATTEMPTS = 5;
+
+function otpDb(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO('sqlite:' . __DIR__ . '/otp.sqlite');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS otp (phone TEXT PRIMARY KEY, hash TEXT, expires_at INTEGER, sent_at INTEGER, attempts INTEGER)');
+    }
+    return $pdo;
+}
+
+function sendOtp(string $rawPhone): void
+{
+    $phone = preg_replace('/\D/', '', $rawPhone);
+    $stmt = otpDb()->prepare('SELECT sent_at FROM otp WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $sentAt = $stmt->fetchColumn();
+    if ($sentAt !== false && time() - (int) $sentAt < RESEND_AFTER) {
+        throw new RuntimeException('Wait before requesting another code', 429);
+    }
+
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    otpDb()->prepare('REPLACE INTO otp VALUES (?, ?, ?, ?, 0)')
+        ->execute([$phone, hash('sha256', $code), time() + CODE_TTL, time()]);
+
+    sendText("$phone@c.us", "$code is your verification code. It expires in 5 minutes. Don't share it with anyone.");
+}
+
+function verifyOtp(string $rawPhone, string $code): bool
+{
+    $phone = preg_replace('/\D/', '', $rawPhone);
+    $stmt = otpDb()->prepare('SELECT hash, expires_at, attempts FROM otp WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $entry = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$entry || time() > (int) $entry['expires_at']) {
+        return false;
+    }
+
+    $forget = otpDb()->prepare('DELETE FROM otp WHERE phone = ?');
+    if ((int) $entry['attempts'] + 1 > MAX_ATTEMPTS) {
+        $forget->execute([$phone]);
+        return false;
+    }
+    otpDb()->prepare('UPDATE otp SET attempts = attempts + 1 WHERE phone = ?')->execute([$phone]);
+
+    $ok = hash_equals($entry['hash'], hash('sha256', trim($code)));
+    if ($ok) {
+        $forget->execute([$phone]);
+    }
+    return $ok;
+}
+```
+
+Call `sendOtp($_POST['phone'])` from the route that requests a code and `verifyOtp($_POST['phone'], $_POST['code'])` from the route that checks it. Answer a `RuntimeException` with code `429` with HTTP 429, and any other exception with a "try again shortly" message.
+
+### Laravel
+
+In Laravel, the cache holds the pending code and the HTTP client sends it. Add the Easy API address and key to `config/services.php`:
+
+```php title="config/services.php"
+'openwa' => [
+    'url' => env('OPENWA_URL', 'http://127.0.0.1:8080'),
+    'key' => env('WA_API_KEY'),
+],
+```
+
+```php title="app/Http/Controllers/OtpController.php"
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+class OtpController extends Controller
+{
+    public function send(Request $request)
+    {
+        $phone = preg_replace('/\D/', '', (string) $request->input('phone'));
+        if (! Cache::add("otp-cooldown:$phone", true, 60)) {
+            return response()->json(['error' => 'Wait before requesting another code'], 429);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = now()->addMinutes(5)->getTimestamp();
+        Cache::put("otp:$phone", ['hash' => hash('sha256', $code), 'expiresAt' => $expiresAt, 'attempts' => 0], 300);
+
+        $response = Http::withHeaders(['X-API-Key' => config('services.openwa.key')])
+            ->timeout(30)
+            ->post(config('services.openwa.url') . '/api/messages/sendText', [
+                'to' => "$phone@c.us",
+                'content' => "$code is your verification code. It expires in 5 minutes. Don't share it with anyone.",
+            ]);
+
+        if (! $response->successful()) {
+            logger()->error('open-wa send failed', ['status' => $response->status(), 'error' => $response->json('error')]);
+            return response()->json(['error' => 'We could not send the code. Try again shortly.'], 502);
+        }
+
+        return response()->json(['sent' => true, 'expiresInSeconds' => 300, 'resendAfterSeconds' => 60]);
+    }
+
+    public function verify(Request $request)
+    {
+        $phone = preg_replace('/\D/', '', (string) $request->input('phone'));
+        $entry = Cache::get("otp:$phone");
+        if (! $entry || now()->getTimestamp() > $entry['expiresAt']) {
+            return response()->json(['verified' => false], 401);
+        }
+
+        if (++$entry['attempts'] > 5) {
+            Cache::forget("otp:$phone");
+            return response()->json(['verified' => false], 401);
+        }
+
+        if (! hash_equals($entry['hash'], hash('sha256', trim((string) $request->input('code'))))) {
+            Cache::put("otp:$phone", $entry, max(1, $entry['expiresAt'] - now()->getTimestamp()));
+            return response()->json(['verified' => false], 401);
+        }
+
+        Cache::forget("otp:$phone");
+        // The number is verified: sign the user in or mark the number confirmed here.
+        return response()->json(['verified' => true]);
+    }
+}
+```
+
+```php title="routes/api.php"
+use App\Http\Controllers\OtpController;
+
+Route::post('/otp/request', [OtpController::class, 'send'])->middleware('throttle:10,1');
+Route::post('/otp/verify', [OtpController::class, 'verify'])->middleware('throttle:30,1');
+```
+
+`Cache::add` only writes when the key is missing, so two quick requests for the same number can't both send a code. The `throttle` middleware adds the per-IP limit. Use a shared cache store such as Redis or the database when the app runs on more than one server.
 
 ## Handle failed sends
 
