@@ -186,9 +186,9 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
     title: 'WhatsApp Gateway & API WhatsApp gratis | open-wa (OpenWA)',
     description:
       'open-wa adalah WA gateway self-hosted dan API WhatsApp gratis untuk Node.js dan HTTP. Kirim pesan, terima webhook, dan hubungkan nomor Anda ke aplikasi di server sendiri.',
-    h1: ['Hubungkan nomor Anda', 'ke kode Anda.', 'Di server sendiri.'],
+    h1: ['WA gateway self-hosted', 'untuk developer.', 'Di server sendiri.'],
     lead:
-      'open-wa adalah WhatsApp gateway self-hosted dan library Node.js. Kirim pesan, terima event, dan hubungkan WhatsApp ke aplikasi Anda di server sendiri.',
+      'open-wa adalah WhatsApp gateway self-hosted dan library Node.js. Kirim notifikasi, kode OTP, dan pengingat, jalankan bot, dan terima pesan masuk lewat webhook, dari PHP, Laravel, Node.js, n8n, atau bahasa apa pun yang bisa mengirim request HTTP.',
     requirements: ['Anda membutuhkan ', 'Node.js 22.21.1 atau yang lebih baru', ' dan ponsel dengan WhatsApp.'],
     steps: ['Buat proyek', 'Tautkan WhatsApp', 'Kirim pesan'],
     stepsLabel: 'Cara memulai',
@@ -271,9 +271,23 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       {
         question: 'Bisakah open-wa dipakai dari PHP, Python, atau bahasa lain?',
         answer:
-          'Bisa. Jalankan Easy API di mesin yang memiliki Node.js, tautkan WhatsApp, lalu panggil endpoint HTTP-nya dari aplikasi Anda. Bahasa apa pun yang bisa mengirim request HTTP bisa dipakai.',
-        href: DOCS_PATHS.quickstart,
-        label: 'Jalankan API HTTP',
+          'Bisa. Jalankan Easy API di mesin yang memiliki Node.js, tautkan WhatsApp, lalu panggil endpoint HTTP-nya dari aplikasi Anda. Panduan PHP menunjukkan pengiriman pesan dengan cURL dan Guzzle, dan bahasa lain yang bisa mengirim request HTTP bekerja dengan cara yang sama.',
+        href: '/docs/build/send-whatsapp-message-php',
+        label: 'Kirim pesan dari PHP',
+      },
+      {
+        question: 'Bagaimana cara mengirim OTP WhatsApp dari PHP atau Laravel?',
+        answer:
+          'Backend Anda membuat kode, menyimpan hash-nya dengan masa berlaku, lalu mengirimnya lewat endpoint sendText di Easy API. Resep OTP berisi contoh lengkap untuk PHP, Laravel, dan Node.js, termasuk batas percobaan dan kirim ulang.',
+        href: DOCS_PATHS.sendOtp,
+        label: 'Lihat resep OTP',
+      },
+      {
+        question: 'Bisakah WA gateway ini dijalankan dengan Docker?',
+        answer:
+          'Bisa. Satu perintah docker run menjalankan Easy API di server Anda, dan volume menyimpan login sehingga Anda tidak perlu memindai QR code lagi setelah restart.',
+        href: '/docs/getting-started/docker',
+        label: 'Jalankan dengan Docker',
       },
       {
         question: 'Apakah open-wa adalah WhatsApp Business API resmi?',
