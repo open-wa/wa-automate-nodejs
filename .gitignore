@@ -178,3 +178,11 @@ output/Users*projectstoolswaappsdocspublicmascots*.png
 .omo/boulder.json
 .codegraph
 .omo
+
+# Local secrets
+.dev.vars
+# The proxy ships a tracked local development file with test tokens.
+!/packages/cf-proxy/.dev.vars
+.dev.vars.*
+.runtimeconfig*.json
+!.dev.vars.example

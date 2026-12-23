@@ -1,5 +1,13 @@
 {
   "name": "@open-wa/node-red",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.html",
+    "dist/**/*.css",
+    "dist/**/*.png",
+    "dist/**/*.svg"
+  ],
   "version": "5.15.2",
   "description": "Official @open-wa node-red integration.",
   "publishConfig": {

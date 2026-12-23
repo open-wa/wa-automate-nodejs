@@ -2,6 +2,7 @@
   "name": "@open-wa/monorepo",
   "version": "5.0.0",
   "private": true,
+  "files": [],
   "description": "The most reliable WhatsApp automation library - v5 Monorepo",
   "license": "Apache-2.0",
   "author": "Mohammed Shah <@smashah>",

@@ -2,6 +2,9 @@
   "name": "@open-wa/dashboard-neo",
   "version": "5.0.0",
   "private": true,
+  "files": [
+    "dist"
+  ],
   "description": "Static dashboard UI for the open-wa v5 Easy API.",
   "type": "module",
   "scripts": {
