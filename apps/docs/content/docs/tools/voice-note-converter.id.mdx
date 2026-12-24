@@ -1,17 +1,38 @@
 ---
 title: Konverter pesan suara
 sidebarTitle: Konverter pesan suara
-seoTitle: "Konversi audio ke pesan suara WhatsApp (Ogg Opus) | open-wa"
-description: "Konversi file audio yang didukung browser ke Ogg Opus mono untuk pesan suara WhatsApp. Dengarkan pratinjau dan unduh hasilnya secara lokal."
-sourceHash: 612c28d1080a635e0d06bce3a57cd95ceb778d5a
+seoTitle: "Ubah MP3 atau Audio ke Voice Note WA (WhatsApp) | open-wa"
+description: "Ubah audio MP3, WAV, atau M4A menjadi file voice note WA langsung di browser. Dengarkan hasil Ogg Opus, unduh, lalu kirim dengan open-wa."
+sourceHash: a6804b313f8759b9f1d2784183ca0611bd0790e2
 ---
 
 # Konverter pesan suara WhatsApp
 
 ## Bagaimana cara mengonversi audio untuk pesan suara WhatsApp? [#how-do-i-convert-audio-for-a-whatsapp-voice-note]
 
-Pilih file audio yang bisa didekode oleh browser, seperti MP3 atau WAV. Pilih **Konversi ke Ogg Opus**. Putar hasil konversi, lalu unduh file `.ogg`.
+1. Pilih file audio, misalnya MP3, WAV, atau M4A.
+2. Pilih **Konversi ke Ogg Opus**.
+3. Putar audio hasil konversi.
+4. Pilih **Unduh pesan suara** untuk menyimpan file `.ogg`.
 
-Ogg adalah container dan Opus adalah codec audio. Mengganti ekstensi file MP3 menjadi `.ogg` tidak mengubah codec aslinya. [Panduan pesan suara open-wa](/docs/guides/media#voice-notes) menunjukkan cara mengirim hasil konversi sebagai pesan suara.
+Alat ini menerima file hingga 20 MB dan 10 menit. Konversi berjalan di browser dan audio Anda tidak diunggah.
 
-Coba panduan → [Kirim MP3 sebagai pesan suara](/docs/build/send-voice-note)
+## Apa format audio voice note WhatsApp? [#which-audio-format-does-a-whatsapp-voice-note-use]
+
+open-wa mengirim pesan suara dalam format Ogg Opus mono. Ogg adalah container dan Opus adalah codec audio. Jika Anda mengganti ekstensi MP3 menjadi `.ogg`, codec asli file tetap sama.
+
+Anda bisa memilih file MP3, WAV, M4A, AAC, FLAC, Ogg, dan Opus. Browser harus bisa mendekode file tersebut. File yang sudah berformat Ogg Opus mono tidak berubah.
+
+## Bagaimana cara mengirim file sebagai pesan suara? [#how-do-i-send-the-file-as-a-voice-note]
+
+Untuk mengirim file `.ogg` yang Anda unduh sebagai pesan suara ke chat yang sudah ada, gunakan `sendPtt` dari open-wa.
+
+Setelah konversi selesai, pilih **Salin contoh Bun**. Skrip itu sudah berisi nama file unduhan Anda. Untuk menyiapkan proyek dan menjalankan skrip, ikuti [Kirim MP3 sebagai pesan suara](/docs/build/send-voice-note).
+
+`sendPtt` juga menerima file MP3, M4A, atau WAV dan langsung mengonversinya. [Panduan pesan suara open-wa](/docs/guides/media#voice-notes) memuat opsi dan batasannya.
+
+## Bagaimana jika konversi gagal? [#what-if-the-conversion-fails]
+
+- **Browser tidak bisa membuat audio Ogg Opus.** Buka halaman ini di Chrome atau Edge versi terbaru.
+- **Browser tidak bisa membaca file.** Ekspor rekaman ke MP3 atau WAV, lalu coba lagi.
+- **Audio terlalu panjang.** Potong rekaman menjadi 10 menit atau kurang.

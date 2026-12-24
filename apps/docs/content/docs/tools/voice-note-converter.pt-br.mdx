@@ -1,17 +1,38 @@
 ---
 title: "Conversor de mensagens de voz"
 sidebarTitle: "Conversor de mensagens de voz"
-seoTitle: "Converter áudio para WhatsApp em Ogg Opus | open-wa"
-description: "Converta um arquivo de áudio compatível com o navegador para Ogg Opus mono e use como mensagem de voz no WhatsApp. Ouça e baixe o resultado localmente."
-sourceHash: 612c28d1080a635e0d06bce3a57cd95ceb778d5a
+seoTitle: "Converter MP3 ou áudio em mensagem de voz do WhatsApp | open-wa"
+description: "Converta um áudio MP3, WAV ou M4A em mensagem de voz para o WhatsApp direto no navegador. Ouça o resultado em Ogg Opus, baixe e envie com o open-wa."
+sourceHash: a6804b313f8759b9f1d2784183ca0611bd0790e2
 ---
 
 # Conversor de mensagens de voz para WhatsApp
 
 ## Como converto áudio para uma mensagem de voz no WhatsApp? [#how-do-i-convert-audio-for-a-whatsapp-voice-note]
 
-Escolha um arquivo de áudio que seu navegador consiga decodificar, como MP3 ou WAV. Selecione **Converter para Ogg Opus**. Ouça o áudio convertido e baixe o arquivo `.ogg`.
+1. Escolha um arquivo de áudio, como MP3, WAV ou M4A.
+2. Selecione **Converter para Ogg Opus**.
+3. Ouça o áudio convertido.
+4. Selecione **Baixar mensagem de voz** para salvar o arquivo `.ogg`.
 
-Ogg é o contêiner e Opus é o codec de áudio. Renomear um MP3 para `.ogg` mantém o codec original. O [guia de mensagens de voz do open-wa](/docs/guides/media#voice-notes) mostra como enviar o arquivo convertido como mensagem de voz.
+A ferramenta aceita arquivos de até 20 MB e 10 minutos. A conversão acontece no navegador e seu áudio não é enviado a nenhum servidor.
 
-Veja o exemplo → [Enviar um MP3 como mensagem de voz](/docs/build/send-voice-note)
+## Qual é o formato de áudio das mensagens de voz do WhatsApp? [#which-audio-format-does-a-whatsapp-voice-note-use]
+
+O open-wa envia mensagens de voz em Ogg Opus mono. Ogg é o contêiner e Opus é o codec de áudio. Se você renomear um MP3 para `.ogg`, o arquivo mantém o codec original.
+
+Você pode escolher arquivos MP3, WAV, M4A, AAC, FLAC, Ogg e Opus. O navegador precisa conseguir decodificar o arquivo. Um arquivo que já está em Ogg Opus mono não muda.
+
+## Como envio o arquivo como mensagem de voz? [#how-do-i-send-the-file-as-a-voice-note]
+
+Para enviar o arquivo `.ogg` baixado como mensagem de voz em uma conversa existente, use o `sendPtt` do open-wa.
+
+Depois da conversão, selecione **Copiar exemplo em Bun**. O script já traz o nome do arquivo baixado. Para preparar o projeto e executar o script, siga [Enviar um MP3 como mensagem de voz](/docs/build/send-voice-note).
+
+O `sendPtt` também aceita um arquivo MP3, M4A ou WAV e faz a conversão para você. O [guia de mensagens de voz do open-wa](/docs/guides/media#voice-notes) lista as opções e os limites.
+
+## E se a conversão falhar? [#what-if-the-conversion-fails]
+
+- **O navegador não consegue criar áudio Ogg Opus.** Abra esta página em uma versão atual do Chrome ou do Edge.
+- **O navegador não consegue ler o arquivo.** Exporte a gravação em MP3 ou WAV e tente de novo.
+- **O áudio é longo demais.** Corte a gravação para 10 minutos ou menos.

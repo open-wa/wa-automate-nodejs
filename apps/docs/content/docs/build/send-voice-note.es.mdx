@@ -2,7 +2,7 @@
 title: "Enviar un MP3 como nota de voz"
 seoTitle: "Enviar un MP3 como nota de voz de WhatsApp con sendPtt | open-wa"
 description: "Envía una grabación como nota de voz de WhatsApp desde un script de Bun. El navegador de la sesión convierte MP3, M4A o WAV a Ogg Opus mono."
-sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+sourceHash: 37a071eecfd4956b2a534ac9aa0b53d2384f397a
 ---
 
 # Enviar un MP3 como nota de voz
@@ -40,4 +40,25 @@ try {
 bun voice.mjs
 ```
 
-[Vincula la cuenta](/docs/getting-started/custom-code) cuando se te solicite. Cada ejecución envía una grabación. Si el navegador no tiene codificador, usa primero el [conversor de notas de voz](/docs/tools/voice-note-converter). Cambia la ruta al archivo `.ogg` descargado. Para adjuntar audio, usa [sendAudio](/docs/guides/media#voice-notes).
+[Vincula la cuenta](/docs/getting-started/custom-code) cuando se te solicite. Cada ejecución envía una grabación. Revisa el chat antes de volver a ejecutar el script.
+
+## Escucha antes de enviar [#listen-before-you-send]
+
+Usa el [convertidor de notas de voz](/docs/tools/voice-note-converter) para escuchar el audio convertido antes de enviarlo. Úsalo también si el navegador de la sesión no tiene codificador de audio.
+
+La descarga lleva el nombre de tu grabación, por ejemplo `reply-voice-note.ogg`. Guárdala en la carpeta del proyecto y cambia la ruta en el script:
+
+```js
+await client.sendPtt(to, './reply-voice-note.ogg');
+```
+
+También puedes seleccionar **Copiar ejemplo de Bun** en el convertidor para obtener el script completo con esta ruta. open-wa envía un archivo Ogg Opus mono tal como está.
+
+## ¿Nota de voz o audio adjunto? [#voice-note-or-audio-attachment]
+
+| Método | Resultado en el chat | Conversión |
+| --- | --- | --- |
+| `sendPtt` | Nota de voz | Convierte el audio que no es Ogg Opus mono |
+| `sendAudio` | Audio adjunto | Envía el archivo tal como lo proporcionas |
+
+La [guía de multimedia](/docs/guides/media#voice-notes) muestra cómo responder con una nota de voz y detalla los límites de conversión.

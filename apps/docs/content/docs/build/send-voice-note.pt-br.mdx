@@ -2,7 +2,7 @@
 title: "Enviar um MP3 como mensagem de voz"
 seoTitle: "Enviar MP3 como mensagem de voz no WhatsApp com sendPtt | open-wa"
 description: "Envie uma gravação como mensagem de voz no WhatsApp com um script do Bun. O navegador da sessão converte MP3, M4A ou WAV em Ogg Opus mono."
-sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+sourceHash: 37a071eecfd4956b2a534ac9aa0b53d2384f397a
 ---
 
 # Enviar um MP3 como mensagem de voz
@@ -40,4 +40,25 @@ try {
 bun voice.mjs
 ```
 
-[Vincule a conta](/docs/getting-started/custom-code) quando solicitado. Cada execução envia uma gravação. Se o navegador não tiver codificador, use primeiro o [conversor de mensagens de voz](/docs/tools/voice-note-converter). Altere o caminho para o arquivo `.ogg` baixado. Para enviar um anexo de áudio comum, use [sendAudio](/docs/guides/media#voice-notes).
+[Vincule a conta](/docs/getting-started/custom-code) quando solicitado. Cada execução envia uma gravação. Confira a conversa antes de executar o script de novo.
+
+## Ouça antes de enviar [#listen-before-you-send]
+
+Use o [conversor de mensagens de voz](/docs/tools/voice-note-converter) para ouvir o áudio convertido antes de enviar. Use-o também quando o navegador da sessão não tiver codificador de áudio.
+
+O arquivo baixado leva o nome da sua gravação, por exemplo `reply-voice-note.ogg`. Salve-o na pasta do projeto e altere o caminho no script:
+
+```js
+await client.sendPtt(to, './reply-voice-note.ogg');
+```
+
+Você também pode selecionar **Copiar exemplo em Bun** no conversor para obter o script completo com esse caminho. O open-wa envia um arquivo Ogg Opus mono sem alterações.
+
+## Mensagem de voz ou anexo de áudio? [#voice-note-or-audio-attachment]
+
+| Método | Resultado na conversa | Conversão |
+| --- | --- | --- |
+| `sendPtt` | Mensagem de voz | Converte o áudio que não está em Ogg Opus mono |
+| `sendAudio` | Anexo de áudio | Envia o arquivo como você forneceu |
+
+O [guia de mídia](/docs/guides/media#voice-notes) mostra como responder com uma mensagem de voz e lista os limites de conversão.

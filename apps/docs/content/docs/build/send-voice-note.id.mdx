@@ -1,8 +1,8 @@
 ---
 title: "Kirim MP3 sebagai pesan suara"
-seoTitle: "Cara mengubah MP3 menjadi pesan suara WhatsApp dengan sendPtt | open-wa"
+seoTitle: "Cara Kirim MP3 sebagai Voice Note WA dengan sendPtt | open-wa"
 description: "Kirim rekaman sebagai pesan suara WhatsApp dengan skrip Bun. Browser sesi mengonversi MP3, M4A, atau WAV ke Ogg Opus mono."
-sourceHash: f6c47380f9e8c66de0d6fa646a81f911ba5ba119
+sourceHash: 37a071eecfd4956b2a534ac9aa0b53d2384f397a
 ---
 
 # Kirim MP3 sebagai pesan suara
@@ -40,4 +40,25 @@ try {
 bun voice.mjs
 ```
 
-[Tautkan akun](/docs/getting-started/custom-code) saat diminta. Skrip mengirim satu rekaman setiap kali dijalankan. Jika browser tidak memiliki encoder, gunakan [konverter pesan suara](/docs/tools/voice-note-converter) dahulu. Ganti lokasi file dengan jalur file `.ogg` hasil unduhan. Untuk lampiran audio biasa, gunakan [sendAudio](/docs/guides/media#voice-notes).
+[Tautkan akun](/docs/getting-started/custom-code) saat diminta. Skrip mengirim satu rekaman setiap kali dijalankan. Periksa chat sebelum menjalankan skrip lagi.
+
+## Dengarkan sebelum mengirim [#listen-before-you-send]
+
+Gunakan [konverter pesan suara](/docs/tools/voice-note-converter) untuk mendengarkan hasil konversi sebelum mengirimnya. Gunakan juga jika browser sesi tidak memiliki encoder audio.
+
+File unduhan memakai nama rekaman Anda, misalnya `reply-voice-note.ogg`. Simpan di folder proyek dan ganti jalur file di skrip:
+
+```js
+await client.sendPtt(to, './reply-voice-note.ogg');
+```
+
+Anda juga bisa memilih **Salin contoh Bun** di konverter untuk mendapatkan skrip lengkap dengan jalur file ini. open-wa mengirim file Ogg Opus mono apa adanya.
+
+## Pesan suara atau lampiran audio? [#voice-note-or-audio-attachment]
+
+| Metode | Hasil di chat | Konversi |
+| --- | --- | --- |
+| `sendPtt` | Pesan suara | Mengonversi audio yang bukan Ogg Opus mono |
+| `sendAudio` | Lampiran audio | Mengirim file apa adanya |
+
+[Panduan media](/docs/guides/media#voice-notes) menunjukkan cara membalas dengan pesan suara dan memuat batas konversi.

@@ -39,4 +39,25 @@ try {
 bun voice.mjs
 ```
 
-[Link the account](/docs/getting-started/custom-code) when prompted. Each run sends one recording. For a browser without an encoder, use the [voice note converter](/docs/tools/voice-note-converter) first. Change the path to the downloaded `.ogg` file. For a regular audio attachment, use [sendAudio](/docs/guides/media#voice-notes).
+[Link the account](/docs/getting-started/custom-code) when prompted. Each run sends one recording. Check the chat before you run the script again.
+
+## Listen before you send
+
+Use the [voice note converter](/docs/tools/voice-note-converter) to hear the converted audio before you send it. Use it also when the session browser has no audio encoder.
+
+The download has the name of your recording, for example `reply-voice-note.ogg`. Put it in the project folder and change the path in the script:
+
+```js
+await client.sendPtt(to, './reply-voice-note.ogg');
+```
+
+You can also select **Copy Bun example** in the converter to get the full script with this path. open-wa sends a mono Ogg Opus file as it is.
+
+## Voice note or audio attachment?
+
+| Method | Result in the chat | Conversion |
+| --- | --- | --- |
+| `sendPtt` | Voice note | Converts audio that is not mono Ogg Opus |
+| `sendAudio` | Audio attachment | Sends the file as you supply it |
+
+The [media guide](/docs/guides/media#voice-notes) shows how to reply with a voice note and lists the conversion limits.

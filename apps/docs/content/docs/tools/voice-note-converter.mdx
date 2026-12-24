@@ -1,16 +1,37 @@
 ---
 title: WhatsApp voice note converter
 sidebarTitle: Voice note converter
-seoTitle: "Convert Audio to WhatsApp Voice Note Ogg Opus | open-wa"
-description: Convert a browser-supported audio file to mono Ogg Opus for WhatsApp voice notes. Preview and download the result locally.
+seoTitle: "Convert Audio or MP3 to WhatsApp Voice Note | open-wa"
+description: Convert MP3, WAV, or M4A audio to a WhatsApp voice note file in your browser. Listen to the Ogg Opus result, download it, and send it with open-wa.
 ---
 
 # WhatsApp voice note converter
 
 ## How do I convert audio for a WhatsApp voice note?
 
-Choose an audio file your browser can decode, such as MP3 or WAV, and select **Convert to Ogg Opus**. Play the converted audio and download the `.ogg` file.
+1. Choose an audio file, such as an MP3, WAV, or M4A.
+2. Select **Convert to Ogg Opus**.
+3. Play the converted audio.
+4. Select **Download voice note** to save the `.ogg` file.
 
-Ogg is the container and Opus is the audio codec. Renaming an MP3 to `.ogg` leaves the original codec unchanged. The [open-wa voice note guide](/docs/guides/media#voice-notes) shows how to send the converted file as a voice note.
+The tool accepts files of up to 20 MB and 10 minutes. The conversion runs in your browser, and your audio is not uploaded.
 
-Try the recipe → [Send an MP3 as a voice note](/docs/build/send-voice-note)
+## Which audio format does a WhatsApp voice note use?
+
+open-wa sends voice notes as mono Ogg Opus. Ogg is the container and Opus is the audio codec. If you rename an MP3 to `.ogg`, the file keeps its original codec.
+
+You can choose MP3, WAV, M4A, AAC, FLAC, Ogg, and Opus files. Your browser must be able to decode the file. A file that is already mono Ogg Opus does not change.
+
+## How do I send the file as a voice note?
+
+To send the downloaded `.ogg` file as a voice note in an existing chat, use `sendPtt` from open-wa.
+
+After the conversion, select **Copy Bun example**. The script already contains the name of your download. To set up the project and run the script, follow [Send an MP3 as a voice note](/docs/build/send-voice-note).
+
+`sendPtt` also accepts an MP3, M4A, or WAV file and converts it for you. The [open-wa voice note guide](/docs/guides/media#voice-notes) lists the options and limits.
+
+## What if the conversion fails?
+
+- **The browser cannot create Ogg Opus audio.** Open this page in a current version of Chrome or Edge.
+- **The browser cannot read the file.** Export the recording as MP3 or WAV and try again.
+- **The audio is too long.** Cut the recording to 10 minutes or less.
