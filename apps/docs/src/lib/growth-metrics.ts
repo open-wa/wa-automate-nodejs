@@ -13,6 +13,13 @@ const recipeAndComparisonPages = {
   'build/support-bot.mdx': 'support_bot',
   'build/whatsapp-bot-python.mdx': 'python_bot',
   'build/send-whatsapp-message-php.mdx': 'php_message',
+  'plugins/media.mdx': 'media_plugin',
+  'build/sticker-maker-bot.mdx': 'sticker_maker_bot',
+  'build/video-to-sound-sticker.mdx': 'video_to_sound_sticker',
+  'build/sticker-bot-no-code.mdx': 'sticker_bot_no_code',
+  'build/sticker-pack-creator.mdx': 'sticker_pack_creator',
+  'build/voice-note-auto-reply.mdx': 'voice_note_auto_reply',
+  'build/audio-autoresponder.mdx': 'audio_autoresponder',
   'build/sound-sticker-reply.mdx': 'sticker_reply',
   'build/send-voice-note.mdx': 'voice_note',
   'build/community-admins.mdx': 'community_admins',
@@ -39,6 +46,9 @@ export const growthEventSchema = z.discriminatedUnion('event', [
   z.strictObject({ event: z.literal('guide_open'), source: guide, locale }),
   z.strictObject({ event: z.literal('studio_result'), source: z.literal('sound_studio'), locale }),
   z.strictObject({ event: z.literal('studio_example_click'), source: z.literal('sound_studio'), locale }),
+  // Counts only the browser handoff. Confirmation and saving happen privately in Neo.
+  z.strictObject({ event: z.enum(['media_pack_download', 'media_pack_sent']), source: z.enum(['sound_studio', 'voice_converter']), locale }),
+  z.strictObject({ event: z.literal('media_project_download'), source: z.literal('project_builder'), setup: z.enum(['easy-api', 'sdk']) }),
   z.strictObject({ event: z.literal('quick_start_open'), source: z.literal('quickstart') }),
   z.strictObject({
     event: z.literal('setup_command_copy'),
@@ -49,7 +59,7 @@ export const growthEventSchema = z.discriminatedUnion('event', [
     event: z.literal('guide_next_step_click'),
     source: guide,
     locale: locale.optional(),
-    target: z.enum(['quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'media', 'socket_client', 'voice_converter', 'sound_studio', ...recipeAndComparisonIds]),
+    target: z.enum(['project_builder', 'quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'media', 'socket_client', 'voice_converter', 'sound_studio', ...recipeAndComparisonIds]),
   }),
 ]);
 
@@ -81,6 +91,7 @@ const guideDestinations = new Map<string, Extract<GrowthEvent, { event: 'guide_n
   ...Object.entries(recipeAndComparisonPages).map(([file, id]) =>
     [`/docs/${file.replace(/(\/index)?\.mdx$/, '')}`, id] as const,
   ),
+  ['/new', 'project_builder'],
   ['/docs/licensing/pricing', 'pricing'],
   ['/docs/tools/voice-note-converter', 'voice_converter'],
   ['/docs/tools/sound-sticker-studio', 'sound_studio'],

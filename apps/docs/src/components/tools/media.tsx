@@ -1,5 +1,6 @@
 import { mediaCopy, studioAutomation, type StudioAutomation } from './media-copy';
 import { voiceNoteCopy } from './voice-note-copy';
+import { MediaPackExport } from './media-pack-export';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
@@ -265,6 +266,7 @@ function SoundResult({ result }: { result: StickerResult }) {
       </>}
     </div>
     {automation && <AutomationSteps copy={automation} zip={zip} onExample={recordExample} />}
+    <MediaPackExport source={{ kind: 'sticker', file: result.bytes, audio }} defaultName="welcome" />
   </>;
 }
 
@@ -451,6 +453,7 @@ export function VoiceNoteConverter() {
             href={localizePath('/docs/build/send-voice-note', locale)}
             onClick={() => recordGrowthEvent({ event: 'guide_next_step_click', source: 'voice_converter', target: 'voice_note', locale })}
           >{copy.sendVoice}</a></p>
+          <MediaPackExport source={{ kind: 'voice', file: job.result.bytes }} defaultName="voice-note" />
         </> : <p className="tools-empty" role="status">{job.running ? copy.converting : copy.emptyVoice}</p>}
       </Panel>
     </Workspace>
