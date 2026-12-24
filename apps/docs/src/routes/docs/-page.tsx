@@ -110,6 +110,7 @@ export const loadDocsPage = createServerFn({ method: 'GET' })
           : [];
 
       const { default: gitDates } = await import('virtual:docs-git-dates');
+      const isMediaApp = pageKey === 'tools/voice-note-converter.mdx' || pageKey === 'tools/sound-sticker-studio.mdx';
       const image = getPageImage(slugs);
       const imageUrl = getAbsoluteDocsUrl(image.url);
       const description = getOgDescription(page.data);
@@ -159,7 +160,7 @@ export const loadDocsPage = createServerFn({ method: 'GET' })
             url: canonical,
             imageUrl,
             breadcrumbs,
-            kind: isCollectionPage(pageKey) ? 'collection' : 'article',
+            kind: isMediaApp ? 'media-app' : isCollectionPage(pageKey) ? 'collection' : 'article',
             dates: gitDates[page.path],
             inLanguage: LOCALE_TAGS[translated ? locale : DEFAULT_LOCALE],
           }),

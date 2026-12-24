@@ -128,8 +128,8 @@ export function uniqueCrumbs(crumbs: readonly SchemaCrumb[]): SchemaCrumb[] {
 
 /**
  * Structured data for a docs page. Guides, recipes and reference pages are
- * TechArticles by open-wa; section indexes are CollectionPages. Dates are
- * included only when they come from real history.
+ * TechArticles by open-wa. Media workbenches describe the browser app,
+ * and section indexes are CollectionPages. Dates come from real history.
  */
 export function getDocsPageSchema({
   title,
@@ -148,7 +148,7 @@ export function getDocsPageSchema({
   url: string;
   imageUrl: string;
   breadcrumbs: readonly SchemaCrumb[];
-  kind: 'article' | 'collection';
+  kind: 'article' | 'collection' | 'media-app';
   dates?: Readonly<{ published: string; modified: string }>;
 }>) {
   const crumbs = uniqueCrumbs(breadcrumbs);
@@ -164,12 +164,27 @@ export function getDocsPageSchema({
     ...(dates ? { datePublished: dates.published, dateModified: dates.modified } : {}),
   };
   const page =
-    kind === 'collection'
+    kind !== 'article'
       ? {
-          '@type': 'CollectionPage',
+          '@type': kind === 'collection' ? 'CollectionPage' : 'WebPage',
           '@id': url,
           name: title,
           ...shared,
+          ...(kind === 'media-app' && {
+            mainEntity: {
+              '@type': 'WebApplication',
+              '@id': `${url}#app`,
+              name: title,
+              url,
+              description,
+              inLanguage,
+              applicationCategory: 'MultimediaApplication',
+              operatingSystem: 'Any',
+              browserRequirements: 'JavaScript',
+              isAccessibleForFree: true,
+              publisher: { '@id': SCHEMA_IDS.organization },
+            },
+          }),
           ...(hasBreadcrumbs ? { breadcrumb: { '@id': `${url}#breadcrumbs` } } : {}),
         }
       : {
