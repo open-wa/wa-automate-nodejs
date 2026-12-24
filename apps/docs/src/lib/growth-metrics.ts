@@ -49,7 +49,7 @@ export const growthEventSchema = z.discriminatedUnion('event', [
     event: z.literal('guide_next_step_click'),
     source: guide,
     locale: locale.optional(),
-    target: z.enum(['quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'media', 'socket_client', ...recipeAndComparisonIds]),
+    target: z.enum(['quickstart', 'easy_api', 'sdk', 'docker', 'workflow', 'pricing', 'media', 'socket_client', 'voice_converter', 'sound_studio', ...recipeAndComparisonIds]),
   }),
 ]);
 
@@ -82,6 +82,8 @@ const guideDestinations = new Map<string, Extract<GrowthEvent, { event: 'guide_n
     [`/docs/${file.replace(/(\/index)?\.mdx$/, '')}`, id] as const,
   ),
   ['/docs/licensing/pricing', 'pricing'],
+  ['/docs/tools/voice-note-converter', 'voice_converter'],
+  ['/docs/tools/sound-sticker-studio', 'sound_studio'],
   ['/docs/guides/media', 'media'],
   ['/docs/guides/socket-client', 'socket_client'],
   ['/docs/getting-started/quickstart', 'quickstart'],
