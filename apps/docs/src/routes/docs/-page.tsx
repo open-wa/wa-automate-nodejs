@@ -5,6 +5,7 @@ import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/notebook/page';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { createServerFn } from '@tanstack/react-start';
 import type { SerializedPageTree } from 'fumadocs-core/source/client';
+import { ArabicRelatedGuides } from '@/components/arabic-related-guides';
 import { docsMdxComponents } from '@/components/docs-mdx';
 import { DocsHomepage } from '@/components/docs-homepage';
 import { FeedbackCard } from '@/components/feedback-card';
@@ -246,6 +247,7 @@ const clientLoader = browserCollections.docs.createClientLoader<{
               ...(isQuickstart ? { pre: locale !== DEFAULT_LOCALE && translated ? TranslatedQuickstartPre : QuickstartPre } : {}),
             }}
           />
+          {translated && locale === 'ar' && <ArabicRelatedGuides pageKey={pageKey} />}
           {(isQuickstart || (growthGuide && !tool)) && (
             <GrowthMetricsPreference key={pagePath} quickstart={isQuickstart} guide={growthGuide} />
           )}

@@ -13,7 +13,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { CURRENT_VERSION, DOCS_PATHS, REPO_URL } from '@/lib/site';
-import { localizePath, type Locale } from '@/lib/i18n';
+import { apiReferencePath, localizePath, type Locale } from '@/lib/i18n';
 import { UI_STRINGS, useLocale } from '@/lib/ui-strings';
 import chatGlass from '@/assets/chat-glass.webp';
 
@@ -38,6 +38,28 @@ const arabicJobs = [
   { href: '/docs/build/community-admins', icon: ShieldCheck },
   { href: '/docs/build/group-mentions', icon: Terminal },
   { href: '/docs/tools/voice-note-converter', icon: Rocket },
+];
+
+/** Arabic pages with no other link in the served HTML of this hub: collapsed sidebar sections are not rendered. */
+const arabicGuides: ReadonlyArray<[href: string, label: string]> = [
+  [DOCS_PATHS.whatsappBot, 'إنشاء بوت واتساب للرد التلقائي'],
+  [DOCS_PATHS.whatsappBotPython, 'بوت واتساب بلغة Python'],
+  ['/docs/build/group-moderation', 'بوت لإدارة مجموعات واتساب'],
+  [DOCS_PATHS.receiveMessages, 'استقبال رسائل واتساب'],
+  ['/docs/build/send-whatsapp-message-php', 'إرسال رسالة واتساب من PHP'],
+  [DOCS_PATHS.media, 'إرسال الصور والفيديو والملصقات'],
+  [DOCS_PATHS.sendOtp, 'إرسال رمز تحقق OTP'],
+  ['/docs/build/order-notifications', 'إشعارات الطلبات والشحن'],
+  ['/docs/build/lead-capture', 'جمع بيانات العملاء المحتملين'],
+  ['/docs/guides/n8n-whatsapp', 'ربط واتساب مع n8n'],
+  ['/docs/guides/mcp', 'ربط واتساب مع Claude وChatGPT'],
+  [DOCS_PATHS.chatwoot, 'ربط واتساب مع Chatwoot'],
+  [DOCS_PATHS.groups, 'إدارة مجموعات واتساب برمجيًا'],
+  ['/docs/guides/communities', 'إدارة مجتمعات واتساب'],
+  ['/docs/guides/interactive-messages', 'إرسال الأزرار والقوائم'],
+  ['/docs/tools/whatsapp-link-builder', 'إنشاء رابط واتساب مباشر'],
+  ['/docs/tools/message-studio', 'تصميم رسائل واتساب التفاعلية'],
+  ['/docs/getting-started/docker', 'تشغيل open-wa في Docker'],
 ];
 
 const sharedLookups = [
@@ -96,20 +118,20 @@ const COPY: Record<Locale, HubCopy> = {
   },
   ar: {
     title: 'دليل واجهة واتساب للمطورين',
-    intro: 'شغّل open-wa على خادمك واربط حسابك بواتساب. اختر أحد الأمثلة لتبدأ.',
+    intro: 'أرسل رسائل واتساب برمجيًا وأنشئ بوتًا للرد التلقائي. شغّل open-wa على خادمك واربط حسابك واختر أحد الأمثلة لتبدأ.',
     quickstart: 'دليل البدء السريع',
     source: 'الكود على GitHub',
     jobsTitle: 'ماذا تريد أن تبني؟',
     jobs: [
-      ['إنشاء بوت للدعم', 'أجب عن الأسئلة الشائعة وحوّل المحادثة إلى موظف عند الحاجة.'],
+      ['بوت واتساب لخدمة العملاء', 'أجب عن الأسئلة الشائعة وحوّل المحادثة إلى موظف عند الحاجة.'],
       ['تأكيد حجز', 'أرسل بطاقة تتيح للعميل تأكيد الموعد أو تغييره.'],
       ['تشغيل المشروع على خادمك', 'شغّل المشروع في Docker وأمّن واجهة API وراقب الجلسات.'],
-      ['إنشاء ملصق بصوت', 'اجمع صورة أو فيديو مع تسجيل قصير في المتصفح.'],
-      ['الرد التلقائي بملصق', 'أرسل ملصقًا عندما يطلبه العميل في محادثة خاصة.'],
+      ['صانع ملصقات واتساب بصوت', 'اجمع صورة أو فيديو مع تسجيل قصير في المتصفح.'],
+      ['الرد التلقائي بملصق صوتي', 'أرسل ملصقًا عندما يطلبه العميل في محادثة خاصة.'],
       ['إرسال رسالة صوتية', 'حوّل تسجيل MP3 إلى رسالة صوتية في واتساب.'],
       ['مراجعة مشرفي المجتمع', 'اعرف عدد المشرفين في كل مجموعة مرتبطة.'],
       ['الإشارة إلى عضو', 'اقتبس رسالة عضو وأشر إليه في الرد.'],
-      ['تحويل تسجيل صوتي', 'جهّز ملف Ogg Opus في المتصفح.'],
+      ['تحويل MP3 إلى رسالة صوتية', 'جهّز ملف Ogg Opus في المتصفح.'],
     ],
     choice: (easyApi, sdk) => <>استخدم <a href={easyApi}>Easy API</a> عبر HTTP أو <a href={sdk}>مكتبة Node.js</a> داخل تطبيقك.</>,
     lookupsLabel: 'المراجع',
@@ -236,8 +258,7 @@ export function DocsHomepage() {
   const copy = COPY[locale];
   const NextArrow = locale === 'ar' ? ArrowLeft : ArrowRight;
   const link = (path: string) => localizePath(path, locale);
-  // The client reference is generated in English. Start Arabic readers on the translated overview.
-  const reference = locale === 'ar' ? '/docs/reference' : DOCS_PATHS.referenceClient;
+  const reference = apiReferencePath(locale);
 
   return (
     <div className="docs-hub">
@@ -296,6 +317,19 @@ export function DocsHomepage() {
           </>
         )}
       </nav>
+
+      {locale === 'ar' && (
+        <section className="docs-hub-jobs" aria-labelledby="docs-hub-guides-title">
+          <h2 id="docs-hub-guides-title">أدلة وأدوات أخرى</h2>
+          <div className="docs-hub-lookups">
+            {arabicGuides.map(([href, label]) => (
+              <a key={href} href={link(href)}>
+                {label} <NextArrow size={14} aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       <aside className="docs-hub-license">
         <ShieldCheck size={22} aria-hidden="true" />
