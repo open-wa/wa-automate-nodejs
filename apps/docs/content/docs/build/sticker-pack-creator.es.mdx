@@ -1,0 +1,102 @@
+---
+title: "Crea un paquete de stickers para tu bot"
+seoTitle: "Crear un paquete de stickers para un bot de WhatsApp | open-wa"
+description: "Convierte una carpeta de archivos WebP en respuestas con stickers de WhatsApp. Asigna a cada uno un comando como !thanks e impórtalo en tu bot."
+sourceHash: 8471675e3b10dad5badbd2796b0e7e76fa8d5fd4
+---
+
+# Crea un paquete de stickers para tu bot
+
+Convierte una carpeta de archivos WebP en stickers que tu bot de WhatsApp envía por nombre. `thanks.webp` se convierte en la respuesta a `!thanks`, y `welcome.webp`, en la respuesta a `!welcome`.
+
+## ¿Es este el paquete de stickers que buscas? [#is-this-the-sticker-pack-you-need]
+
+Esta guía crea un conjunto de respuestas automáticas para el plugin Media de open-wa. El conjunto se queda en tu bot, y el cliente recibe un sticker por cada comando.
+
+No crea un paquete que las personas puedan agregar a sus stickers en la aplicación móvil de WhatsApp. Para eso, usa una aplicación de stickers en tu teléfono.
+
+## Prepara los stickers [#prepare-the-stickers]
+
+Exporta tus diseños como WebP y guarda los archivos en una carpeta llamada `stickers`. Ponle a cada archivo el nombre de su comando:
+
+| Archivo | Comando | Uso |
+| --- | --- | --- |
+| `welcome.webp` | `!welcome` | Dar la bienvenida a un cliente nuevo |
+| `thanks.webp` | `!thanks` | Agradecer un pedido |
+| `shipped.webp` | `!shipped` | Mostrar que los pedidos están en camino |
+
+Cada sticker debe cumplir estos límites:
+
+- El lienzo mide exactamente 512 por 512 píxeles.
+- Un sticker estático pesa 100 KB o menos.
+- Un sticker animado pesa 512 KB o menos, con un máximo de 120 fotogramas y 10 segundos.
+
+Usa el [inspector de WebP animado](/docs/tools/webp-inspector) para comprobar las dimensiones, el tamaño del archivo y la duración de la animación. Con un fondo transparente, el chat se ve alrededor de tu diseño.
+
+Usa letras minúsculas sin acentos, números, guiones o guiones bajos en cada comando. Los nombres `sticker`, `sound` y `voice` pertenecen a los comandos integrados.
+
+## Instala el plugin [#install-the-plugin]
+
+Usa Node.js 22.21.1 o posterior. En la carpeta que contiene `wa.config.js`, instala el plugin Media desde su versión publicada en GitHub:
+
+Si usas npm 12 o posterior, agrega `allow-remote=root` al archivo `.npmrc` del proyecto antes de instalar.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Sigue la [guía del plugin Media](/docs/plugins/media) para agregar el plugin a tu configuración e iniciar Easy API.
+
+## Agrega algunos stickers en el panel [#add-a-few-stickers-in-the-dashboard]
+
+1. Abre el [panel local](http://localhost:8080/dashboard/).
+2. Selecciona **Media** en la sección Plugins de la barra lateral.
+3. Selecciona **Add reply** y luego **Sticker**.
+4. Selecciona **Choose sticker** y abre `thanks.webp`.
+5. Escribe `thanks` en **Command**.
+6. Revisa la vista previa y selecciona **Save reply**.
+
+Sigue estos pasos con cada sticker. Cada respuesta queda activada en cuanto la guardas.
+
+## Carga un paquete más grande desde el archivo de configuración [#load-a-larger-pack-from-the-config-file]
+
+Para mantener el conjunto completo junto a la configuración del bot, coloca la carpeta `stickers` al lado de `wa.config.js`. Luego asocia cada comando con su archivo. Escribe el comando sin el `!`:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      replies: {
+        welcome: './stickers/welcome.webp',
+        thanks: './stickers/thanks.webp',
+        shipped: './stickers/shipped.webp',
+      },
+    },
+  },
+};
+```
+
+Reinicia Easy API después de cambiar la configuración. Puedes pausar estas respuestas en el panel, pero solo puedes eliminarlas en `wa.config.js`. No configures un comando que ya guardaste en el panel.
+
+## Prueba el paquete [#test-the-pack]
+
+Desde otra cuenta de WhatsApp, envía `!thanks` al número vinculado en un chat privado. El bot responde con el sticker.
+
+El mensaje debe contener solo el comando en minúsculas. Los grupos y los mensajes de la cuenta vinculada no reciben respuesta.
+
+## Agrega sonido o crea un sticker en el chat [#add-sound-or-make-a-sticker-in-the-chat]
+
+- **Sticker con sonido:** usa el [estudio de stickers con sonido](/docs/tools/sound-sticker-studio) para combinar una imagen con audio. Selecciona **Descargar archivo de importación** y abre el archivo con **Import file** en **Media**.
+- **Sticker a partir de la imagen de un cliente:** en un chat privado, envía una imagen con el texto `!sticker`, o responde a una imagen con `!sticker`. El bot devuelve la imagen como sticker y no la guarda.
+- **Tus propias reglas de respuesta:** usa el [script de respuesta con un sticker con sonido](/docs/build/sound-sticker-reply) cuando quieras escribir el activador en el código.
+
+Para responder con grabaciones, consulta [Respuesta automática con nota de voz](/docs/build/voice-note-auto-reply) o el [contestador automático de audio](/docs/build/audio-autoresponder).
+
+## Si un sticker no se importa o no se envía [#fix-a-sticker-that-does-not-import-or-send]
+
+- **El panel pide un sticker de 512 × 512.** Revisa el archivo en el inspector de WebP. Expórtalo de nuevo con el lienzo, el tamaño y la duración correctos.
+- **El nombre ya está en uso.** Selecciona **Remove** junto a la respuesta existente en **Media** y agrega el archivo nuevo. También puedes elegir otro comando.
+- **Se rechaza el nombre del comando.** Cambia las mayúsculas, los espacios y los acentos. Por ejemplo, usa `thank-you` para un archivo llamado `Thank You.webp`.
+- **El comando no recibe respuesta.** Comprueba que el plugin y la respuesta estén activados. Envía el comando exacto desde otra cuenta en un chat privado.

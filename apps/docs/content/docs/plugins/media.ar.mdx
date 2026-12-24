@@ -1,0 +1,49 @@
+---
+title: "الرد بالوسائط"
+description: "استخدم إضافة Media في OpenWA لإرسال ملصقات ورسائل صوتية في واتساب وإدارة الردود المحفوظة من لوحة Neo أو من إعدادات SDK."
+sourceHash: fe391d33fd8e64a18d1d5705262d888dc8b0b4f8
+---
+
+# الرد بالوسائط
+
+يرسل العميل في محادثة خاصة صورة مع `!sticker` أو مقطع فيديو مع `!sound` أو ملفًا صوتيًا مع `!voice`. يحوّل البوت الملف ويرد على الرسالة الأصلية. ويمكن للعميل أيضًا إرسال الأمر في رد على رسالة تحتوي على الملف.
+
+## ثبّت الإضافة [#install-the-plugin]
+
+لإنشاء بوت جديد، [نزّل مشروع Easy API](/new?plugins=media). فك ضغط الملف مع الاحتفاظ بالملفات المخفية، ثم شغّل `npm install` داخل مجلد المشروع. انتقل بعدها إلى خطوة `npm start`.
+
+إذا كان لديك مشروع يستخدم OpenWA 5.15.2، فراجع [كود الإضافة](https://github.com/smashah/openwa-media/tree/v0.1.0). أضف السطر التالي إلى ملف `.npmrc` في المشروع للسماح بتثبيت الحزمة مباشرة من الرابط، ثم ثبّتها في المجلد الذي تشغّل منه OpenWA.
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+ادمج هذه الإعدادات مع إعداداتك الحالية. احتفظ بإضافاتك الأخرى واستخدم اسم الحزمة في `plugins`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+شغّل `npm start` واربط الحساب. افتح [صفحة Media في Neo](http://127.0.0.1:8080/dashboard/plugins/media) على خادم Easy API المحلي. إذا كنت تستخدم SDK، فأضف `replies: { menu: './menu.pdf' }` داخل `media`، وضع ملف PDF في مجلد المشروع ثم أعد تشغيل البوت.
+
+## احفظ ردًا [#save-a-reply]
+
+جهّز ملفًا في [استوديو الملصقات الصوتية](/docs/tools/sound-sticker-studio) أو [محوّل الرسائل الصوتية](/docs/tools/voice-note-converter). سمّه `welcome`، واختر لوحة التحكم التي تثق بها، ثم راجع المعاينة في Neo وأكّد الحفظ. إذا منع المتصفح النقل، فنزّل ملف `.openwa.json` واستورده من صفحة Media.
+
+يستطيع أي شخص يرسل `!welcome` في محادثة خاصة الحصول على الملف، فتجنّب حفظ الملفات الخاصة ضمن الردود. أدخل مفتاح API في Neo فقط. احتفظ بمجلد `.open-wa/media` عند إعادة التشغيل واستبعده من Git. إذا أردت الاكتفاء بالردود المحفوظة، فعطّل أوامر التحويل في Neo.
+
+## أدلة الوسائط [#media-recipes]
+
+- [أنشئ بوت لصنع الملصقات](/docs/build/sticker-maker-bot)
+- [حوّل الفيديو إلى ملصق صوتي](/docs/build/video-to-sound-sticker)
+- [أعدّ بوت ملصقات دون برمجة](/docs/build/sticker-bot-no-code)
+- [أنشئ حزمة ملصقات للردود](/docs/build/sticker-pack-creator)
+- [ردّ برسالة صوتية مسجّلة](/docs/build/voice-note-auto-reply)
+- [اضبط الردود الصوتية التلقائية](/docs/build/audio-autoresponder)

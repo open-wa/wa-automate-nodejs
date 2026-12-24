@@ -1,0 +1,102 @@
+---
+title: "Siapkan autoresponder audio"
+seoTitle: "Auto reply WhatsApp dengan audio: kata kunci dan !voice | open-wa"
+description: "Jalankan autoresponder audio WhatsApp dari satu file konfigurasi. Balas kata kunci dengan MP3, M4A, atau WAV, dan ubah audio masuk dengan !voice."
+sourceHash: 372b7c242081ea3a7b4a1c60b63f154ba50aa07a
+---
+
+# Siapkan autoresponder audio
+
+Jalankan autoresponder audio WhatsApp yang bekerja dengan dua cara. Kata kunci seperti `!price` mengirim rekaman dari server Anda. Perintah bawaan `!voice` mengubah audio dari chat menjadi pesan suara.
+
+## Respons untuk setiap perintah [#how-each-command-responds]
+
+| Tindakan pelanggan | Yang dikirim bot |
+| --- | --- |
+| Mengirim `!price` | Rekaman `price.mp3` Anda sebagai pesan suara |
+| Mengirim `!directions` | Rekaman `directions.m4a` Anda sebagai pesan suara |
+| Membalas pesan audio dengan `!voice` | Audio yang sama sebagai pesan suara |
+
+Bot hanya menjawab perintah. Bot tidak membalas setiap pesan audio dan tidak mendengarkan ucapan pelanggan. Untuk menjawab ucapan dengan AI, gunakan [asisten suara Voxtral](/docs/guides/voxtral).
+
+## Instal plugin [#install-the-plugin]
+
+Gunakan Node.js 22.21.1 atau yang lebih baru dan Chrome. Di folder yang berisi `wa.config.js`, instal plugin Media dari rilis GitHub:
+
+Jika memakai npm 12 atau yang lebih baru, tambahkan `allow-remote=root` ke `.npmrc` proyek sebelum memasang plugin.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+[Panduan plugin Media](/docs/plugins/media) membahas instalasi lengkap dan dashboard.
+
+## Tambahkan rekaman Anda [#add-your-recordings]
+
+Simpan rekaman di folder `audio` di samping `wa.config.js`:
+
+```text
+my-bot/
+├── wa.config.js
+└── audio/
+    ├── price.mp3
+    └── directions.m4a
+```
+
+Petakan setiap kata kunci ke filenya di `replies`. Tulis kata kunci tanpa `!`:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      enabled: true,
+      commands: true,
+      replies: {
+        price: './audio/price.mp3',
+        directions: './audio/directions.m4a',
+      },
+    },
+  },
+};
+```
+
+Anda bisa memakai file MP3, M4A, WAV, dan Ogg. Browser sesi mengonversinya ke Ogg Opus mono jika diperlukan. Batas konversi adalah 20 MB dan 10 menit, tetapi rekaman singkat lebih nyaman bagi pelanggan.
+
+Setiap path harus mengarah ke file di mesin yang menjalankan open-wa. Plugin tidak mengunduh audio dari URL. Kata kunci terdiri dari 1 sampai 48 huruf kecil, angka, tanda hubung, atau garis bawah. Jangan gunakan `sticker`, `sound`, atau `voice`, karena ketiganya adalah perintah bawaan.
+
+## Jalankan dan uji autoresponder [#start-and-test-the-autoresponder]
+
+Jalankan Easy API dari folder yang berisi `wa.config.js`:
+
+```bash
+npx @open-wa/wa-automate
+```
+
+[Tautkan akun](/docs/getting-started/easy-api) jika ini pertama kalinya Anda menjalankannya. Kemudian gunakan akun WhatsApp lain untuk menguji setiap alur di chat pribadi:
+
+1. Kirim `!price`. Rekaman tiba sebagai pesan suara.
+2. Kirim file audio ke bot. Tidak ada balasan karena pesan itu tidak berisi perintah.
+3. Balas file audio tersebut dengan `!voice`. Bot mengirimnya kembali sebagai pesan suara.
+
+Mulai ulang Easy API setelah Anda mengubah `wa.config.js`. Untuk memperbarui rekaman, ganti file audionya dan pertahankan namanya. Balasan berikutnya langsung memakai file baru tanpa perlu mulai ulang.
+
+## Matikan sebagian autoresponder [#turn-off-a-part-of-the-autoresponder]
+
+Atur `commands: false` untuk menghentikan perintah bawaan `!voice`, `!sticker`, dan `!sound`. Rekaman untuk kata kunci Anda tetap berfungsi. Atur `enabled: false` untuk menghentikan semua balasan dari plugin. Anda juga bisa mengubah pengaturan ini di **Media** pada dashboard. Pengaturan yang disimpan di sana lebih diutamakan daripada `wa.config.js`.
+
+## File konfigurasi atau dashboard? [#config-file-or-dashboard]
+
+Gunakan `replies` jika rekaman ikut di-deploy bersama konfigurasi, atau jika Anda memiliki file MP3, M4A, atau WAV. Gunakan dashboard jika Anda ingin menambahkan satu balasan tanpa mengubah konfigurasi. [Panduan balasan otomatis dengan pesan suara](/docs/build/voice-note-auto-reply) menunjukkan cara lewat dashboard dengan `!hours`.
+
+Untuk balasan berupa gambar, buat [paket stiker untuk bot Anda](/docs/build/sticker-pack-creator). Untuk mengirim satu rekaman dari skrip, lihat [Kirim MP3 sebagai pesan suara](/docs/build/send-voice-note).
+
+## Atasi masalah umum [#fix-common-problems]
+
+- **Plugin tidak dimuat.** Pastikan setiap file di `replies` ada. Jalankan Easy API dari folder yang berisi `wa.config.js`. Jangan mengonfigurasi kata kunci yang sudah Anda impor di dashboard.
+- **Kata kunci tidak mendapat balasan.** Kirim kata kunci yang sama persis dalam huruf kecil dari akun lain. Pastikan plugin dan balasannya aktif di **Media**.
+- **`!voice` tidak mendapat balasan.** Balas langsung pesan audionya, dan kirim hanya `!voice`. Pastikan `commands` bernilai `true`.
+- **Konversi audio gagal.** Gunakan Chrome untuk sesi. Anda juga bisa menyiapkan file di [konverter pesan suara](/docs/tools/voice-note-converter) dan memakai hasil unduhan `.ogg`.
+- **npm tidak menemukan plugin.** Jalankan lagi perintah instalasi dari GitHub di folder yang berisi `wa.config.js`.
+- **Perintah tidak berfungsi di grup.** Plugin hanya menjawab chat pribadi. Plugin juga mengabaikan pesan dari akun yang ditautkan.

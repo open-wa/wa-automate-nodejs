@@ -1,0 +1,157 @@
+---
+title: "إنشاء بوت لصنع الملصقات"
+seoTitle: "إنشاء بوت ملصقات واتساب (ستيكر) باستخدام Node.js | open-wa"
+description: "أنشئ بوت ملصقات واتساب باستخدام Node.js. يحوّل الصور والفيديوهات إلى ملصقات، مع أوامر للقص وتأثيرات واسم خاص لحزمتك."
+sourceHash: e32d5cb8449afd3718e2403f9a288668599d11ce
+---
+
+# إنشاء بوت لصنع الملصقات
+
+اكتب بوت واتساب يحوّل الصور والفيديوهات إلى ملصقات. يرسل العميل صورة مع التعليق `!sticker`، فيردّ البوت بالملصق جاهزًا.
+
+هذه الصفحة للمطورين الذين يريدون التحكم في الكود. للاحتفاظ بصوت الفيديو، راجع [تحويل فيديو إلى ملصق بصوت](/docs/build/video-to-sound-sticker). لتشغيل بوت من دون كتابة كود، راجع [إعداد بوت ملصقات من دون برمجة](/docs/build/sticker-bot-no-code).
+
+## قبل البدء [#before-you-start]
+
+- ثبّت Node.js بالإصدار 22.21.1 أو أحدث.
+- جهّز حساب واتساب لربطه وحسابًا ثانيًا للتجربة.
+
+لا يردّ البوت إلا على العملاء الذين يراسلونك أولًا، لذا لا تحتاج إلى ترخيص.
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode sdk --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+## كتابة البوت [#write-the-bot]
+
+استبدل محتوى `index.js` بهذا الكود.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const styles = {
+  '!sticker': {},
+  '!fill': { fit: 'cover' },
+  '!circle': { circle: true },
+  '!comic': { effects: ['comic'] },
+};
+const busy = new Set();
+
+const client = await create(config);
+console.log('Sticker bot is ready.');
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg) return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'image' && message.type !== 'video') return;
+
+  const command = (message.caption ?? '').trim().toLowerCase();
+  if (!Object.hasOwn(styles, command) || busy.has(message.from)) return;
+
+  busy.add(message.from);
+  try {
+    const media = await client.decryptMedia(message);
+    await client.sendSticker(message.from, media, {
+      ...styles[command],
+      ...(message.type === 'video' && { trim: [0, 3000] }),
+      author: 'Muffin',
+      pack: 'Bakery pack',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error(error.code, error.message);
+    if (error.outcome !== 'unknown') {
+      await client.sendText(message.from, 'Sticker failed. Try a smaller photo or a shorter clip.')
+        .catch(console.error);
+    }
+  } finally {
+    busy.delete(message.from);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+npm start
+```
+
+[اربط حسابك](/docs/getting-started/custom-code) بمسح رمز QR. من الحساب الثاني، أرسل صورة مع التعليق `!sticker`. يصل الملصق مقتبسًا الصورة.
+
+## كيف يصنع البوت الملصق؟ [#how-the-bot-makes-a-sticker]
+
+1. **تصفية الرسالة.** يتجاهل البوت المجموعات ورسائله والوسائط التي لا تحمل تعليقًا يعرفه.
+2. **الحصول على الملف.** تُرجع [`decryptMedia`](/docs/guides/media#save-incoming-media) عنوان بيانات URL، لذا لا يحفظ البوت الصورة على القرص.
+3. **الإنشاء والإرسال.** تضبط [`sendSticker`](/docs/guides/media#send-a-sticker) الملف على مقاس 512 × 512 بكسل وتنشئ ملف WebP ثم ترسله.
+
+تسمح المجموعة `busy` بملصق واحد في كل مرة لكل محادثة، فلا يستطيع عميل واحد ملء قائمة الانتظار.
+
+تظهر قيمتا `author` و`pack` في تفاصيل الملصق. يتضمن كل ملصق أيضًا رابطًا إلى تطبيق Sticker Maker الذي يرعى ميزة الملصقات. لا يمكنك إزالة هذا الرابط.
+
+## تغيير القص والتأثيرات والمدة [#change-the-crop-effects-and-length]
+
+يربط كل عنصر في `styles` تعليقًا بخيارات `sendSticker`.
+
+| التعليق | الخيارات | النتيجة |
+| --- | --- | --- |
+| `!sticker` | بلا خيارات | يعرض الصورة كاملة مع مساحة شفافة حولها |
+| `!fill` | `fit: 'cover'` | يملأ المربّع ويقص الأطراف |
+| `!circle` | `circle: true` | يقص الصورة على شكل دائرة |
+| `!comic` | `effects: ['comic']` | يرسم حدودًا داكنة وألوانًا مسطّحة |
+
+يمكنك جمع ما يصل إلى ثمانية تأثيرات، وقد تكون للتأثير خياراته:
+
+```js
+'!party': { effects: ['comic', { name: 'tint', options: { color: '#e056ae' } }, 'sparkle'] },
+```
+
+اعرض القائمة الكاملة للتأثيرات وخياراتها من مجلد المشروع:
+
+```bash
+npx --package @open-wa/stickers openwa-sticker effects
+```
+
+في الفيديو، يحدّد `trim` الجزء المستخدم بالملّي ثانية. قد تصل مدة الملصق إلى 10 ثوانٍ، لكن المقطع الذي تتراوح مدته بين ثانيتين و4 ثوانٍ يحتفظ بتفاصيل أكثر.
+
+## استخدام أوامر جاهزة [#load-a-ready-made-command-handler]
+
+توفّر إضافة Media الأوامر `!sticker` و`!sound` و`!voice`، فلا تحتاج إلى صيانتها بنفسك. وتقبل الإضافة أيضًا أمرًا يقتبس صورة أو فيديو سابقًا. ثبّت الحزمة من إصدارها على GitHub:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+يحظر npm 12 والإصدارات الأحدث الحزم المثبّتة من عنوان URL افتراضيًا. إذا رفض npm التنزيل، فأضف `allow-remote=root` إلى ملف `.npmrc` في مجلد المشروع ونفّذ الأمر مرة أخرى.
+
+أضف هذه القيم إلى الكائن المُصدَّر في `wa.config.js`. يستورد open-wa الإضافة من مجلد `node_modules` المحلي في مشروعك.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    commands: true,
+    replies: { menu: './menu.pdf' },
+  },
+},
+```
+
+في هذا المثال، يرسل الأمر `!menu` الملف `menu.pdf` من مجلد المشروع. احذف `!sticker` من `styles` أولًا. إذا أبقيته، يستلم العميل ملصقين.
+
+لإرسال مجموعة ثابتة من الملصقات بالاسم، [أنشئ حزمة ملصقات لردود البوت](/docs/build/sticker-pack-creator).
+
+يشغّل مشروع SDK الأوامر لكنه لا يتضمن لوحة تحكم. لإدارة الردود من المتصفح، استخدم مشروع [Easy API](/docs/getting-started/easy-api). تجد خطوات التثبيت والإعدادات كاملة في [دليل إضافة Media](/docs/plugins/media).
+
+## حل أخطاء الملصقات [#troubleshoot-sticker-errors]
+
+- **لا يردّ البوت.** أرسل الصورة من حساب آخر في محادثة مباشرة، واكتب الأمر وحده في التعليق.
+- **`INPUT_TOO_LARGE`.** حجم الملف أكبر من 20 ميغابايت، أو تتجاوز الصورة 16 مليون بكسل. أرسل ملفًا أصغر.
+- **"The animation is too detailed for a sticker of this length."** تفاصيل الحركة كثيرة بالنسبة إلى مدتها. قصّر `trim` أو اخفض `fps`.
+- **`FFMPEG_MISSING`.** يستخدم الفيديو ترميز HEVC الشائع في هواتف iPhone. ثبّت [ffmpeg](https://ffmpeg.org/download.html) على الجهاز الذي يشغّل البوت.
+- **`RUNTIME_UNAVAILABLE`.** لم تحمّل الجلسة ميزة الملصقات. أعد تشغيل البوت وانتظر رسالة الجاهزية.
+- **قيمة `outcome` هي `unknown`.** ربما وصل الملصق إلى المحادثة. راجعها قبل أن ترسله مرة أخرى.
+
+لمعرفة أبعاد ملف الملصق وعدد إطاراته ومدته، افتحه في [أداة فحص WebP المتحركة](/docs/tools/webp-inspector). قبل أن يستخدم العملاء البوت، اقرأ [الانتقال إلى بيئة الإنتاج](/docs/operations/go-to-production).

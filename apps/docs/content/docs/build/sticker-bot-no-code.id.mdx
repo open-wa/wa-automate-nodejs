@@ -1,0 +1,140 @@
+---
+title: "Siapkan bot stiker tanpa coding"
+seoTitle: "Bot stiker WA tanpa coding, lengkap dengan dasbor | open-wa"
+description: "Buat bot stiker WhatsApp tanpa coding. Salin empat perintah, buat stiker di browser, dan kelola balasan otomatis dari dasbor Neo."
+sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+---
+
+# Siapkan bot stiker tanpa coding
+
+Jalankan bot stiker WhatsApp di komputer Anda sendiri dan kelola lewat dasbor. Anda cukup menyalin beberapa perintah dan menempelkan satu file pengaturan. Setelah itu, semuanya dilakukan di browser.
+
+Bot melakukan dua hal di chat pribadi:
+
+- **Membuat stiker untuk pelanggan.** Mereka mengirim foto dengan keterangan `!sticker` dan menerima stiker sebagai balasan.
+- **Mengirim balasan tersimpan.** Anda membuat stiker satu kali dan memberinya nama `welcome`. Setiap pelanggan yang mengetik `!welcome` akan menerimanya.
+
+Jika Anda ingin menulis bot sendiri, [buat bot pembuat stiker](/docs/build/sticker-maker-bot).
+
+## Yang Anda perlukan [#what-you-need]
+
+- Komputer yang tetap menyala selama bot bekerja.
+- [Node.js](https://nodejs.org/) 22.21.1 atau yang lebih baru. Penginstalnya sekaligus memasang `npm`.
+- Ponsel dengan akun WhatsApp yang ingin Anda pakai untuk bot.
+- Akun WhatsApp kedua untuk pengujian.
+
+Anda tidak memerlukan lisensi karena bot hanya menjawab pelanggan yang mengirim pesan lebih dulu.
+
+## Siapkan bot [#set-up-the-bot]
+
+Untuk memakai proyek siap pakai, [unduh ZIP Media](/new?plugins=media). Ekstrak semua berkas termasuk yang tersembunyi, jalankan `npm install` di folder proyek, lalu lewati tiga langkah pertama.
+
+### 1. Buat proyek [#1-create-the-project]
+
+Buka Terminal di Mac, atau Command Prompt di Windows. Salin perintah ini dan jalankan satu per satu:
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode easy-api --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+### 2. Tambahkan plugin Media [#2-add-the-media-plugin]
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Perintah ini mengunduh versi 0.1.0 dari GitHub ke proyek Anda.
+
+npm 12 dan yang lebih baru memblokir paket dari URL secara default. Jika npm menolak unduhan, jalankan perintah ini, lalu instal lagi pluginnya:
+
+```bash
+npm config set allow-remote=root --location=project
+```
+
+Detail untuk penyiapan lain ada di [panduan plugin Media](/docs/plugins/media).
+
+### 3. Aktifkan plugin [#3-turn-the-plugin-on]
+
+Buka `wa.config.js` di editor teks. Ganti seluruh isinya dengan teks ini, lalu simpan file:
+
+```js title="wa.config.js"
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+export default {
+  sessionId: 'sticker-bot',
+  host: '127.0.0.1',
+  apiKey: process.env.WA_API_KEY || undefined,
+  browser: { source: 'managed', kind: 'chrome', download: 'auto' },
+  plugins: ['@smashah/openwa-media'],
+};
+```
+
+### 4. Mulai dan tautkan WhatsApp [#4-start-and-link-whatsapp]
+
+```bash
+npm start
+```
+
+Chrome diunduh saat bot pertama kali dijalankan. Setelah QR code muncul, buka **WhatsApp → Perangkat tertaut → Tautkan perangkat** di ponsel Anda, lalu pindai kodenya. Biarkan jendela terminal tetap terbuka.
+
+### 5. Buka dasbor [#5-open-the-dashboard]
+
+Di komputer yang sama, buka [dasbor Neo](http://127.0.0.1:8080/dashboard/). Pilih **Media** di bawah **Plugins** pada sidebar.
+
+Dari akun kedua, kirim foto ke bot dengan keterangan `!sticker`. Jika stikernya masuk, bot sudah berfungsi.
+
+## Simpan stiker otomatis pertama Anda [#save-your-first-automatic-sticker]
+
+1. Buka [Sound Sticker Studio](/docs/tools/sound-sticker-studio) di komputer yang menjalankan bot.
+2. Tambahkan gambar dan suara pendek, lalu pilih **Buat stiker bersuara**.
+3. Di bawah stiker, ketik `welcome` di kolom **Perintah balasan**.
+4. Pilih **Impor ke OpenWA saya** dan biarkan alamatnya `http://localhost:8080`.
+5. Centang kotak untuk memercayai alamat itu, lalu pilih **Buka dasbor**.
+6. Di Neo, periksa pratinjau, lalu pilih **Save reply**.
+7. Dari akun kedua, ketik `!welcome` di chat pribadi dengan bot.
+
+Anda juga bisa memilih **Unduh file impor** di Studio, lalu **Import file** di halaman **Media**.
+
+Studio membuat stiker di browser Anda. File berpindah dari browser ke bot Anda sendiri, jadi Anda tidak mengunggahnya ke situs ini.
+
+Nama boleh berisi huruf kecil `a` sampai `z`, angka, `-`, dan `_`. Panjangnya maksimal 48 karakter. Nama `sticker`, `sound`, dan `voice` sudah dipakai oleh perintah bawaan.
+
+## Perintah yang bisa dipakai pelanggan [#commands-that-customers-can-use]
+
+| Pelanggan mengirim | Balasan bot |
+| --- | --- |
+| Foto atau video dengan `!sticker` | Stiker. Video menjadi stiker animasi |
+| Video dengan `!sound` | Stiker animasi yang tetap bersuara |
+| Teks `!voice` sebagai balasan ke pesan audio | Pesan suara |
+| Teks `!welcome`, atau nama lain yang Anda simpan | Stiker, pesan suara, gambar, atau PDF yang Anda simpan |
+
+Pelanggan juga bisa membalas foto atau video sebelumnya dengan perintah tersebut. Perintah hanya memakai huruf kecil. Bot menerima foto hingga 10 MB, serta video dan file audio hingga 16 MB.
+
+Untuk tips tentang klip dan suara, lihat [Ubah video menjadi stiker bersuara](/docs/build/video-to-sound-sticker). Untuk menjawab dengan rekaman, [siapkan balasan pesan suara](/docs/build/voice-note-auto-reply) dan olah rekamannya di [konverter pesan suara](/docs/tools/voice-note-converter). Untuk menambahkan banyak stiker sekaligus, [buat paket stiker untuk bot](/docs/build/sticker-pack-creator).
+
+## Kelola bot di Neo [#manage-the-bot-in-neo]
+
+Di halaman **Media**, Anda bisa:
+
+- Menonaktifkan **Answer messages** untuk menghentikan semua balasan, misalnya saat Anda menjawab sendiri.
+- Menonaktifkan **Built-in commands** dan tetap mengaktifkan balasan tersimpan.
+- Memilih **Add reply** untuk menyimpan gambar, PDF, pesan suara, atau stiker yang sudah jadi.
+- Menonaktifkan satu balasan tersimpan, atau memilih **Remove** untuk menghapusnya.
+
+Bot menyimpan hingga 100 balasan untuk setiap sesi. Semuanya ada di folder `.open-wa/media` dalam proyek Anda, jadi sertakan folder itu dalam cadangan.
+
+Untuk menghentikan bot, tekan `Ctrl+C` di terminal. Untuk memulainya lagi, buka folder `sticker-bot` di terminal dan jalankan `npm start`. Data login dan balasan tersimpan tetap ada.
+
+## Jika ada yang tidak berfungsi [#if-something-does-not-work]
+
+- **Halaman Media tidak ada.** Jalankan lagi perintah instalasi di folder `sticker-bot`, periksa baris `plugins`, lalu mulai ulang. Versi 0.1.0 berasal dari GitHub, jadi open-wa tidak bisa mengunduhnya dari registry npm berdasarkan nama.
+- **Bot tidak menjawab.** Kirim pesan dari akun lain di chat pribadi. Bot mengabaikan grup, media sekali lihat, dan pesan dari akunnya sendiri. Pesan harus berisi perintah saja.
+- **Bot berhenti membalas setelah banyak perintah.** Bot menjawab hingga 6 perintah per menit di satu chat dan 30 secara keseluruhan. Tunggu satu menit, lalu coba lagi.
+- **Satu file tidak menghasilkan stiker.** Lihat terminal. Bot menulis alasannya di sana dan tidak mengirim pesan error ke pelanggan. Video panjang sering terlalu detail, jadi coba klip 2 sampai 4 detik.
+- **"!welcome is already saved. Choose another name."** Anda sudah memiliki balasan dengan nama itu. Hapus balasan lama lebih dulu, atau pilih nama lain.
+- **Dasbor tidak menerima stiker.** Izinkan pop-up untuk openwa.dev. Pastikan Studio dan jendela dasbor menampilkan alamat yang sama. Anda juga bisa mengunduh file impor.
+- **Video iPhone gagal.** Instal [ffmpeg](https://ffmpeg.org/download.html) di komputer yang menjalankan bot, lalu kirim videonya lagi.
+- **Dasbor tidak bisa dibuka dari ponsel.** Pengaturan ini hanya menerima koneksi dari komputer yang sama. Baca [Masuk ke produksi](/docs/operations/go-to-production) sebelum membukanya ke jaringan.

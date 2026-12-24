@@ -1,0 +1,140 @@
+---
+title: "Configure um bot de figurinhas sem programar"
+seoTitle: "Bot de figurinhas para WhatsApp sem programar, com painel | open-wa"
+description: "Configure um bot de figurinhas para WhatsApp sem programar. Copie quatro comandos, crie figurinhas no navegador e gerencie as respostas automáticas no painel Neo."
+sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+---
+
+# Configure um bot de figurinhas sem programar
+
+Execute um bot de figurinhas do WhatsApp no seu computador e gerencie tudo em um painel. Você copia alguns comandos e cola um arquivo de configuração. Depois disso, trabalha no navegador.
+
+O bot faz duas coisas em conversas diretas:
+
+- **Cria figurinhas para seus clientes.** Eles enviam uma foto com a legenda `!sticker` e recebem uma figurinha de volta.
+- **Envia suas respostas salvas.** Você cria uma figurinha uma vez e dá a ela o nome `welcome`. Cada cliente que digita `!welcome` a recebe.
+
+Se você prefere escrever o bot, [crie um bot de figurinhas](/docs/build/sticker-maker-bot).
+
+## Do que você precisa [#what-you-need]
+
+- Um computador que fique ligado enquanto o bot trabalha.
+- [Node.js](https://nodejs.org/) 22.21.1 ou posterior. O instalador também adiciona o `npm`.
+- Um celular com a conta do WhatsApp que você quer usar no bot.
+- Uma segunda conta do WhatsApp para o teste.
+
+Você não precisa de licença, porque o bot só responde a clientes que escrevem primeiro.
+
+## Configure o bot [#set-up-the-bot]
+
+Para usar um projeto já configurado, [baixe o ZIP do Media](/new?plugins=media). Extraia os arquivos, inclusive os ocultos, execute `npm install` na pasta e pule as três primeiras etapas.
+
+### 1. Crie o projeto [#1-create-the-project]
+
+Abra o Terminal no Mac ou o Prompt de Comando no Windows. Copie estes comandos e execute um de cada vez:
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode easy-api --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+### 2. Adicione o plugin Media [#2-add-the-media-plugin]
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Este comando baixa a versão 0.1.0 do GitHub para o seu projeto.
+
+Por padrão, o npm 12 e versões posteriores bloqueiam pacotes instalados por URL. Se o npm recusar o download, execute este comando e instale o plugin de novo:
+
+```bash
+npm config set allow-remote=root --location=project
+```
+
+O [guia do plugin Media](/docs/plugins/media) traz os detalhes para outras configurações.
+
+### 3. Ative o plugin [#3-turn-the-plugin-on]
+
+Abra `wa.config.js` em um editor de texto. Substitua todo o texto por este e salve o arquivo:
+
+```js title="wa.config.js"
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+export default {
+  sessionId: 'sticker-bot',
+  host: '127.0.0.1',
+  apiKey: process.env.WA_API_KEY || undefined,
+  browser: { source: 'managed', kind: 'chrome', download: 'auto' },
+  plugins: ['@smashah/openwa-media'],
+};
+```
+
+### 4. Inicie e vincule o WhatsApp [#4-start-and-link-whatsapp]
+
+```bash
+npm start
+```
+
+A primeira execução baixa o Chrome. Quando o QR code aparecer, abra **WhatsApp → Aparelhos conectados → Conectar um aparelho** no celular e escaneie o código. Mantenha a janela do terminal aberta.
+
+### 5. Abra o painel [#5-open-the-dashboard]
+
+No mesmo computador, abra [o painel Neo](http://127.0.0.1:8080/dashboard/). Na barra lateral, selecione **Media** em **Plugins**.
+
+Na segunda conta, envie uma foto ao bot com a legenda `!sticker`. Quando a figurinha chegar, o bot está funcionando.
+
+## Salve sua primeira figurinha automática [#save-your-first-automatic-sticker]
+
+1. Abra o [Sound Sticker Studio](/docs/tools/sound-sticker-studio) no computador que executa o bot.
+2. Adicione uma imagem e um som curto e selecione **Criar figurinha com som**.
+3. Abaixo da figurinha, digite `welcome` em **Comando da resposta**.
+4. Selecione **Importar no meu OpenWA** e mantenha o endereço `http://localhost:8080`.
+5. Marque a caixa para confiar nesse endereço e selecione **Abrir painel**.
+6. No Neo, confira a prévia e selecione **Save reply**.
+7. Na segunda conta, digite `!welcome` na conversa direta com o bot.
+
+Você também pode selecionar **Baixar arquivo de importação** no Studio e depois **Import file** na página **Media**.
+
+O Studio cria a figurinha no seu navegador. O arquivo vai do navegador para o seu próprio bot, então você não o envia para este site.
+
+O nome pode ter letras minúsculas de `a` a `z`, números, `-` e `_`. O limite é de 48 caracteres. Os nomes `sticker`, `sound` e `voice` pertencem aos comandos integrados.
+
+## Comandos que os clientes podem usar [#commands-that-customers-can-use]
+
+| O cliente envia | O bot responde com |
+| --- | --- |
+| Uma foto ou um vídeo com `!sticker` | Uma figurinha. Um vídeo vira figurinha animada |
+| Um vídeo com `!sound` | Uma figurinha animada que mantém o som |
+| O texto `!voice` em resposta a uma mensagem de áudio | Uma mensagem de voz |
+| O texto `!welcome` ou outro nome que você salvou | A figurinha, a mensagem de voz, a imagem ou o PDF que você salvou |
+
+Os clientes também podem responder a uma foto ou a um vídeo anterior com o comando. Os comandos usam somente letras minúsculas. O bot aceita fotos de até 10 MB e vídeos e arquivos de áudio de até 16 MB.
+
+Para dicas sobre trechos e som, veja [Transforme um vídeo em figurinha com som](/docs/build/video-to-sound-sticker). Para responder com uma gravação, [configure uma resposta com mensagem de voz](/docs/build/voice-note-auto-reply) e prepare o áudio no [conversor de mensagens de voz](/docs/tools/voice-note-converter). Para adicionar várias figurinhas de uma vez, [crie um pacote de figurinhas para o bot](/docs/build/sticker-pack-creator).
+
+## Gerencie o bot no Neo [#manage-the-bot-in-neo]
+
+Na página **Media**, você pode:
+
+- Desativar **Answer messages** para parar todas as respostas, por exemplo, durante um atendimento manual.
+- Desativar **Built-in commands** e manter suas respostas salvas ativas.
+- Selecionar **Add reply** para salvar uma imagem, um PDF, uma mensagem de voz ou uma figurinha pronta.
+- Desativar uma resposta salva ou selecionar **Remove** para excluí-la.
+
+O bot guarda até 100 respostas por sessão. Elas ficam na pasta `.open-wa/media` do projeto, então inclua essa pasta no seu backup.
+
+Para parar o bot, pressione `Ctrl+C` no terminal. Para iniciá-lo de novo, abra a pasta `sticker-bot` em um terminal e execute `npm start`. O login e as respostas salvas são mantidos.
+
+## Se algo não funcionar [#if-something-does-not-work]
+
+- **A página Media não aparece.** Execute de novo o comando de instalação na pasta `sticker-bot`, confira a linha `plugins` e reinicie. A versão 0.1.0 vem do GitHub, então o open-wa não consegue baixá-la do registro do npm pelo nome.
+- **O bot não responde.** Escreva de outra conta, em uma conversa direta. O bot ignora grupos, mídias de visualização única e mensagens da própria conta. A mensagem deve conter somente o comando.
+- **O bot para depois de muitos comandos.** Ele responde a até 6 comandos por minuto em uma conversa e a 30 no total. Aguarde um minuto e tente de novo.
+- **Um arquivo não vira figurinha.** Confira o terminal. O bot registra o motivo ali e não envia um erro ao cliente. Um vídeo longo costuma ter detalhes demais, então tente um trecho de 2 a 4 segundos.
+- **"!welcome is already saved. Choose another name."** Você já tem uma resposta com esse nome. Exclua a antiga primeiro ou escolha outro nome.
+- **O painel não recebe a figurinha.** Permita pop-ups do openwa.dev. Confira se o Studio e a janela do painel mostram o mesmo endereço. Você também pode baixar o arquivo de importação.
+- **Um vídeo do iPhone falha.** Instale o [ffmpeg](https://ffmpeg.org/download.html) no computador que executa o bot e envie o vídeo de novo.
+- **O painel não abre no celular.** Esta configuração só aceita conexões do mesmo computador. Leia [Entrada em produção](/docs/operations/go-to-production) antes de abri-lo para uma rede.

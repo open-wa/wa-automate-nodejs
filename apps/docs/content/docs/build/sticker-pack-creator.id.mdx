@@ -1,0 +1,102 @@
+---
+title: "Buat paket stiker untuk balasan bot"
+seoTitle: "Buat paket stiker WA untuk balasan otomatis bot | open-wa"
+description: "Ubah folder berisi file WebP menjadi balasan stiker WhatsApp. Beri setiap stiker perintah seperti !thanks, lalu impor ke bot Anda."
+sourceHash: 8471675e3b10dad5badbd2796b0e7e76fa8d5fd4
+---
+
+# Buat paket stiker untuk balasan bot
+
+Ubah folder berisi file WebP menjadi stiker yang dikirim bot WhatsApp Anda berdasarkan nama. `thanks.webp` menjadi balasan untuk `!thanks`, dan `welcome.webp` menjadi balasan untuk `!welcome`.
+
+## Apakah ini paket stiker yang Anda cari? [#is-this-the-sticker-pack-you-need]
+
+Panduan ini membuat kumpulan balasan otomatis untuk plugin Media open-wa. Kumpulan itu tersimpan di bot Anda, dan pelanggan menerima satu stiker untuk setiap perintah.
+
+Panduan ini tidak membuat paket yang bisa ditambahkan orang ke daftar stiker di aplikasi WhatsApp di ponsel. Untuk itu, gunakan aplikasi pembuat stiker di ponsel Anda.
+
+## Siapkan stiker [#prepare-the-stickers]
+
+Ekspor gambar Anda sebagai WebP dan simpan semua file di folder bernama `stickers`. Beri setiap file nama yang sama dengan perintahnya:
+
+| File | Perintah | Kegunaan |
+| --- | --- | --- |
+| `welcome.webp` | `!welcome` | Menyambut pelanggan baru |
+| `thanks.webp` | `!thanks` | Berterima kasih atas pesanan pelanggan |
+| `shipped.webp` | `!shipped` | Menunjukkan bahwa pesanan sedang dikirim |
+
+Setiap stiker harus memenuhi batas berikut:
+
+- Kanvas berukuran tepat 512 x 512 piksel.
+- Stiker diam berukuran maksimal 100 KB.
+- Stiker animasi berukuran maksimal 512 KB, dengan paling banyak 120 frame dan durasi 10 detik.
+
+Gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector) untuk memeriksa dimensi, ukuran file, dan durasi animasi. Dengan latar transparan, latar chat tetap terlihat di sekitar gambar Anda.
+
+Gunakan huruf kecil, angka, tanda hubung, atau garis bawah untuk setiap perintah. Nama `sticker`, `sound`, dan `voice` dipakai oleh perintah bawaan.
+
+## Instal plugin [#install-the-plugin]
+
+Gunakan Node.js 22.21.1 atau yang lebih baru. Di folder yang berisi `wa.config.js`, instal plugin Media dari rilis GitHub:
+
+Jika memakai npm 12 atau yang lebih baru, tambahkan `allow-remote=root` ke `.npmrc` proyek sebelum memasang plugin.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Ikuti [panduan plugin Media](/docs/plugins/media) untuk menambahkan plugin ke konfigurasi dan menjalankan Easy API.
+
+## Tambahkan beberapa stiker di dashboard [#add-a-few-stickers-in-the-dashboard]
+
+1. Buka [dashboard lokal](http://localhost:8080/dashboard/).
+2. Pilih **Media** di bagian Plugins pada sidebar.
+3. Pilih **Add reply**, lalu pilih **Sticker**.
+4. Pilih **Choose sticker** dan buka `thanks.webp`.
+5. Masukkan `thanks` di **Command**.
+6. Periksa pratinjaunya, lalu pilih **Save reply**.
+
+Lakukan langkah ini untuk setiap stiker. Setiap balasan langsung aktif setelah disimpan.
+
+## Muat paket yang lebih besar dari file konfigurasi [#load-a-larger-pack-from-the-config-file]
+
+Agar semua stiker tersimpan bersama konfigurasi bot, letakkan folder `stickers` di samping `wa.config.js`. Kemudian petakan setiap perintah ke filenya. Tulis perintah tanpa `!`:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      replies: {
+        welcome: './stickers/welcome.webp',
+        thanks: './stickers/thanks.webp',
+        shipped: './stickers/shipped.webp',
+      },
+    },
+  },
+};
+```
+
+Mulai ulang Easy API setelah Anda mengubah konfigurasi. Balasan ini bisa dijeda di dashboard, tetapi hanya bisa dihapus di `wa.config.js`. Jangan mengonfigurasi perintah yang sudah Anda simpan di dashboard.
+
+## Uji paket stiker [#test-the-pack]
+
+Dari akun WhatsApp lain, kirim `!thanks` ke nomor yang ditautkan lewat chat pribadi. Bot membalas dengan stiker tersebut.
+
+Pesan hanya boleh berisi perintah dalam huruf kecil. Grup dan pesan dari akun yang ditautkan tidak mendapat balasan.
+
+## Tambahkan suara atau buat stiker langsung di chat [#add-sound-or-make-a-sticker-in-the-chat]
+
+- **Stiker bersuara:** gunakan [Sound Sticker Studio](/docs/tools/sound-sticker-studio) untuk menggabungkan gambar dengan audio. Pilih **Unduh file impor**, lalu buka filenya dengan **Import file** di **Media**.
+- **Stiker dari gambar pelanggan:** di chat pribadi, kirim gambar dengan caption `!sticker`, atau balas sebuah gambar dengan `!sticker`. Bot mengirim balik gambar itu sebagai stiker tanpa menyimpannya.
+- **Aturan balasan Anda sendiri:** gunakan [skrip balasan stiker bersuara](/docs/build/sound-sticker-reply) jika Anda ingin menulis pemicunya di kode.
+
+Untuk menjawab dengan rekaman, lihat [Balas otomatis dengan pesan suara](/docs/build/voice-note-auto-reply) atau [autoresponder audio](/docs/build/audio-autoresponder).
+
+## Jika stiker gagal diimpor atau dikirim [#fix-a-sticker-that-does-not-import-or-send]
+
+- **Dashboard meminta stiker 512 × 512.** Periksa file di pemeriksa WebP. Ekspor ulang dengan ukuran kanvas, ukuran file, dan durasi animasi yang sesuai.
+- **Nama sudah dipakai.** Pilih **Remove** di samping balasan yang ada di **Media**, lalu tambahkan file baru. Anda juga bisa memilih perintah lain.
+- **Nama perintah ditolak.** Ganti huruf besar, spasi, dan aksen. Misalnya, gunakan `thank-you` untuk file bernama `Thank You.webp`.
+- **Perintah tidak mendapat balasan.** Pastikan plugin dan balasannya aktif. Kirim perintah yang sama persis dari akun lain lewat chat pribadi.

@@ -5,6 +5,7 @@
   "pages": [
     "---Primeros pasos---",
     "getting-started",
+    "media",
     "security-model",
     "reference-plugin-walkthrough",
     "---Ejemplos---",

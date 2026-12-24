@@ -1,0 +1,134 @@
+---
+title: "Ubah video menjadi stiker bersuara"
+seoTitle: "Cara mengubah video jadi stiker WA bersuara | open-wa"
+description: "Ubah MP4 menjadi stiker WhatsApp animasi yang tetap bersuara. Potong klip, kirim lewat skrip Bun atau HTTP, dan atasi stiker yang tidak berbunyi."
+sourceHash: 4c72043f8d1a4292659be9214db571d76e20b6dc
+---
+
+# Ubah video menjadi stiker bersuara
+
+Ubah video pendek menjadi stiker WhatsApp animasi yang memutar suara aslinya. open-wa memotong klip, membuat WebP, mengonversi audio, lalu mengirim satu stiker.
+
+## Pilih cara mengubah video [#choose-how-to-convert-the-video]
+
+| Yang Anda punya | Gunakan |
+| --- | --- |
+| File video dan skrip | [`sendSticker` dengan `audio: true`](#send-the-video-from-a-script) |
+| Aplikasi dalam bahasa pemrograman lain | [API HTTP](#send-the-video-over-http) |
+| Video di chat WhatsApp | [Perintah `!sound`](#convert-a-video-in-the-chat) |
+| Gambar dan suara terpisah | [Sound Sticker Studio](/docs/tools/sound-sticker-studio) |
+
+## Siapkan klip [#prepare-the-clip]
+
+Pilih 2 sampai 4 detik dengan satu aksi yang jelas dan suara yang langsung terdengar. Seluruh animasi harus muat dalam 512.000 byte, jadi klip pendek terlihat lebih tajam daripada klip panjang.
+
+Gunakan MP4 H.264 atau WebM. Untuk memotong rekaman panjang atau mengonversi video iPhone, jalankan [ffmpeg](https://ffmpeg.org/download.html). Perintah ini mengambil 3 detik mulai dari detik ke-12:
+
+```bash
+ffmpeg -ss 12 -t 3 -i recording.mov -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart clip.mp4
+```
+
+Putar `clip.mp4` sebelum melanjutkan. Jika tidak ada suaranya, stikernya juga tidak akan berbunyi.
+
+## Kirim video dari skrip [#send-the-video-from-a-script]
+
+Bekerjalah di folder yang berisi `clip.mp4`. Gunakan Bun dan Chrome.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="sound-sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = process.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'sound-sticker' });
+try {
+  const messageId = await client.sendSticker(to, './clip.mp4', {
+    trim: [0, 3000],
+    audio: true,
+    fit: 'cover',
+    author: 'Muffin',
+    pack: 'Bakery pack',
+  });
+  console.log('Sound sticker sent', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+Isi `WA_CHAT_ID` dengan [ID lengkap](/docs/guides/chatid-primer) chat yang sudah ada di akun tersebut. Lalu jalankan skrip.
+
+```bash
+WA_CHAT_ID='447700900123@c.us' bun sound-sticker.mjs
+```
+
+[Tautkan akun](/docs/getting-started/custom-code) saat pertama kali menjalankan skrip. Setelah ID pesan muncul, buka chat di ponsel dan ketuk stiker untuk mendengar suaranya.
+
+## Pilih suara [#choose-the-sound]
+
+Opsi `audio` mengatur suara:
+
+- **`audio: true`** mempertahankan suara video. `trim` memotong gambar dan suara di titik yang sama.
+- **`audio: './cheer.mp3'`** mengganti suara video. Suara baru diputar dari awal karena `trim` hanya berlaku untuk video.
+- **Tanpa `audio`**, hasilnya stiker animasi tanpa suara.
+
+open-wa mengonversi MP3, WAV, dan suara video menjadi Ogg Opus mono. Ukuran suara hasil konversi maksimal 1 MB.
+
+## Kirim video lewat HTTP [#send-the-video-over-http]
+
+[Easy API](/docs/getting-started/easy-api) yang sedang berjalan menerima opsi yang sama di `job`. Isi `input` dengan URL yang bisa diunduh oleh komputer open-wa, atau dengan URL data.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 3000], "audio": true, "fit": "cover"}}'
+```
+
+## Ubah video langsung di chat [#convert-a-video-in-the-chat]
+
+Dengan [plugin Media](/docs/plugins/media), pelanggan bisa mengubah videonya sendiri. Mereka mengirim video dengan keterangan `!sound`, atau mengutip video lalu mengetik `!sound`. Plugin membalas dengan stiker bersuara di chat pribadi yang sama dan mengabaikan grup. Perintah ini menerima video hingga 16 MB.
+
+Instal plugin di folder proyek open-wa Anda:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+npm 12 dan yang lebih baru memblokir paket dari URL secara default. Jika npm menolak unduhan, tambahkan `allow-remote=root` ke `.npmrc` di folder proyek, lalu jalankan lagi perintahnya.
+
+Tambahkan entri ini ke objek yang diekspor di `wa.config.js`. Entri `cheer` juga menyimpan salah satu video Anda sebagai balasan, jadi `!cheer` mengirimnya sebagai stiker bersuara.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    replies: { cheer: './clip.mp4' },
+  },
+},
+```
+
+Mulai ulang open-wa untuk memuat plugin. Jika Anda tidak ingin menulis kode, ikuti [Siapkan bot stiker tanpa coding](/docs/build/sticker-bot-no-code).
+
+## Periksa batasnya [#check-the-limits]
+
+| Item | Batas |
+| --- | --- |
+| Video input | 20 MB |
+| Durasi animasi | 10 detik. open-wa memakai 10 detik pertama jika Anda tidak mengatur `trim` |
+| Frame | 120 |
+| Animasi jadi | 512.000 byte |
+| Suara jadi | 1 MB |
+
+## Perbaiki stiker bersuara yang bermasalah [#fix-a-sound-sticker-that-does-not-work]
+
+- **Stiker bergerak tetapi tidak berbunyi.** Ketuk stikernya, lalu pastikan WhatsApp di ponsel itu versi terbaru. Versi lama menampilkan stiker biasa.
+- **"The browser found no audio it can read in this file."** Video tidak memiliki trek suara, atau formatnya tidak didukung. Konversi dengan perintah ffmpeg di atas, atau sertakan suara terpisah.
+- **"The animation is too detailed for a sticker of this length."** Animasi terlalu detail untuk durasinya. Perpendek `trim`, atau turunkan `fps`, misalnya ke `12`.
+- **`FFMPEG_MISSING`.** Video memakai HEVC dan komputer open-wa tidak memiliki ffmpeg. Instal ffmpeg, atau konversi filenya lebih dulu.
+- **`sendSticker` gagal untuk setiap video bersuara.** Akun pengirim mungkin belum mendapat fitur stiker bersuara. Hapus `audio` untuk menguji gambarnya saja.
+
+Untuk mengukur frame WebP hasil ekspor, gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector). Untuk membuat stiker dari foto juga, [buat bot pembuat stiker](/docs/build/sticker-maker-bot). Jika Anda hanya memerlukan suaranya, [kirim sebagai pesan suara](/docs/build/send-voice-note).

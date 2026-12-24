@@ -1,0 +1,101 @@
+---
+title: "Set up an audio autoresponder"
+seoTitle: "WhatsApp audio autoresponder for keywords and !voice | open-wa"
+description: "Run a WhatsApp audio autoresponder from one config file. Send MP3, M4A or WAV replies to keywords and convert incoming audio with !voice."
+---
+
+# Set up an audio autoresponder
+
+Run a WhatsApp audio autoresponder that works in two ways. A keyword such as `!price` sends a recording from your server. The built-in `!voice` command turns audio from the chat into a voice note.
+
+## How each command responds
+
+| A customer does this | The bot sends |
+| --- | --- |
+| Sends `!price` | Your `price.mp3` recording as a voice note |
+| Sends `!directions` | Your `directions.m4a` recording as a voice note |
+| Replies to an audio message with `!voice` | That same audio as a voice note |
+
+The bot answers commands only. It does not reply to every audio message, and it does not listen to what the customer says. To answer speech with AI, use the [Voxtral voice assistant](/docs/guides/voxtral).
+
+## Install the plugin
+
+Use Node.js 22.21.1 or later and Chrome. In the folder that contains `wa.config.js`, install the Media plugin from its GitHub release:
+
+For npm 12 or later, add `allow-remote=root` to the project’s `.npmrc` before installing.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+The [Media plugin guide](/docs/plugins/media) covers the full installation and the dashboard.
+
+## Add your recordings
+
+Put the recordings in an `audio` folder beside `wa.config.js`:
+
+```text
+my-bot/
+├── wa.config.js
+└── audio/
+    ├── price.mp3
+    └── directions.m4a
+```
+
+Map each keyword to its file in `replies`. Leave the `!` out of the keyword:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      enabled: true,
+      commands: true,
+      replies: {
+        price: './audio/price.mp3',
+        directions: './audio/directions.m4a',
+      },
+    },
+  },
+};
+```
+
+You can use MP3, M4A, WAV and Ogg files. The session browser converts them to mono Ogg Opus when necessary. Conversion accepts files of up to 20 MB and 10 minutes, but short recordings are easier for customers to use.
+
+Each path must point to a file on the machine that runs open-wa. The plugin does not download audio from a URL. A keyword has 1 to 48 lowercase letters, numbers, hyphens or underscores. Do not use `sticker`, `sound` or `voice`, because they are built-in commands.
+
+## Start and test the autoresponder
+
+Start Easy API from the folder that contains `wa.config.js`:
+
+```bash
+npx @open-wa/wa-automate
+```
+
+[Link the account](/docs/getting-started/easy-api) if this is the first start. Then use another WhatsApp account to test each path in a direct chat:
+
+1. Send `!price`. The recording arrives as a voice note.
+2. Send an audio file to the bot. No reply arrives, because the message has no command.
+3. Reply to that audio file with `!voice`. The bot returns it as a voice note.
+
+Restart Easy API after you change `wa.config.js`. To update a recording, replace the audio file and keep its name. The next reply uses the new file without a restart.
+
+## Turn off a part of the autoresponder
+
+Set `commands: false` to stop the built-in `!voice`, `!sticker` and `!sound` commands. Your keyword recordings continue to work. Set `enabled: false` to stop all replies from the plugin. You can also change these settings in **Media** in the dashboard. A setting that you save there takes priority over `wa.config.js`.
+
+## Config file or dashboard?
+
+Use `replies` when you deploy your recordings with your configuration, or when you have MP3, M4A or WAV files. Use the dashboard when you want to add one reply without a config change. The [voice note auto-reply guide](/docs/build/voice-note-auto-reply) shows the dashboard method with `!hours`.
+
+For image replies, make a [sticker pack for your bot](/docs/build/sticker-pack-creator). To send one recording from a script, see [Send an MP3 as a voice note](/docs/build/send-voice-note).
+
+## Fix common problems
+
+- **The plugin does not load.** Check that each file in `replies` exists. Start Easy API from the folder that contains `wa.config.js`. Do not configure a keyword that you already imported in the dashboard.
+- **A keyword gets no reply.** Send the exact keyword in lowercase from another account. Check that the plugin and the reply are on in **Media**.
+- **`!voice` gets no reply.** Reply directly to the audio message, and send only `!voice`. Check that `commands` is `true`.
+- **Audio conversion fails.** Use Chrome for the session. You can also prepare the file in the [voice note converter](/docs/tools/voice-note-converter) and use the `.ogg` download.
+- **npm cannot find the plugin.** Run the GitHub install command again in the folder that contains `wa.config.js`.
+- **Commands do not work in a group.** The plugin answers direct chats only. It also ignores messages from the linked account.

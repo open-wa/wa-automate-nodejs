@@ -1,0 +1,157 @@
+---
+title: "Buat bot pembuat stiker"
+seoTitle: "Cara membuat bot stiker WA dengan Node.js dan !sticker | open-wa"
+description: "Buat bot stiker WhatsApp dengan Node.js. Bot mengubah foto atau video menjadi stiker, lengkap dengan perintah potong, efek, dan nama paket sendiri."
+sourceHash: e32d5cb8449afd3718e2403f9a288668599d11ce
+---
+
+# Buat bot pembuat stiker
+
+Tulis bot WhatsApp yang mengubah foto dan video menjadi stiker. Pelanggan mengirim foto dengan keterangan `!sticker`, lalu bot membalas dengan stiker yang sudah jadi.
+
+Halaman ini untuk developer yang ingin memegang kodenya sendiri. Untuk mempertahankan suara video, lihat [Ubah video menjadi stiker bersuara](/docs/build/video-to-sound-sticker). Untuk menjalankan bot tanpa kode, lihat [Siapkan bot stiker tanpa coding](/docs/build/sticker-bot-no-code).
+
+## Sebelum memulai [#before-you-start]
+
+- Instal Node.js 22.21.1 atau yang lebih baru.
+- Siapkan satu akun WhatsApp untuk ditautkan dan satu akun lain untuk pengujian.
+
+Bot hanya membalas pelanggan yang mengirim pesan lebih dulu, jadi Anda tidak memerlukan lisensi.
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode sdk --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+## Tulis kode bot [#write-the-bot]
+
+Ganti isi `index.js` dengan kode ini.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const styles = {
+  '!sticker': {},
+  '!fill': { fit: 'cover' },
+  '!circle': { circle: true },
+  '!comic': { effects: ['comic'] },
+};
+const busy = new Set();
+
+const client = await create(config);
+console.log('Sticker bot is ready.');
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg) return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'image' && message.type !== 'video') return;
+
+  const command = (message.caption ?? '').trim().toLowerCase();
+  if (!Object.hasOwn(styles, command) || busy.has(message.from)) return;
+
+  busy.add(message.from);
+  try {
+    const media = await client.decryptMedia(message);
+    await client.sendSticker(message.from, media, {
+      ...styles[command],
+      ...(message.type === 'video' && { trim: [0, 3000] }),
+      author: 'Muffin',
+      pack: 'Bakery pack',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error(error.code, error.message);
+    if (error.outcome !== 'unknown') {
+      await client.sendText(message.from, 'Sticker failed. Try a smaller photo or a shorter clip.')
+        .catch(console.error);
+    }
+  } finally {
+    busy.delete(message.from);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+npm start
+```
+
+[Tautkan akun Anda](/docs/getting-started/custom-code) dengan QR code. Dari akun kedua, kirim foto dengan keterangan `!sticker`. Stiker balasan mengutip foto tersebut.
+
+## Cara bot membuat stiker [#how-the-bot-makes-a-sticker]
+
+1. **Menyaring pesan.** Bot mengabaikan grup, pesannya sendiri, dan media tanpa keterangan yang dikenali.
+2. **Mengambil file.** [`decryptMedia`](/docs/guides/media#save-incoming-media) mengembalikan URL data, jadi bot tidak menyimpan foto ke disk.
+3. **Merender dan mengirim.** [`sendSticker`](/docs/guides/media#send-a-sticker) menyesuaikan file ke ukuran 512 × 512 piksel, membuat WebP, lalu mengirimnya.
+
+Set `busy` mengizinkan satu stiker dalam satu waktu untuk setiap chat. Dengan begitu, satu pelanggan tidak bisa memenuhi antrean.
+
+`author` dan `pack` adalah label di detail stiker. Setiap stiker juga memuat tautan ke aplikasi Sticker Maker, sponsor dukungan stiker. Tautan itu tidak bisa dihapus.
+
+## Ubah potongan, efek, dan durasi [#change-the-crop-effects-and-length]
+
+Setiap entri di `styles` memetakan keterangan ke opsi `sendSticker`.
+
+| Keterangan | Opsi | Hasil |
+| --- | --- | --- |
+| `!sticker` | Tidak ada | Menampilkan foto utuh dengan ruang transparan di sekelilingnya |
+| `!fill` | `fit: 'cover'` | Memenuhi bidang persegi dan memotong bagian tepi |
+| `!circle` | `circle: true` | Memotong foto menjadi lingkaran |
+| `!comic` | `effects: ['comic']` | Menggambar garis tepi gelap dan warna datar |
+
+Anda bisa menumpuk hingga delapan efek, dan setiap efek bisa memiliki opsi:
+
+```js
+'!party': { effects: ['comic', { name: 'tint', options: { color: '#e056ae' } }, 'sparkle'] },
+```
+
+Tampilkan daftar lengkap efek beserta opsinya di folder proyek:
+
+```bash
+npx --package @open-wa/stickers openwa-sticker effects
+```
+
+Untuk video, `trim` memilih bagian yang dipakai dalam milidetik. Durasi stiker bisa sampai 10 detik, tetapi klip 2 sampai 4 detik mempertahankan lebih banyak detail.
+
+## Pakai penangan perintah siap pakai [#load-a-ready-made-command-handler]
+
+Plugin Media menyediakan perintah `!sticker`, `!sound`, dan `!voice`, jadi Anda tidak perlu memeliharanya sendiri. Plugin ini juga menerima perintah yang mengutip foto atau video sebelumnya. Instal paketnya dari rilis GitHub:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+npm 12 dan yang lebih baru memblokir paket dari URL secara default. Jika npm menolak unduhan, tambahkan `allow-remote=root` ke `.npmrc` di folder proyek, lalu jalankan lagi perintahnya.
+
+Tambahkan entri ini ke objek yang diekspor di `wa.config.js`. open-wa mengimpor plugin dari folder `node_modules` lokal Anda.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    commands: true,
+    replies: { menu: './menu.pdf' },
+  },
+},
+```
+
+Dengan contoh ini, `!menu` mengirim `menu.pdf` dari folder proyek. Hapus dulu `!sticker` dari `styles` Anda. Jika tidak, pelanggan menerima dua stiker.
+
+Untuk mengirim serangkaian stiker tetap berdasarkan nama, [buat paket stiker untuk balasan bot](/docs/build/sticker-pack-creator).
+
+Proyek SDK menjalankan perintahnya, tetapi tidak memiliki dasbor. Untuk mengelola balasan di browser, gunakan proyek [Easy API](/docs/getting-started/easy-api). Instalasi dan pengaturan lengkap ada di [panduan plugin Media](/docs/plugins/media).
+
+## Atasi error stiker [#troubleshoot-sticker-errors]
+
+- **Bot tidak membalas.** Kirim foto dari akun lain di chat pribadi, dengan keterangan yang hanya berisi perintah.
+- **`INPUT_TOO_LARGE`.** Ukuran file lebih dari 20 MB, atau gambarnya lebih dari 16 juta piksel. Kirim file yang lebih kecil.
+- **"The animation is too detailed for a sticker of this length."** Animasi terlalu detail untuk durasinya. Perpendek `trim` atau turunkan `fps`.
+- **`FFMPEG_MISSING`.** Video memakai HEVC, format yang umum di iPhone. Instal [ffmpeg](https://ffmpeg.org/download.html) di komputer yang menjalankan bot.
+- **`RUNTIME_UNAVAILABLE`.** Sesi tidak memuat dukungan stiker. Mulai ulang bot dan tunggu pesan siap.
+- **`outcome` bernilai `unknown`.** Stiker mungkin sudah masuk ke chat. Periksa chat sebelum mengirim lagi.
+
+Untuk melihat ukuran, frame, dan durasi file stiker, buka di [pemeriksa WebP animasi](/docs/tools/webp-inspector). Sebelum bot dipakai pelanggan, baca [Masuk ke produksi](/docs/operations/go-to-production).

@@ -1,0 +1,134 @@
+---
+title: "Transforme um vídeo em figurinha com som"
+seoTitle: "Como transformar vídeo em figurinha com som no WhatsApp | open-wa"
+description: "Transforme um MP4 em figurinha animada do WhatsApp sem perder o som. Corte o trecho, envie com um script Bun ou por HTTP e corrija figurinhas mudas."
+sourceHash: 4c72043f8d1a4292659be9214db571d76e20b6dc
+---
+
+# Transforme um vídeo em figurinha com som
+
+Transforme um vídeo curto em uma figurinha animada do WhatsApp que toca o som original. O open-wa corta o trecho, gera o WebP, converte o áudio e envia uma única figurinha.
+
+## Escolha como converter o vídeo [#choose-how-to-convert-the-video]
+
+| O que você tem | Use |
+| --- | --- |
+| Um arquivo de vídeo e um script | [`sendSticker` com `audio: true`](#send-the-video-from-a-script) |
+| Um aplicativo em outra linguagem | [A API HTTP](#send-the-video-over-http) |
+| Um vídeo em uma conversa do WhatsApp | [O comando `!sound`](#convert-a-video-in-the-chat) |
+| Uma imagem e um som separado | [Sound Sticker Studio](/docs/tools/sound-sticker-studio) |
+
+## Prepare o trecho [#prepare-the-clip]
+
+Escolha de 2 a 4 segundos com uma ação clara e um som que comece logo no início. A animação inteira precisa caber em 512.000 bytes, então um trecho curto fica mais nítido que um longo.
+
+Use um MP4 com H.264 ou um WebM. Para cortar uma gravação longa ou converter um vídeo do iPhone, execute o [ffmpeg](https://ffmpeg.org/download.html). Este comando mantém 3 segundos a partir do segundo 12:
+
+```bash
+ffmpeg -ss 12 -t 3 -i recording.mov -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart clip.mp4
+```
+
+Reproduza `clip.mp4` antes de continuar. Se você não ouvir nada, a figurinha também ficará muda.
+
+## Envie o vídeo com um script [#send-the-video-from-a-script]
+
+Trabalhe na pasta que contém `clip.mp4`. Use o Bun e o Chrome.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="sound-sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = process.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'sound-sticker' });
+try {
+  const messageId = await client.sendSticker(to, './clip.mp4', {
+    trim: [0, 3000],
+    audio: true,
+    fit: 'cover',
+    author: 'Muffin',
+    pack: 'Bakery pack',
+  });
+  console.log('Sound sticker sent', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+Defina `WA_CHAT_ID` com o [ID completo](/docs/guides/chatid-primer) de uma conversa que a conta já tem. Depois, execute o script.
+
+```bash
+WA_CHAT_ID='447700900123@c.us' bun sound-sticker.mjs
+```
+
+[Vincule a conta](/docs/getting-started/custom-code) na primeira execução. Quando o ID da mensagem aparecer, abra a conversa em um celular e toque na figurinha para ouvir o som.
+
+## Escolha o som [#choose-the-sound]
+
+A opção `audio` controla o som:
+
+- **`audio: true`** mantém o som do vídeo. `trim` corta a imagem e o som nos mesmos pontos.
+- **`audio: './cheer.mp3'`** substitui o som do vídeo. O novo som toca desde o início, porque `trim` vale apenas para o vídeo.
+- **Sem `audio`**, o resultado é uma figurinha animada sem som.
+
+O open-wa converte MP3, WAV e o som de vídeos em Ogg Opus mono. O som convertido pode ter no máximo 1 MB.
+
+## Envie o vídeo por HTTP [#send-the-video-over-http]
+
+Uma [Easy API](/docs/getting-started/easy-api) em execução aceita as mesmas opções em `job`. Em `input`, informe uma URL que o computador do open-wa consiga baixar ou uma URL de dados.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 3000], "audio": true, "fit": "cover"}}'
+```
+
+## Converta um vídeo na conversa [#convert-a-video-in-the-chat]
+
+Com o [plugin Media](/docs/plugins/media), os clientes convertem os próprios vídeos. Eles enviam um vídeo com a legenda `!sound` ou citam um vídeo e digitam `!sound`. O plugin responde com a figurinha com som na mesma conversa direta e ignora grupos. O comando aceita vídeos de até 16 MB.
+
+Instale o plugin na pasta do seu projeto open-wa:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Por padrão, o npm 12 e versões posteriores bloqueiam pacotes instalados por URL. Se o npm recusar o download, adicione `allow-remote=root` ao arquivo `.npmrc` na pasta do projeto e execute o comando de novo.
+
+Adicione estas entradas ao objeto exportado em `wa.config.js`. A entrada `cheer` também salva um vídeo seu como resposta, então `!cheer` o envia como figurinha com som.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    replies: { cheer: './clip.mp4' },
+  },
+},
+```
+
+Reinicie o open-wa para carregar o plugin. Se você não quer escrever código, siga [Configure um bot de figurinhas sem programar](/docs/build/sticker-bot-no-code).
+
+## Confira os limites [#check-the-limits]
+
+| Item | Limite |
+| --- | --- |
+| Vídeo de entrada | 20 MB |
+| Duração da animação | 10 segundos. O open-wa usa os primeiros 10 segundos se você não definir `trim` |
+| Quadros | 120 |
+| Animação final | 512.000 bytes |
+| Som final | 1 MB |
+
+## Corrija uma figurinha com som que não funciona [#fix-a-sound-sticker-that-does-not-work]
+
+- **A figurinha se move, mas não faz som.** Toque nela e confira se o WhatsApp desse celular está atualizado. Versões antigas mostram uma figurinha comum.
+- **"The browser found no audio it can read in this file."** O vídeo não tem faixa de áudio ou usa um formato sem suporte. Converta-o com o comando do ffmpeg acima ou forneça um som separado.
+- **"The animation is too detailed for a sticker of this length."** A animação tem detalhes demais para essa duração. Encurte `trim` ou defina um `fps` menor, como `12`.
+- **`FFMPEG_MISSING`.** O vídeo usa HEVC e o computador do open-wa não tem o ffmpeg. Instale-o ou converta o arquivo antes.
+- **`sendSticker` falha com todos os vídeos com som.** A conta remetente talvez ainda não tenha figurinhas com som. Remova `audio` para testar somente a imagem.
+
+Para medir os quadros de um WebP exportado, use o [inspetor de WebP animado](/docs/tools/webp-inspector). Para criar figurinhas também a partir de fotos, [crie um bot de figurinhas](/docs/build/sticker-maker-bot). Se você quer somente o som, [envie-o como mensagem de voz](/docs/build/send-voice-note).

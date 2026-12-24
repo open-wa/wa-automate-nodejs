@@ -1,0 +1,139 @@
+---
+title: "Set up a sticker bot without code"
+seoTitle: "WhatsApp sticker bot without coding, with a dashboard | open-wa"
+description: "Set up a WhatsApp sticker bot without coding. Copy four commands, make stickers in your browser and manage automatic replies in the Neo dashboard."
+---
+
+# Set up a sticker bot without code
+
+Run a WhatsApp sticker bot on your own computer and manage it in a dashboard. You copy a few commands and paste one settings file. After that, you work in the browser.
+
+The bot does two jobs in direct chats:
+
+- **It makes stickers for your customers.** They send a photo with the caption `!sticker` and get a sticker back.
+- **It sends your saved replies.** You make a sticker once and name it `welcome`. Each customer who types `!welcome` gets it.
+
+If you want to write the bot yourself, [build a sticker maker bot](/docs/build/sticker-maker-bot) instead.
+
+## What you need
+
+- A computer that stays on while the bot works.
+- [Node.js](https://nodejs.org/) 22.21.1 or later. Its installer also adds `npm`.
+- A phone with the WhatsApp account that you want to use for the bot.
+- A second WhatsApp account for the test.
+
+You do not need a license, because the bot only answers customers who write first.
+
+## Set up the bot
+
+For a preconfigured project, [download the Media ZIP](/new?plugins=media). Extract it with the hidden files, run `npm install` in the folder and skip the first three steps.
+
+### 1. Create the project
+
+Open Terminal on a Mac, or Command Prompt on Windows. Copy these commands and run them one at a time:
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode easy-api --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+### 2. Add the Media plugin
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+This downloads version 0.1.0 from GitHub into your project.
+
+npm 12 and later block packages from a URL by default. If npm refuses the download, run this command, then install the plugin again:
+
+```bash
+npm config set allow-remote=root --location=project
+```
+
+The [Media plugin guide](/docs/plugins/media) has the details for other setups.
+
+### 3. Turn the plugin on
+
+Open `wa.config.js` in a text editor. Replace all of its text with this and save the file:
+
+```js title="wa.config.js"
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+export default {
+  sessionId: 'sticker-bot',
+  host: '127.0.0.1',
+  apiKey: process.env.WA_API_KEY || undefined,
+  browser: { source: 'managed', kind: 'chrome', download: 'auto' },
+  plugins: ['@smashah/openwa-media'],
+};
+```
+
+### 4. Start and link WhatsApp
+
+```bash
+npm start
+```
+
+The first start downloads Chrome. When the QR code appears, open **WhatsApp → Linked devices → Link a device** on your phone and scan it. Keep the terminal window open.
+
+### 5. Open the dashboard
+
+On the same computer, open [the Neo dashboard](http://127.0.0.1:8080/dashboard/). Select **Media** below **Plugins** in the sidebar.
+
+From your second account, send a photo to the bot with the caption `!sticker`. When the sticker comes back, the bot works.
+
+## Save your first automatic sticker
+
+1. Open [Sound Sticker Studio](/docs/tools/sound-sticker-studio) on the computer that runs the bot.
+2. Add a picture and a short sound, then select **Make sound sticker**.
+3. Below the sticker, type `welcome` in **Reply command**.
+4. Select **Import into my OpenWA** and keep the address `http://localhost:8080`.
+5. Select the box to trust that address, then select **Open dashboard**.
+6. In Neo, check the preview and select **Save reply**.
+7. From your second account, type `!welcome` in the direct chat with the bot.
+
+You can also select **Download import file** in Studio, then **Import file** on the **Media** page.
+
+Studio makes the sticker in your browser. The file goes from your browser to your own bot, so you do not upload it to this website.
+
+A name can have small letters `a` to `z`, numbers, `-` and `_`. It can have 48 characters at most. The names `sticker`, `sound` and `voice` belong to the built-in commands.
+
+## Commands that customers can use
+
+| A customer sends | The bot replies with |
+| --- | --- |
+| A photo or video with `!sticker` | A sticker. A video becomes an animated sticker |
+| A video with `!sound` | An animated sticker that keeps the sound |
+| The text `!voice` as a reply to an audio message | A voice note |
+| The text `!welcome`, or a different name that you saved | Your saved sticker, voice note, image or PDF |
+
+Customers can also reply to an earlier photo or video with the command. Commands use small letters only. The bot accepts photos of up to 10 MB, and videos and audio files of up to 16 MB.
+
+For tips about clips and sound, see [Convert a video to a sound sticker](/docs/build/video-to-sound-sticker). To answer with a recording, [set up a voice note reply](/docs/build/voice-note-auto-reply) and prepare it in the [voice note converter](/docs/tools/voice-note-converter). To add many stickers at once, [create a sticker pack for the bot](/docs/build/sticker-pack-creator).
+
+## Manage the bot in Neo
+
+On the **Media** page, you can:
+
+- Turn off **Answer messages** to stop all replies, for example while you answer by hand.
+- Turn off **Built-in commands** and keep your saved replies on.
+- Select **Add reply** to save a picture, a PDF, a voice note or a finished sticker.
+- Turn off one saved reply, or select **Remove** to delete it.
+
+The bot keeps up to 100 replies for each session. They are in the `.open-wa/media` folder of your project, so include that folder in your backup.
+
+To stop the bot, press `Ctrl+C` in the terminal. To start it again, open the `sticker-bot` folder in a terminal and run `npm start`. Your login and saved replies stay.
+
+## If something does not work
+
+- **There is no Media page.** Run the install command again in the `sticker-bot` folder, check the `plugins` line and restart. Version 0.1.0 comes from GitHub, so open-wa cannot download it from the npm registry by name.
+- **The bot does not answer.** Write from a different account in a direct chat. The bot ignores groups, view-once media and messages from its own account. The message must contain only the command.
+- **The bot stops after many commands.** It answers up to 6 commands a minute in one chat and 30 in total. Wait one minute, then try again.
+- **One file gets no sticker.** Look at the terminal. The bot writes the reason there and does not send an error to the customer. A long video often has too much detail, so try a clip of 2 to 4 seconds.
+- **"!welcome is already saved. Choose another name."** You already have a reply with that name. Remove the old reply first, or choose a new name.
+- **The dashboard does not receive the sticker.** Allow pop-ups for openwa.dev. Check that Studio and the dashboard window show the same address. You can also download the import file.
+- **An iPhone video fails.** Install [ffmpeg](https://ffmpeg.org/download.html) on the computer that runs the bot, then send the video again.
+- **The dashboard does not open from a phone.** This setup accepts connections only from the same computer. Read [Go to production](/docs/operations/go-to-production) before you open it to a network.

@@ -1,0 +1,133 @@
+---
+title: "Convert a video to a sound sticker"
+seoTitle: "Convert a video to a WhatsApp sticker with sound | open-wa"
+description: "Convert an MP4 to an animated WhatsApp sticker that keeps its sound. Cut the clip, send it from a Bun script or HTTP, and fix silent stickers."
+---
+
+# Convert a video to a sound sticker
+
+Turn a short video into an animated WhatsApp sticker that plays the original sound. open-wa cuts the clip, makes the WebP, converts the audio and sends one sticker.
+
+## Choose how to convert the video
+
+| You have | Use |
+| --- | --- |
+| A video file and a script | [`sendSticker` with `audio: true`](#send-the-video-from-a-script) |
+| An app in another language | [The HTTP API](#send-the-video-over-http) |
+| A video in a WhatsApp chat | [The `!sound` command](#convert-a-video-in-the-chat) |
+| A picture and a separate sound | [Sound Sticker Studio](/docs/tools/sound-sticker-studio) |
+
+## Prepare the clip
+
+Choose 2 to 4 seconds with one clear action and a sound that starts immediately. The full animation must fit in 512,000 bytes, so a short clip looks sharper than a long one.
+
+Use an H.264 MP4 or a WebM. To cut a long recording or convert an iPhone video, run [ffmpeg](https://ffmpeg.org/download.html). This command keeps 3 seconds from the 12-second mark:
+
+```bash
+ffmpeg -ss 12 -t 3 -i recording.mov -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart clip.mp4
+```
+
+Play `clip.mp4` before you continue. If you cannot hear it, the sticker is silent too.
+
+## Send the video from a script
+
+Work in the folder that contains `clip.mp4`. Use Bun and Chrome.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="sound-sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = process.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'sound-sticker' });
+try {
+  const messageId = await client.sendSticker(to, './clip.mp4', {
+    trim: [0, 3000],
+    audio: true,
+    fit: 'cover',
+    author: 'Muffin',
+    pack: 'Bakery pack',
+  });
+  console.log('Sound sticker sent', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+Set `WA_CHAT_ID` to the [full ID](/docs/guides/chatid-primer) of a chat that the account already has. Then run the script.
+
+```bash
+WA_CHAT_ID='447700900123@c.us' bun sound-sticker.mjs
+```
+
+[Link the account](/docs/getting-started/custom-code) on the first run. When the message ID appears, open the chat on a phone and tap the sticker to hear it.
+
+## Choose the sound
+
+The `audio` option controls the sound:
+
+- **`audio: true`** keeps the sound of the video. `trim` cuts the picture and the sound at the same points.
+- **`audio: './cheer.mp3'`** replaces the sound of the video. The new sound plays from its start, because `trim` applies only to the video.
+- **No `audio`** makes a silent animated sticker.
+
+open-wa converts MP3, WAV and the sound of a video to mono Ogg Opus. The converted sound can be 1 MB at most.
+
+## Send the video over HTTP
+
+A running [Easy API](/docs/getting-started/easy-api) accepts the same options in `job`. Give `input` a URL that the open-wa computer can download, or a data URL.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 3000], "audio": true, "fit": "cover"}}'
+```
+
+## Convert a video in the chat
+
+The [Media plugin](/docs/plugins/media) lets customers convert their own videos. They send a video with the caption `!sound`, or quote a video and type `!sound`. The plugin replies with the sound sticker in the same direct chat, and it ignores groups. The command accepts videos of up to 16 MB.
+
+Install the plugin in the folder of your open-wa project:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+npm 12 and later block URL packages by default. If npm refuses the download, add `allow-remote=root` to `.npmrc` in the project folder and run the command again.
+
+Add these entries to the exported object in `wa.config.js`. The `cheer` entry also saves one of your own videos as a reply, so `!cheer` sends it as a sound sticker.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    replies: { cheer: './clip.mp4' },
+  },
+},
+```
+
+Restart open-wa to load the plugin. If you do not want to write code, follow [Set up a sticker bot without code](/docs/build/sticker-bot-no-code).
+
+## Check the limits
+
+| Item | Limit |
+| --- | --- |
+| Input video | 20 MB |
+| Animation length | 10 seconds. open-wa uses the first 10 seconds if you do not set `trim` |
+| Frames | 120 |
+| Finished animation | 512,000 bytes |
+| Finished sound | 1 MB |
+
+## Fix a sound sticker that does not work
+
+- **The sticker moves but makes no sound.** Tap it, then check that WhatsApp on that phone is up to date. Older versions show a normal sticker.
+- **"The browser found no audio it can read in this file."** The video has no sound track, or its format is not supported. Convert it with the ffmpeg command above, or supply a separate sound.
+- **"The animation is too detailed for a sticker of this length."** Shorten `trim`, or set `fps` to a lower value such as `12`.
+- **`FFMPEG_MISSING`.** The video uses HEVC and the open-wa computer does not have ffmpeg. Install it, or convert the file first.
+- **`sendSticker` fails for each video with sound.** The sending account possibly does not have sound stickers yet. Remove `audio` to test the picture alone.
+
+To measure the frames of an exported WebP, use the [Animated WebP inspector](/docs/tools/webp-inspector). To make stickers from photos too, [build a sticker maker bot](/docs/build/sticker-maker-bot). If you want only the sound, [send it as a voice note](/docs/build/send-voice-note).

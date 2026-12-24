@@ -1,0 +1,49 @@
+---
+title: "Respuestas con archivos multimedia"
+description: "Configura el plugin Media de OpenWA para enviar stickers y notas de voz en WhatsApp. Gestiona las respuestas guardadas en Neo o con el SDK."
+sourceHash: fe391d33fd8e64a18d1d5705262d888dc8b0b4f8
+---
+
+# Respuestas con archivos multimedia
+
+En un chat privado, el cliente envía una foto con `!sticker`, un video con `!sound` o un audio con `!voice`. El bot convierte el archivo y cita el mensaje. El cliente también puede responder al archivo con el comando.
+
+## Instala el plugin [#install-the-plugin]
+
+Para un bot nuevo, [descarga el proyecto de Easy API](/new?plugins=media). Extrae el ZIP, conserva los archivos ocultos y ejecuta `npm install` en la carpeta. Pasa al paso de `npm start`.
+
+Si ya usas OpenWA 5.15.2, revisa el [código del plugin](https://github.com/smashah/openwa-media/tree/v0.1.0). Agrega esta línea al archivo `.npmrc` del proyecto para permitir la dependencia directa e instálala en la carpeta desde donde ejecutas OpenWA.
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Integra estas opciones en tu configuración. Conserva los demás plugins y usa el nombre del paquete en `plugins`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Ejecuta `npm start` y vincula la cuenta. Abre [Media en Neo](http://127.0.0.1:8080/dashboard/plugins/media) en el servidor local de Easy API. Si usas el SDK, agrega `replies: { menu: './menu.pdf' }` dentro de `media`, coloca el PDF en la carpeta del proyecto y reinicia el bot.
+
+## Guarda una respuesta [#save-a-reply]
+
+Prepara un archivo en [Sound Sticker Studio](/docs/tools/sound-sticker-studio) o en el [conversor de notas de voz](/docs/tools/voice-note-converter). Ponle el nombre `welcome`, elige tu panel de confianza y confirma la vista previa en Neo. Si el navegador bloquea el envío, descarga el archivo `.openwa.json` e impórtalo en Media.
+
+Cualquier persona que envíe `!welcome` por privado recibirá el archivo. Evita guardar archivos privados. Introduce la clave de API solo en Neo. Conserva `.open-wa/media` entre reinicios y fuera de Git. Para ofrecer solo respuestas guardadas, desactiva los comandos de conversión en Neo.
+
+## Recetas multimedia [#media-recipes]
+
+- [Crea un bot de stickers](/docs/build/sticker-maker-bot)
+- [Convierte un video en un sticker con sonido](/docs/build/video-to-sound-sticker)
+- [Configura un bot de stickers sin programar](/docs/build/sticker-bot-no-code)
+- [Crea un paquete de stickers para respuestas](/docs/build/sticker-pack-creator)
+- [Responde con una nota de voz grabada](/docs/build/voice-note-auto-reply)
+- [Configura respuestas automáticas de audio](/docs/build/audio-autoresponder)

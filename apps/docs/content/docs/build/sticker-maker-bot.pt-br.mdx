@@ -1,0 +1,157 @@
+---
+title: "Crie um bot de figurinhas"
+seoTitle: "Como criar um bot de figurinhas para WhatsApp em Node.js | open-wa"
+description: "Crie um bot de figurinhas para WhatsApp em Node.js. Ele transforma fotos e vídeos em figurinhas, com comandos de recorte, efeitos e nome de pacote próprio."
+sourceHash: e32d5cb8449afd3718e2403f9a288668599d11ce
+---
+
+# Crie um bot de figurinhas
+
+Escreva um bot de WhatsApp que transforma fotos e vídeos em figurinhas. O cliente envia uma foto com a legenda `!sticker` e o bot responde com a figurinha pronta.
+
+Esta página é para quem programa e quer controlar o código. Para manter o som de um vídeo, veja [Transforme um vídeo em figurinha com som](/docs/build/video-to-sound-sticker). Para usar um bot sem escrever código, veja [Configure um bot de figurinhas sem programar](/docs/build/sticker-bot-no-code).
+
+## Antes de começar [#before-you-start]
+
+- Instale o Node.js 22.21.1 ou posterior.
+- Tenha uma conta do WhatsApp para vincular e uma segunda conta para os testes.
+
+O bot só responde a clientes que escrevem primeiro, então você não precisa de licença.
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode sdk --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+## Escreva o bot [#write-the-bot]
+
+Substitua o conteúdo de `index.js` por este código.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const styles = {
+  '!sticker': {},
+  '!fill': { fit: 'cover' },
+  '!circle': { circle: true },
+  '!comic': { effects: ['comic'] },
+};
+const busy = new Set();
+
+const client = await create(config);
+console.log('Sticker bot is ready.');
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg) return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'image' && message.type !== 'video') return;
+
+  const command = (message.caption ?? '').trim().toLowerCase();
+  if (!Object.hasOwn(styles, command) || busy.has(message.from)) return;
+
+  busy.add(message.from);
+  try {
+    const media = await client.decryptMedia(message);
+    await client.sendSticker(message.from, media, {
+      ...styles[command],
+      ...(message.type === 'video' && { trim: [0, 3000] }),
+      author: 'Muffin',
+      pack: 'Bakery pack',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error(error.code, error.message);
+    if (error.outcome !== 'unknown') {
+      await client.sendText(message.from, 'Sticker failed. Try a smaller photo or a shorter clip.')
+        .catch(console.error);
+    }
+  } finally {
+    busy.delete(message.from);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+npm start
+```
+
+[Vincule sua conta](/docs/getting-started/custom-code) com o QR code. Na segunda conta, envie uma foto com a legenda `!sticker`. A figurinha chega citando a foto.
+
+## Como o bot cria a figurinha [#how-the-bot-makes-a-sticker]
+
+1. **Filtra a mensagem.** O bot ignora grupos, as próprias mensagens e mídias sem uma legenda conhecida.
+2. **Obtém o arquivo.** [`decryptMedia`](/docs/guides/media#save-incoming-media) retorna uma URL de dados, então o bot não salva a foto em disco.
+3. **Renderiza e envia.** [`sendSticker`](/docs/guides/media#send-a-sticker) ajusta o arquivo a 512 por 512 pixels, gera um WebP e o envia.
+
+O conjunto `busy` permite uma figurinha por vez em cada conversa. Assim, um único cliente não consegue lotar a fila.
+
+`author` e `pack` são os textos que aparecem nos detalhes da figurinha. Toda figurinha também tem um link para o app Sticker Maker, que patrocina o suporte a figurinhas. Não é possível remover esse link.
+
+## Mude o recorte, os efeitos e a duração [#change-the-crop-effects-and-length]
+
+Cada entrada em `styles` associa uma legenda às opções de `sendSticker`.
+
+| Legenda | Opções | Resultado |
+| --- | --- | --- |
+| `!sticker` | Nenhuma | Mostra a foto inteira com espaço transparente em volta |
+| `!fill` | `fit: 'cover'` | Preenche o quadrado e corta as bordas |
+| `!circle` | `circle: true` | Recorta a foto em um círculo |
+| `!comic` | `effects: ['comic']` | Desenha contornos escuros e cores chapadas |
+
+Você pode combinar até oito efeitos, e cada efeito pode ter opções:
+
+```js
+'!party': { effects: ['comic', { name: 'tint', options: { color: '#e056ae' } }, 'sparkle'] },
+```
+
+Na pasta do projeto, exiba a lista completa de efeitos e suas opções:
+
+```bash
+npx --package @open-wa/stickers openwa-sticker effects
+```
+
+Em um vídeo, `trim` seleciona o trecho usado, em milissegundos. Uma figurinha pode durar 10 segundos, mas um trecho de 2 a 4 segundos preserva mais detalhes.
+
+## Use comandos prontos [#load-a-ready-made-command-handler]
+
+O plugin Media já traz os comandos `!sticker`, `!sound` e `!voice`, então você não precisa mantê-los. Ele também aceita um comando que cita uma foto ou um vídeo anterior. Instale o pacote a partir da versão publicada no GitHub:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Por padrão, o npm 12 e versões posteriores bloqueiam pacotes instalados por URL. Se o npm recusar o download, adicione `allow-remote=root` ao arquivo `.npmrc` na pasta do projeto e execute o comando de novo.
+
+Adicione estas entradas ao objeto exportado em `wa.config.js`. O open-wa importa o plugin da sua pasta local `node_modules`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    commands: true,
+    replies: { menu: './menu.pdf' },
+  },
+},
+```
+
+Neste exemplo, `!menu` envia o arquivo `menu.pdf` da pasta do projeto. Antes, remova `!sticker` do seu objeto `styles`. Se você o mantiver, o cliente recebe duas figurinhas.
+
+Para enviar um conjunto fixo de figurinhas pelo nome, [crie um pacote de figurinhas para o bot](/docs/build/sticker-pack-creator).
+
+Um projeto com o SDK executa os comandos, mas não tem painel. Para gerenciar as respostas no navegador, use um projeto com a [Easy API](/docs/getting-started/easy-api). O [guia do plugin Media](/docs/plugins/media) traz a instalação e as configurações completas.
+
+## Resolva erros de figurinhas [#troubleshoot-sticker-errors]
+
+- **O bot não responde.** Envie a foto de outra conta, em uma conversa direta, e use somente o comando como legenda.
+- **`INPUT_TOO_LARGE`.** O arquivo tem mais de 20 MB ou a imagem tem mais de 16 milhões de pixels. Envie um arquivo menor.
+- **"The animation is too detailed for a sticker of this length."** A animação tem detalhes demais para essa duração. Use um `trim` mais curto ou um `fps` menor.
+- **`FFMPEG_MISSING`.** O vídeo usa HEVC, comum em iPhones. Instale o [ffmpeg](https://ffmpeg.org/download.html) no computador que executa o bot.
+- **`RUNTIME_UNAVAILABLE`.** A sessão não carregou o suporte a figurinhas. Reinicie o bot e aguarde a mensagem de que ele está pronto.
+- **`outcome` é `unknown`.** A figurinha talvez já esteja na conversa. Confira a conversa antes de enviar de novo.
+
+Para ver o tamanho, os quadros e a duração de uma figurinha, abra o arquivo no [inspetor de WebP animado](/docs/tools/webp-inspector). Antes de liberar o bot para os clientes, leia [Entrada em produção](/docs/operations/go-to-production).

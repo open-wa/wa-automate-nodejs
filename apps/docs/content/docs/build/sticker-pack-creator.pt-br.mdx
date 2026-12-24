@@ -1,0 +1,102 @@
+---
+title: "Crie um pacote de figurinhas para o bot"
+seoTitle: "Criar pacote de figurinhas para bot de WhatsApp | open-wa"
+description: "Transforme uma pasta de arquivos WebP em respostas com figurinhas no WhatsApp. Dê a cada uma um comando como !thanks e importe no seu bot."
+sourceHash: 8471675e3b10dad5badbd2796b0e7e76fa8d5fd4
+---
+
+# Crie um pacote de figurinhas para o bot
+
+Transforme uma pasta de arquivos WebP em figurinhas que seu bot do WhatsApp envia pelo nome. `thanks.webp` vira a resposta para `!thanks`, e `welcome.webp` vira a resposta para `!welcome`.
+
+## É este o pacote de figurinhas que você procura? [#is-this-the-sticker-pack-you-need]
+
+Este guia cria um conjunto de respostas automáticas para o plugin Media do open-wa. O conjunto fica no seu bot, e o cliente recebe uma figurinha para cada comando.
+
+Ele não cria um pacote que as pessoas adicionam à lista de figurinhas do WhatsApp no celular. Para isso, use um aplicativo de figurinhas no seu celular.
+
+## Prepare as figurinhas [#prepare-the-stickers]
+
+Exporte sua arte em WebP e coloque os arquivos em uma pasta chamada `stickers`. Dê a cada arquivo o nome do comando:
+
+| Arquivo | Comando | Uso |
+| --- | --- | --- |
+| `welcome.webp` | `!welcome` | Dar boas-vindas a um novo cliente |
+| `thanks.webp` | `!thanks` | Agradecer um pedido |
+| `shipped.webp` | `!shipped` | Mostrar que os pedidos estão a caminho |
+
+Cada figurinha precisa respeitar estes limites:
+
+- A imagem tem exatamente 512 por 512 pixels.
+- Uma figurinha estática tem 100 KB ou menos.
+- Uma figurinha animada tem 512 KB ou menos, com no máximo 120 quadros e 10 segundos.
+
+Use o [inspetor de WebP animado](/docs/tools/webp-inspector) para conferir as dimensões, o tamanho do arquivo e a duração da animação. Com um fundo transparente, a conversa aparece ao redor da sua arte.
+
+Use letras minúsculas sem acento, números, hifens ou sublinhados em cada comando. Os nomes `sticker`, `sound` e `voice` pertencem aos comandos integrados.
+
+## Instale o plugin [#install-the-plugin]
+
+Use o Node.js 22.21.1 ou mais recente. Na pasta que contém o `wa.config.js`, instale o plugin Media a partir da release no GitHub:
+
+Se usar npm 12 ou superior, adicione `allow-remote=root` ao arquivo `.npmrc` do projeto antes da instalação.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Siga o [guia do plugin Media](/docs/plugins/media) para adicionar o plugin à configuração e iniciar a Easy API.
+
+## Adicione algumas figurinhas no painel [#add-a-few-stickers-in-the-dashboard]
+
+1. Abra o [painel local](http://localhost:8080/dashboard/).
+2. Selecione **Media** em Plugins, na barra lateral.
+3. Selecione **Add reply** e depois **Sticker**.
+4. Selecione **Choose sticker** e abra `thanks.webp`.
+5. Digite `thanks` em **Command**.
+6. Confira a prévia e selecione **Save reply**.
+
+Siga estes passos para cada figurinha. Cada resposta fica ativa assim que você a salva.
+
+## Carregue um pacote maior pelo arquivo de configuração [#load-a-larger-pack-from-the-config-file]
+
+Para manter o conjunto completo junto da configuração do bot, coloque a pasta `stickers` ao lado do `wa.config.js`. Depois, associe cada comando ao arquivo correspondente. Escreva o comando sem o `!`:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      replies: {
+        welcome: './stickers/welcome.webp',
+        thanks: './stickers/thanks.webp',
+        shipped: './stickers/shipped.webp',
+      },
+    },
+  },
+};
+```
+
+Reinicie a Easy API depois de alterar a configuração. Você pode pausar essas respostas no painel, mas só pode removê-las no `wa.config.js`. Não configure um comando que você já salvou no painel.
+
+## Teste o pacote [#test-the-pack]
+
+De outra conta do WhatsApp, envie `!thanks` para o número vinculado em uma conversa privada. O bot responde com a figurinha.
+
+A mensagem deve conter apenas o comando, em letras minúsculas. Grupos e mensagens da conta vinculada não recebem resposta.
+
+## Adicione som ou crie uma figurinha na conversa [#add-sound-or-make-a-sticker-in-the-chat]
+
+- **Figurinha com som:** use o [Sound Sticker Studio](/docs/tools/sound-sticker-studio) para combinar uma imagem com áudio. Selecione **Baixar arquivo de importação** e abra o arquivo com **Import file** em **Media**.
+- **Figurinha com a imagem de um cliente:** em uma conversa privada, envie uma imagem com a legenda `!sticker` ou responda a uma imagem com `!sticker`. O bot devolve a imagem como figurinha e não a salva.
+- **Suas próprias regras de resposta:** use o [script de resposta com figurinha com som](/docs/build/sound-sticker-reply) quando quiser escrever o gatilho no código.
+
+Para responder com gravações, veja [Resposta automática com mensagem de voz](/docs/build/voice-note-auto-reply) ou a [resposta automática com áudio](/docs/build/audio-autoresponder).
+
+## Se a figurinha não importar ou não for enviada [#fix-a-sticker-that-does-not-import-or-send]
+
+- **O painel pede uma figurinha de 512 × 512.** Confira o arquivo no inspetor de WebP. Exporte de novo com as dimensões, o tamanho de arquivo e a duração corretos.
+- **O nome já está em uso.** Selecione **Remove** ao lado da resposta existente em **Media** e adicione o novo arquivo. Você também pode escolher outro comando.
+- **O nome do comando é recusado.** Troque letras maiúsculas, espaços e acentos. Por exemplo, use `thank-you` para um arquivo chamado `Thank You.webp`.
+- **O comando não recebe resposta.** Confira se o plugin e a resposta estão ativados. Envie o comando exato de outra conta em uma conversa privada.

@@ -1,0 +1,134 @@
+---
+title: "تحويل فيديو إلى ملصق بصوت"
+seoTitle: "تحويل فيديو إلى ملصق واتساب بصوت (ستيكر صوتي) | open-wa"
+description: "حوّل ملف MP4 إلى ملصق واتساب متحرك يحتفظ بصوته. قص المقطع وأرسله عبر Bun أو HTTP، وأصلح الملصقات الصامتة."
+sourceHash: 4c72043f8d1a4292659be9214db571d76e20b6dc
+---
+
+# تحويل فيديو إلى ملصق بصوت
+
+حوّل فيديو قصيرًا إلى ملصق واتساب متحرك يشغّل الصوت الأصلي. يقص open-wa المقطع وينشئ ملف WebP ويحوّل الصوت ثم يرسل ملصقًا واحدًا.
+
+## اختر طريقة تحويل الفيديو [#choose-how-to-convert-the-video]
+
+| ما لديك | استخدم |
+| --- | --- |
+| ملف فيديو وبرنامج | [`sendSticker` مع `audio: true`](#send-the-video-from-a-script) |
+| تطبيق بلغة برمجة أخرى | [واجهة HTTP](#send-the-video-over-http) |
+| فيديو في محادثة واتساب | [الأمر `!sound`](#convert-a-video-in-the-chat) |
+| صورة وملف صوت منفصل | [استوديو الملصقات الصوتية](/docs/tools/sound-sticker-studio) |
+
+## تجهيز المقطع [#prepare-the-clip]
+
+اختر من ثانيتين إلى 4 ثوانٍ فيها حركة واحدة واضحة وصوت يبدأ مباشرة. يجب ألّا يتجاوز حجم الحركة كاملة 512,000 بايت، لذا يبدو المقطع القصير أوضح من الطويل.
+
+استخدم ملف MP4 بترميز H.264 أو ملف WebM. لقص تسجيل طويل أو تحويل فيديو من iPhone، شغّل [ffmpeg](https://ffmpeg.org/download.html). يحتفظ هذا الأمر بثلاث ثوانٍ بدءًا من الثانية 12:
+
+```bash
+ffmpeg -ss 12 -t 3 -i recording.mov -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart clip.mp4
+```
+
+شغّل `clip.mp4` قبل المتابعة. إذا لم تسمع صوتًا، فسيكون الملصق صامتًا أيضًا.
+
+## إرسال الفيديو من برنامج [#send-the-video-from-a-script]
+
+اعمل في المجلد الذي يحتوي على `clip.mp4`. استخدم Bun وChrome.
+
+```bash
+bun add @open-wa/wa-automate
+```
+
+```js title="sound-sticker.mjs"
+import { create } from '@open-wa/wa-automate';
+
+const to = process.env.WA_CHAT_ID;
+if (!to || !/@(c\.us|lid)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'sound-sticker' });
+try {
+  const messageId = await client.sendSticker(to, './clip.mp4', {
+    trim: [0, 3000],
+    audio: true,
+    fit: 'cover',
+    author: 'Muffin',
+    pack: 'Bakery pack',
+  });
+  console.log('Sound sticker sent', messageId);
+} finally {
+  await client.stop();
+}
+```
+
+اضبط `WA_CHAT_ID` على [المعرّف الكامل](/docs/guides/chatid-primer) لمحادثة موجودة في الحساب. ثم شغّل البرنامج.
+
+```bash
+WA_CHAT_ID='447700900123@c.us' bun sound-sticker.mjs
+```
+
+[اربط الحساب](/docs/getting-started/custom-code) عند التشغيل أول مرة. عندما يظهر معرّف الرسالة، افتح المحادثة على هاتف واضغط على الملصق لسماع الصوت.
+
+## اختيار الصوت [#choose-the-sound]
+
+يتحكم الخيار `audio` في الصوت:
+
+- **`audio: true`** يحتفظ بصوت الفيديو. يقص `trim` الصورة والصوت عند النقاط نفسها.
+- **`audio: './cheer.mp3'`** يستبدل صوت الفيديو. يبدأ الصوت الجديد من أوله لأن `trim` ينطبق على الفيديو فقط.
+- **من دون `audio`** تحصل على ملصق متحرك صامت.
+
+يحوّل open-wa ملفات MP3 وWAV وصوت الفيديو إلى Ogg Opus أحادي القناة. الحد الأقصى لحجم الصوت بعد التحويل 1 ميغابايت.
+
+## إرسال الفيديو عبر HTTP [#send-the-video-over-http]
+
+يقبل خادم [Easy API](/docs/getting-started/easy-api) قيد التشغيل الخيارات نفسها في `job`. ضع في `input` عنوان URL يستطيع جهاز open-wa التنزيل منه، أو عنوان بيانات URL.
+
+```bash
+curl --fail-with-body http://127.0.0.1:8080/api/messages/sendSticker \
+  -H "X-API-Key: $WA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"to": "447700900123@c.us", "input": "https://example.com/clip.mp4", "job": {"trim": [0, 3000], "audio": true, "fit": "cover"}}'
+```
+
+## تحويل فيديو داخل المحادثة [#convert-a-video-in-the-chat]
+
+تتيح [إضافة Media](/docs/plugins/media) للعملاء تحويل فيديوهاتهم بأنفسهم. يرسل العميل فيديو مع التعليق `!sound`، أو يقتبس فيديو ويكتب `!sound`. تردّ الإضافة بالملصق الصوتي في المحادثة المباشرة نفسها وتتجاهل المجموعات. يقبل الأمر فيديوهات يصل حجمها إلى 16 ميغابايت.
+
+ثبّت الإضافة في مجلد مشروع open-wa:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+يحظر npm 12 والإصدارات الأحدث الحزم المثبّتة من عنوان URL افتراضيًا. إذا رفض npm التنزيل، فأضف `allow-remote=root` إلى ملف `.npmrc` في مجلد المشروع ونفّذ الأمر مرة أخرى.
+
+أضف هذه القيم إلى الكائن المُصدَّر في `wa.config.js`. تحفظ القيمة `cheer` أيضًا أحد فيديوهاتك كردّ، فيرسله الأمر `!cheer` كملصق بصوت.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    replies: { cheer: './clip.mp4' },
+  },
+},
+```
+
+أعد تشغيل open-wa لتحميل الإضافة. إذا كنت لا تريد كتابة كود، فاتبع [إعداد بوت ملصقات من دون برمجة](/docs/build/sticker-bot-no-code).
+
+## مراجعة الحدود [#check-the-limits]
+
+| العنصر | الحد |
+| --- | --- |
+| الفيديو المُدخل | 20 ميغابايت |
+| مدة الحركة | 10 ثوانٍ. يستخدم open-wa أول 10 ثوانٍ إذا لم تحدّد `trim` |
+| الإطارات | 120 |
+| حجم الحركة النهائي | 512,000 بايت |
+| حجم الصوت النهائي | 1 ميغابايت |
+
+## إصلاح ملصق صوتي لا يعمل [#fix-a-sound-sticker-that-does-not-work]
+
+- **يتحرك الملصق من دون صوت.** اضغط عليه، ثم تأكد من تحديث واتساب على ذلك الهاتف. تعرض الإصدارات الأقدم ملصقًا عاديًا.
+- **"The browser found no audio it can read in this file."** لا يحتوي الفيديو على مسار صوتي، أو أن صيغته غير مدعومة. حوّله بأمر ffmpeg أعلاه أو وفّر ملف صوت منفصلًا.
+- **"The animation is too detailed for a sticker of this length."** تفاصيل الحركة كثيرة بالنسبة إلى مدتها. قصّر `trim` أو اضبط `fps` على قيمة أقل، مثل `12`.
+- **`FFMPEG_MISSING`.** يستخدم الفيديو ترميز HEVC ولا يتوفر ffmpeg على جهاز open-wa. ثبّته أو حوّل الملف أولًا.
+- **تفشل `sendSticker` مع كل فيديو بصوت.** ربما لم تتوفر الملصقات الصوتية لحساب الإرسال بعد. احذف `audio` لتجربة الصورة وحدها.
+
+لقياس إطارات ملف WebP بعد تصديره، استخدم [أداة فحص WebP المتحركة](/docs/tools/webp-inspector). لصنع ملصقات من الصور أيضًا، [أنشئ بوتًا لصنع الملصقات](/docs/build/sticker-maker-bot). إذا كنت تريد الصوت وحده، [فأرسله كرسالة صوتية](/docs/build/send-voice-note).

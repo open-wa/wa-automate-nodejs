@@ -1,0 +1,79 @@
+---
+title: "Auto-reply with a voice note"
+seoTitle: "WhatsApp voice note auto-reply with a keyword | open-wa"
+description: "Answer a keyword such as !hours with a recorded WhatsApp voice note. Prepare the Ogg file, add it in the dashboard and test the reply."
+---
+
+# Auto-reply with a voice note
+
+Record your opening hours once and let `!hours` send them. When a customer sends that keyword in a direct chat, the open-wa Media plugin replies with your WhatsApp voice note.
+
+## Before you start
+
+- Use Node.js 22.21.1 or later.
+- Record a short message. For opening hours, 10 to 20 seconds is enough.
+- Have a second WhatsApp account ready for the test.
+
+In the folder that contains `wa.config.js`, install the Media plugin from its GitHub release:
+
+For npm 12 or later, add `allow-remote=root` to the project’s `.npmrc` before installing.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Follow the [Media plugin guide](/docs/plugins/media) to add the plugin to your configuration and start Easy API.
+
+## Prepare the Ogg file
+
+1. Open the [voice note converter](/docs/tools/voice-note-converter).
+2. Choose your recording.
+3. Select **Convert to Ogg Opus**.
+4. Listen to the result.
+5. Select **Download voice note**.
+6. Rename the download to `hours.ogg`.
+
+The plugin accepts mono Ogg Opus files of up to 4 MB. An MP3 with its extension changed to `.ogg` is still an MP3, so the dashboard rejects it.
+
+## Save the recording as a reply
+
+1. Open the [local dashboard](http://localhost:8080/dashboard/).
+2. Select **Media** in the Plugins sidebar.
+3. Select **Add reply**, then select **Voice note**.
+4. Select **Choose voice note** and open `hours.ogg`.
+5. Enter `hours` in **Command**.
+6. Play the preview, then select **Save reply**.
+
+The reply is on as soon as you save it. A command has 1 to 48 lowercase letters, numbers, hyphens or underscores, and starts with a letter or number. The names `sticker`, `sound` and `voice` belong to the built-in commands.
+
+To set up a bot on a different computer, use **Download import file** in the converter. It saves the audio and its command in one `.openwa.json` file. Open that file with **Import file** in the dashboard.
+
+## Test the reply
+
+From the second account, send `!hours` to the linked number in a direct chat. Your recording arrives as a voice note that quotes the command.
+
+The message must contain only the keyword in lowercase. The plugin ignores `!hours today`, groups and messages from the linked account.
+
+Customers must know the keyword before they can use it. Add a line such as "Send !hours to hear our opening hours" to your greeting.
+
+## Change the recording
+
+The plugin sends the same recording at every hour of the day. When your opening hours change, prepare a new recording. Select **Remove** beside `!hours` in **Media**, then add the new file. The plugin does not replace a reply that has the same name.
+
+## Choose the right audio reply
+
+| Your goal | Guide |
+| --- | --- |
+| Answer one keyword with a recording | This page |
+| Convert audio that a customer sends, or keep several recordings in `wa.config.js` | [Audio autoresponder](/docs/build/audio-autoresponder) |
+| Send an MP3 from your own script | [Send an MP3 as a voice note](/docs/build/send-voice-note) |
+| Answer with stickers | [Sticker pack creator](/docs/build/sticker-pack-creator) |
+| Send a text reply out of hours and hand the chat to a person | [Support bot](/docs/build/support-bot) |
+
+## Fix a missing reply
+
+- **Nothing arrives.** Check that the session is connected. In **Media**, check that the plugin and the `hours` reply are on. Then send `!hours` from another account in a direct chat.
+- **The dashboard rejects the audio.** Convert the recording again and choose the new download. The audio must be mono Ogg Opus.
+- **The dashboard rejects the command.** Remove the existing reply with that name, or enter a different command.
+- **Repeated tests stop getting replies.** Wait one minute. The plugin accepts at most six commands each minute in one chat.
+- **One reply is missing after a connection problem.** The plugin does not send a failed reply again. Send the keyword again when the session is connected.

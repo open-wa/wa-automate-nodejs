@@ -1,0 +1,49 @@
+---
+title: "Balasan media"
+description: "Pasang plugin Media untuk mengirim stiker dan pesan suara WhatsApp lewat OpenWA. Kelola balasan tersimpan di dasbor Neo atau konfigurasi SDK."
+sourceHash: fe391d33fd8e64a18d1d5705262d888dc8b0b4f8
+---
+
+# Balasan media
+
+Dalam chat pribadi, pelanggan mengirim foto dengan `!sticker`, video dengan `!sound`, atau audio dengan `!voice`. Bot mengonversi berkas dan mengutip pesan tersebut. Pelanggan juga bisa membalas pesan berisi berkas dengan perintah itu.
+
+## Pasang plugin [#install-the-plugin]
+
+Untuk bot baru, [unduh proyek Easy API](/new?plugins=media). Ekstrak ZIP beserta berkas tersembunyi, lalu jalankan `npm install` di dalam folder. Lanjutkan ke langkah `npm start`.
+
+Jika Anda sudah menggunakan OpenWA 5.15.2, periksa [kode plugin](https://github.com/smashah/openwa-media/tree/v0.1.0). Tambahkan baris ini ke `.npmrc` proyek untuk mengizinkan dependensi langsung, lalu pasang paket di folder tempat Anda menjalankan OpenWA.
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Gabungkan pengaturan ini dengan konfigurasi Anda. Pertahankan plugin lain dan gunakan nama paket di `plugins`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Jalankan `npm start` dan tautkan akun Anda. Buka [Media di Neo](http://127.0.0.1:8080/dashboard/plugins/media) pada server Easy API lokal. Jika memakai SDK, tambahkan `replies: { menu: './menu.pdf' }` ke dalam `media`, letakkan PDF di folder proyek, lalu mulai ulang bot.
+
+## Simpan balasan [#save-a-reply]
+
+Siapkan berkas di [Sound Sticker Studio](/docs/tools/sound-sticker-studio) atau [konverter pesan suara](/docs/tools/voice-note-converter). Beri nama `welcome`, pilih dasbor yang Anda percayai, lalu konfirmasikan pratinjau di Neo. Jika peramban memblokir transfer, unduh berkas `.openwa.json` dan impor di Media.
+
+Siapa pun yang mengirim `!welcome` dalam chat pribadi dapat menerima berkas tersebut. Hindari menyimpan berkas pribadi sebagai balasan. Masukkan kunci API hanya di Neo. Simpan `.open-wa/media` di luar Git dan pertahankan folder itu saat memulai ulang. Untuk memakai balasan tersimpan saja, nonaktifkan perintah konversi di Neo.
+
+## Panduan media [#media-recipes]
+
+- [Buat bot pembuat stiker](/docs/build/sticker-maker-bot)
+- [Ubah video menjadi stiker bersuara](/docs/build/video-to-sound-sticker)
+- [Siapkan bot stiker tanpa kode](/docs/build/sticker-bot-no-code)
+- [Buat paket stiker untuk balasan](/docs/build/sticker-pack-creator)
+- [Balas dengan rekaman suara](/docs/build/voice-note-auto-reply)
+- [Siapkan balasan audio otomatis](/docs/build/audio-autoresponder)

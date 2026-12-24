@@ -1,0 +1,157 @@
+---
+title: "Crea un bot de stickers"
+seoTitle: "Cómo crear un bot de stickers para WhatsApp en Node.js | open-wa"
+description: "Crea un bot de stickers para WhatsApp en Node.js. Convierte fotos y videos en stickers, con comandos de recorte, efectos y tu propio nombre de paquete."
+sourceHash: e32d5cb8449afd3718e2403f9a288668599d11ce
+---
+
+# Crea un bot de stickers
+
+Escribe un bot de WhatsApp que convierta fotos y videos en stickers. Un cliente envía una foto con el texto `!sticker` y el bot responde con el sticker terminado.
+
+Esta página es para desarrolladores que quieren controlar el código. Para conservar el sonido de un video, consulta [Convierte un video en un sticker con sonido](/docs/build/video-to-sound-sticker). Para usar un bot sin escribir código, consulta [Configura un bot de stickers sin programar](/docs/build/sticker-bot-no-code).
+
+## Antes de empezar [#before-you-start]
+
+- Instala Node.js 22.21.1 o posterior.
+- Ten una cuenta de WhatsApp para vincular y una segunda cuenta para las pruebas.
+
+El bot solo responde a clientes que escriben primero, así que no necesitas una licencia.
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode sdk --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+## Escribe el bot [#write-the-bot]
+
+Reemplaza el contenido de `index.js` con este código.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const styles = {
+  '!sticker': {},
+  '!fill': { fit: 'cover' },
+  '!circle': { circle: true },
+  '!comic': { effects: ['comic'] },
+};
+const busy = new Set();
+
+const client = await create(config);
+console.log('Sticker bot is ready.');
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg) return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'image' && message.type !== 'video') return;
+
+  const command = (message.caption ?? '').trim().toLowerCase();
+  if (!Object.hasOwn(styles, command) || busy.has(message.from)) return;
+
+  busy.add(message.from);
+  try {
+    const media = await client.decryptMedia(message);
+    await client.sendSticker(message.from, media, {
+      ...styles[command],
+      ...(message.type === 'video' && { trim: [0, 3000] }),
+      author: 'Muffin',
+      pack: 'Bakery pack',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error(error.code, error.message);
+    if (error.outcome !== 'unknown') {
+      await client.sendText(message.from, 'Sticker failed. Try a smaller photo or a shorter clip.')
+        .catch(console.error);
+    }
+  } finally {
+    busy.delete(message.from);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+npm start
+```
+
+[Vincula tu cuenta](/docs/getting-started/custom-code) con el QR code. Desde la segunda cuenta, envía una foto con el texto `!sticker`. El sticker llega citando la foto.
+
+## Cómo crea el bot un sticker [#how-the-bot-makes-a-sticker]
+
+1. **Filtra el mensaje.** El bot ignora los grupos, sus propios mensajes y los archivos multimedia sin un comando conocido.
+2. **Obtiene el archivo.** [`decryptMedia`](/docs/guides/media#save-incoming-media) devuelve una URL de datos, así que el bot no guarda la foto en el disco.
+3. **Genera y envía.** [`sendSticker`](/docs/guides/media#send-a-sticker) ajusta el archivo a 512 × 512 píxeles, crea un WebP y lo envía.
+
+El conjunto `busy` permite un sticker a la vez en cada chat. Así, un solo cliente no puede llenar la cola.
+
+`author` y `pack` son las etiquetas que aparecen en los detalles del sticker. Cada sticker incluye también un enlace a la app Sticker Maker, que patrocina el soporte para stickers. Ese enlace no se puede quitar.
+
+## Cambia el recorte, los efectos y la duración [#change-the-crop-effects-and-length]
+
+Cada entrada de `styles` asocia un texto con opciones de `sendSticker`.
+
+| Texto | Opciones | Resultado |
+| --- | --- | --- |
+| `!sticker` | Ninguna | Muestra la foto completa con espacio transparente alrededor |
+| `!fill` | `fit: 'cover'` | Llena el cuadrado y recorta los bordes |
+| `!circle` | `circle: true` | Recorta la foto en círculo |
+| `!comic` | `effects: ['comic']` | Dibuja contornos oscuros y colores planos |
+
+Puedes combinar hasta ocho efectos, y cada efecto puede tener opciones:
+
+```js
+'!party': { effects: ['comic', { name: 'tint', options: { color: '#e056ae' } }, 'sparkle'] },
+```
+
+En la carpeta del proyecto, muestra la lista completa de efectos y sus opciones:
+
+```bash
+npx --package @open-wa/stickers openwa-sticker effects
+```
+
+En un video, `trim` selecciona el fragmento que se usa, en milisegundos. Un sticker puede durar 10 segundos, pero un clip de 2 a 4 segundos conserva más detalle.
+
+## Usa comandos ya preparados [#load-a-ready-made-command-handler]
+
+El plugin Media incluye los comandos `!sticker`, `!sound` y `!voice`, así que no tienes que mantenerlos. También acepta un comando que cita una foto o un video anterior. Instala el paquete desde su versión publicada en GitHub:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+De forma predeterminada, npm 12 y las versiones posteriores bloquean los paquetes que vienen de una URL. Si npm rechaza la descarga, agrega `allow-remote=root` a `.npmrc` en la carpeta del proyecto y ejecuta el comando de nuevo.
+
+Agrega estas entradas al objeto exportado en `wa.config.js`. open-wa importa el plugin desde tu carpeta local `node_modules`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    commands: true,
+    replies: { menu: './menu.pdf' },
+  },
+},
+```
+
+Con este ejemplo, `!menu` envía `menu.pdf` desde la carpeta del proyecto. Antes, quita `!sticker` de tu objeto `styles`. Si lo dejas, el cliente recibe dos stickers.
+
+Para enviar un conjunto fijo de stickers por nombre, [crea un paquete de stickers para tu bot](/docs/build/sticker-pack-creator).
+
+Un proyecto del SDK ejecuta los comandos, pero no tiene panel. Para administrar las respuestas en un navegador, usa un proyecto de [Easy API](/docs/getting-started/easy-api). La [guía del plugin Media](/docs/plugins/media) contiene la instalación y los ajustes completos.
+
+## Soluciona errores de stickers [#troubleshoot-sticker-errors]
+
+- **El bot no responde.** Envía la foto desde otra cuenta, en un chat directo, y escribe solo el comando como texto.
+- **`INPUT_TOO_LARGE`.** El archivo supera los 20 MB o la imagen tiene más de 16 millones de píxeles. Envía un archivo más pequeño.
+- **"The animation is too detailed for a sticker of this length."** La animación tiene demasiado detalle para su duración. Usa un `trim` más corto o un `fps` más bajo.
+- **`FFMPEG_MISSING`.** El video usa HEVC, algo común en los iPhone. Instala [ffmpeg](https://ffmpeg.org/download.html) en la computadora que ejecuta el bot.
+- **`RUNTIME_UNAVAILABLE`.** La sesión no cargó el soporte para stickers. Reinicia el bot y espera el mensaje que indica que está listo.
+- **`outcome` es `unknown`.** Es posible que el sticker ya esté en el chat. Revisa el chat antes de enviarlo de nuevo.
+
+Para ver el tamaño, los fotogramas y la duración de un sticker, abre el archivo en el [inspector de WebP animado](/docs/tools/webp-inspector). Antes de que los clientes usen el bot, lee [Pasa a producción](/docs/operations/go-to-production).

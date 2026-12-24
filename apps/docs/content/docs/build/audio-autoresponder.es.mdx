@@ -1,0 +1,102 @@
+---
+title: "Configura un contestador automático de audio"
+seoTitle: "Contestador automático de audio para WhatsApp con !voice | open-wa"
+description: "Configura un contestador automático de audio para WhatsApp en un solo archivo. Envía MP3, M4A o WAV por palabra clave y convierte audios con !voice."
+sourceHash: 372b7c242081ea3a7b4a1c60b63f154ba50aa07a
+---
+
+# Configura un contestador automático de audio
+
+Configura un contestador automático de audio para WhatsApp que funciona de dos maneras. Una palabra clave como `!price` envía una grabación desde tu servidor. El comando integrado `!voice` convierte un audio del chat en una nota de voz.
+
+## Cómo responde cada comando [#how-each-command-responds]
+
+| Lo que hace el cliente | Lo que envía el bot |
+| --- | --- |
+| Envía `!price` | Tu grabación `price.mp3` como nota de voz |
+| Envía `!directions` | Tu grabación `directions.m4a` como nota de voz |
+| Responde a un audio con `!voice` | Ese mismo audio como nota de voz |
+
+El bot solo responde a comandos. No contesta a todos los audios ni interpreta lo que dice el cliente. Para responder a lo que dice con IA, usa el [asistente de voz con Voxtral](/docs/guides/voxtral).
+
+## Instala el plugin [#install-the-plugin]
+
+Usa Node.js 22.21.1 o posterior y Chrome. En la carpeta que contiene `wa.config.js`, instala el plugin Media desde su versión publicada en GitHub:
+
+Si usas npm 12 o posterior, agrega `allow-remote=root` al archivo `.npmrc` del proyecto antes de instalar.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+La [guía del plugin Media](/docs/plugins/media) explica la instalación completa y el panel.
+
+## Agrega tus grabaciones [#add-your-recordings]
+
+Guarda las grabaciones en una carpeta `audio` junto a `wa.config.js`:
+
+```text
+my-bot/
+├── wa.config.js
+└── audio/
+    ├── price.mp3
+    └── directions.m4a
+```
+
+Asocia cada palabra clave con su archivo en `replies`. Escribe la palabra clave sin el `!`:
+
+```js title="wa.config.js"
+export default {
+  sessionId: 'shop',
+  plugins: ['@smashah/openwa-media'],
+  pluginConfig: {
+    media: {
+      enabled: true,
+      commands: true,
+      replies: {
+        price: './audio/price.mp3',
+        directions: './audio/directions.m4a',
+      },
+    },
+  },
+};
+```
+
+Puedes usar archivos MP3, M4A, WAV y Ogg. El navegador de la sesión los convierte a Ogg Opus mono cuando hace falta. La conversión admite archivos de hasta 20 MB y 10 minutos, pero las grabaciones cortas son más cómodas para los clientes.
+
+Cada ruta debe apuntar a un archivo en la máquina que ejecuta open-wa. El plugin no descarga audio desde una URL. Una palabra clave tiene de 1 a 48 letras minúsculas sin acentos, números, guiones o guiones bajos. No uses `sticker`, `sound` ni `voice`, porque son comandos integrados.
+
+## Inicia y prueba el contestador [#start-and-test-the-autoresponder]
+
+Inicia Easy API desde la carpeta que contiene `wa.config.js`:
+
+```bash
+npx @open-wa/wa-automate
+```
+
+[Vincula la cuenta](/docs/getting-started/easy-api) si es la primera vez que lo inicias. Luego usa otra cuenta de WhatsApp para probar cada caso en un chat privado:
+
+1. Envía `!price`. La grabación llega como nota de voz.
+2. Envía un archivo de audio al bot. No llega ninguna respuesta, porque el mensaje no tiene un comando.
+3. Responde a ese archivo de audio con `!voice`. El bot lo devuelve como nota de voz.
+
+Reinicia Easy API después de cambiar `wa.config.js`. Para actualizar una grabación, reemplaza el archivo de audio y conserva su nombre. La siguiente respuesta usa el archivo nuevo sin reiniciar.
+
+## Desactiva una parte del contestador [#turn-off-a-part-of-the-autoresponder]
+
+Define `commands: false` para desactivar los comandos integrados `!voice`, `!sticker` y `!sound`. Las grabaciones de tus palabras clave siguen funcionando. Define `enabled: false` para detener todas las respuestas del plugin. También puedes cambiar estos ajustes en **Media**, dentro del panel. Un ajuste guardado ahí tiene prioridad sobre `wa.config.js`.
+
+## ¿Archivo de configuración o panel? [#config-file-or-dashboard]
+
+Usa `replies` cuando despliegues las grabaciones junto con tu configuración o cuando tengas archivos MP3, M4A o WAV. Usa el panel cuando quieras agregar una respuesta sin cambiar la configuración. La [guía de respuesta automática con nota de voz](/docs/build/voice-note-auto-reply) muestra el método del panel con `!hours`.
+
+Para responder con imágenes, crea un [paquete de stickers para tu bot](/docs/build/sticker-pack-creator). Para enviar una grabación desde un script, consulta [Enviar un MP3 como nota de voz](/docs/build/send-voice-note).
+
+## Soluciona problemas comunes [#fix-common-problems]
+
+- **El plugin no se carga.** Comprueba que exista cada archivo de `replies`. Inicia Easy API desde la carpeta que contiene `wa.config.js`. No configures una palabra clave que ya importaste en el panel.
+- **Una palabra clave no recibe respuesta.** Envía la palabra clave exacta en minúsculas desde otra cuenta. Comprueba que el plugin y la respuesta estén activados en **Media**.
+- **`!voice` no recibe respuesta.** Responde directamente al audio y envía solo `!voice`. Comprueba que `commands` sea `true`.
+- **La conversión del audio falla.** Usa Chrome para la sesión. También puedes preparar el archivo en el [convertidor de notas de voz](/docs/tools/voice-note-converter) y usar el `.ogg` descargado.
+- **npm no encuentra el plugin.** Ejecuta de nuevo el comando de instalación de GitHub en la carpeta que contiene `wa.config.js`.
+- **Los comandos no funcionan en un grupo.** El plugin solo responde en chats privados. También ignora los mensajes de la cuenta vinculada.

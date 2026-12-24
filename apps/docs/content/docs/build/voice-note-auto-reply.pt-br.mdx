@@ -1,0 +1,80 @@
+---
+title: "Resposta automática com mensagem de voz"
+seoTitle: "Resposta automática com áudio no WhatsApp por palavra-chave | open-wa"
+description: "Responda a uma palavra-chave como !hours com uma mensagem de voz gravada no WhatsApp. Prepare o arquivo Ogg, adicione no painel e teste a resposta."
+sourceHash: a96548b7c242e74644b0b8dbf94e60441ce17d63
+---
+
+# Resposta automática com mensagem de voz
+
+Grave seu horário de funcionamento uma vez e deixe o `!hours` enviar a gravação. Quando um cliente manda essa palavra-chave em uma conversa privada, o plugin Media do open-wa responde com a sua mensagem de voz do WhatsApp.
+
+## Antes de começar [#before-you-start]
+
+- Use o Node.js 22.21.1 ou mais recente.
+- Grave uma mensagem curta. Para o horário de funcionamento, 10 a 20 segundos bastam.
+- Tenha uma segunda conta do WhatsApp pronta para o teste.
+
+Na pasta que contém o `wa.config.js`, instale o plugin Media a partir da release no GitHub:
+
+Se usar npm 12 ou superior, adicione `allow-remote=root` ao arquivo `.npmrc` do projeto antes da instalação.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Siga o [guia do plugin Media](/docs/plugins/media) para adicionar o plugin à configuração e iniciar a Easy API.
+
+## Prepare o arquivo Ogg [#prepare-the-ogg-file]
+
+1. Abra o [conversor de mensagens de voz](/docs/tools/voice-note-converter).
+2. Escolha sua gravação.
+3. Selecione **Converter para Ogg Opus**.
+4. Ouça o resultado.
+5. Selecione **Baixar mensagem de voz**.
+6. Renomeie o arquivo baixado para `hours.ogg`.
+
+O plugin aceita arquivos Ogg Opus mono de até 4 MB. Um MP3 com a extensão trocada para `.ogg` continua sendo um MP3, então o painel o recusa.
+
+## Salve a gravação como resposta [#save-the-recording-as-a-reply]
+
+1. Abra o [painel local](http://localhost:8080/dashboard/).
+2. Selecione **Media** em Plugins, na barra lateral.
+3. Selecione **Add reply** e depois **Voice note**.
+4. Selecione **Choose voice note** e abra `hours.ogg`.
+5. Digite `hours` em **Command**.
+6. Ouça a prévia e selecione **Save reply**.
+
+A resposta fica ativa assim que você a salva. O comando tem de 1 a 48 letras minúsculas sem acento, números, hifens ou sublinhados e começa com uma letra ou um número. Os nomes `sticker`, `sound` e `voice` pertencem aos comandos integrados.
+
+Para configurar um bot em outro computador, use **Baixar arquivo de importação** no conversor. Ele salva o áudio e o comando em um único arquivo `.openwa.json`. Abra esse arquivo com **Import file** no painel.
+
+## Teste a resposta [#test-the-reply]
+
+Na segunda conta, envie `!hours` para o número vinculado em uma conversa privada. Sua gravação chega como mensagem de voz e cita o comando.
+
+A mensagem deve conter apenas a palavra-chave, em letras minúsculas. O plugin ignora `!hours today`, grupos e mensagens da conta vinculada.
+
+Os clientes precisam conhecer a palavra-chave para usá-la. Inclua na sua saudação uma frase como "Envie !hours para ouvir nosso horário de funcionamento".
+
+## Troque a gravação [#change-the-recording]
+
+O plugin envia a mesma gravação a qualquer hora do dia. Quando seu horário mudar, prepare uma nova gravação. Selecione **Remove** ao lado de `!hours` em **Media** e adicione o novo arquivo. O plugin não substitui uma resposta que tenha o mesmo nome.
+
+## Escolha a resposta em áudio certa [#choose-the-right-audio-reply]
+
+| O que você quer fazer | Guia |
+| --- | --- |
+| Responder a uma palavra-chave com uma gravação | Esta página |
+| Converter o áudio enviado por um cliente ou manter várias gravações no `wa.config.js` | [Resposta automática com áudio](/docs/build/audio-autoresponder) |
+| Enviar um MP3 com seu próprio script | [Enviar um MP3 como mensagem de voz](/docs/build/send-voice-note) |
+| Responder com figurinhas | [Criador de pacotes de figurinhas](/docs/build/sticker-pack-creator) |
+| Enviar uma resposta em texto fora do horário e transferir a conversa para uma pessoa | [Bot de atendimento](/docs/build/support-bot) |
+
+## Se a resposta não chegar [#fix-a-missing-reply]
+
+- **Nada chega.** Confira se a sessão está conectada. Em **Media**, veja se o plugin e a resposta `hours` estão ativados. Depois, envie `!hours` de outra conta em uma conversa privada.
+- **O painel recusa o áudio.** Converta a gravação de novo e escolha o novo download. O áudio precisa estar em Ogg Opus mono.
+- **O painel recusa o comando.** Remova a resposta que já usa esse nome ou digite outro comando.
+- **As respostas param depois de vários testes.** Espere um minuto. O plugin aceita no máximo seis comandos por minuto em cada conversa.
+- **Faltou uma resposta depois de um problema de conexão.** O plugin não reenvia uma resposta que falhou. Envie a palavra-chave de novo quando a sessão estiver conectada.

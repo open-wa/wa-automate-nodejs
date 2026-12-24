@@ -1,0 +1,48 @@
+---
+title: "Media replies"
+description: "Set up the OpenWA Media plugin for WhatsApp stickers, voice notes and saved replies. Manage commands in the Neo dashboard or your SDK configuration."
+---
+
+# Media replies
+
+A customer sends a photo with `!sticker`, a video with `!sound` or an audio file with `!voice` in a private chat. The bot converts the attachment and quotes the message. Customers can also reply to the file with the command.
+
+## Install the plugin
+
+For a new bot, [download the Easy API project](/new?plugins=media). Extract the ZIP, keep the hidden files and run `npm install` inside the folder. Skip to `npm start` below.
+
+For an existing OpenWA 5.15.2 project, review the [plugin source](https://github.com/smashah/openwa-media/tree/v0.1.0). Add this line to the project's `.npmrc` to allow the direct dependency, then install it in the folder where you start OpenWA.
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Merge these settings into your configuration. Keep your other plugins and use the package name in `plugins`.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Run `npm start` and link the account. Open [Media in Neo](http://127.0.0.1:8080/dashboard/plugins/media) on the local Easy API server. In SDK mode, add `replies: { menu: './menu.pdf' }` inside `media` and restart after putting the PDF in the project folder.
+
+## Save a reply
+
+Prepare a file in [Sound Sticker Studio](/docs/tools/sound-sticker-studio) or the [voice note converter](/docs/tools/voice-note-converter). Name it `welcome`, choose your trusted dashboard and confirm the preview in Neo. If the browser blocks the transfer, download the `.openwa.json` file and import it in Media.
+
+Anyone who sends `!welcome` in a direct chat can get that file. Keep private files out of saved replies. Enter your API key only in Neo. Keep `.open-wa/media` outside Git and preserve it across restarts. To offer saved replies alone, turn off conversion commands in Neo.
+
+## Media recipes
+
+- [Build a sticker maker bot](/docs/build/sticker-maker-bot)
+- [Turn video into a sound sticker](/docs/build/video-to-sound-sticker)
+- [Set up a sticker bot without code](/docs/build/sticker-bot-no-code)
+- [Create a sticker pack for replies](/docs/build/sticker-pack-creator)
+- [Reply with a recorded voice note](/docs/build/voice-note-auto-reply)
+- [Configure an audio autoresponder](/docs/build/audio-autoresponder)

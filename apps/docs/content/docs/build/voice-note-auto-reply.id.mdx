@@ -1,0 +1,80 @@
+---
+title: "Balas otomatis dengan pesan suara"
+seoTitle: "Cara balas otomatis WA dengan voice note lewat kata kunci | open-wa"
+description: "Jawab kata kunci seperti !hours dengan rekaman pesan suara WhatsApp. Siapkan file Ogg, tambahkan di dashboard, lalu uji balasannya."
+sourceHash: a96548b7c242e74644b0b8dbf94e60441ce17d63
+---
+
+# Balas otomatis dengan pesan suara
+
+Rekam jam buka Anda sekali, lalu biarkan `!hours` yang mengirimkannya. Saat pelanggan mengirim kata kunci itu di chat pribadi, plugin Media open-wa membalas dengan pesan suara WhatsApp Anda.
+
+## Sebelum memulai [#before-you-start]
+
+- Gunakan Node.js 22.21.1 atau yang lebih baru.
+- Rekam pesan singkat. Untuk jam buka, 10 sampai 20 detik sudah cukup.
+- Siapkan akun WhatsApp kedua untuk pengujian.
+
+Di folder yang berisi `wa.config.js`, instal plugin Media dari rilis GitHub:
+
+Jika memakai npm 12 atau yang lebih baru, tambahkan `allow-remote=root` ke `.npmrc` proyek sebelum memasang plugin.
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Ikuti [panduan plugin Media](/docs/plugins/media) untuk menambahkan plugin ke konfigurasi dan menjalankan Easy API.
+
+## Siapkan file Ogg [#prepare-the-ogg-file]
+
+1. Buka [konverter pesan suara](/docs/tools/voice-note-converter).
+2. Pilih rekaman Anda.
+3. Pilih **Konversi ke Ogg Opus**.
+4. Dengarkan hasilnya.
+5. Pilih **Unduh pesan suara**.
+6. Ganti nama file unduhan menjadi `hours.ogg`.
+
+Plugin menerima file Ogg Opus mono hingga 4 MB. MP3 yang ekstensinya diganti menjadi `.ogg` tetaplah MP3, jadi dashboard menolaknya.
+
+## Simpan rekaman sebagai balasan [#save-the-recording-as-a-reply]
+
+1. Buka [dashboard lokal](http://localhost:8080/dashboard/).
+2. Pilih **Media** di bagian Plugins pada sidebar.
+3. Pilih **Add reply**, lalu pilih **Voice note**.
+4. Pilih **Choose voice note** dan buka `hours.ogg`.
+5. Masukkan `hours` di **Command**.
+6. Putar pratinjaunya, lalu pilih **Save reply**.
+
+Balasan langsung aktif setelah disimpan. Perintah terdiri dari 1 sampai 48 huruf kecil, angka, tanda hubung, atau garis bawah, dan diawali huruf atau angka. Nama `sticker`, `sound`, dan `voice` dipakai oleh perintah bawaan.
+
+Untuk menyiapkan bot di komputer lain, gunakan **Unduh file impor** di konverter. Audio dan perintahnya disimpan dalam satu file `.openwa.json`. Buka file itu dengan **Import file** di dashboard.
+
+## Uji balasan [#test-the-reply]
+
+Dari akun kedua, kirim `!hours` ke nomor yang ditautkan lewat chat pribadi. Rekaman Anda tiba sebagai pesan suara yang mengutip perintah tersebut.
+
+Pesan hanya boleh berisi kata kunci dalam huruf kecil. Plugin mengabaikan `!hours today`, grup, dan pesan dari akun yang ditautkan.
+
+Pelanggan perlu tahu kata kuncinya sebelum bisa memakainya. Tambahkan kalimat seperti "Kirim !hours untuk mendengarkan jam buka kami" di pesan sambutan Anda.
+
+## Ganti rekaman [#change-the-recording]
+
+Plugin mengirim rekaman yang sama kapan pun pelanggan bertanya. Saat jam buka berubah, siapkan rekaman baru. Pilih **Remove** di samping `!hours` di **Media**, lalu tambahkan file baru. Plugin tidak menimpa balasan yang namanya sama.
+
+## Pilih jenis balasan audio yang tepat [#choose-the-right-audio-reply]
+
+| Kebutuhan Anda | Panduan |
+| --- | --- |
+| Menjawab satu kata kunci dengan rekaman | Halaman ini |
+| Mengonversi audio dari pelanggan, atau menyimpan beberapa rekaman di `wa.config.js` | [Autoresponder audio](/docs/build/audio-autoresponder) |
+| Mengirim MP3 dari skrip Anda sendiri | [Kirim MP3 sebagai pesan suara](/docs/build/send-voice-note) |
+| Menjawab dengan stiker | [Pembuat paket stiker](/docs/build/sticker-pack-creator) |
+| Mengirim balasan teks di luar jam kerja dan mengalihkan chat ke petugas | [Bot layanan pelanggan](/docs/build/support-bot) |
+
+## Jika balasan tidak muncul [#fix-a-missing-reply]
+
+- **Tidak ada balasan sama sekali.** Pastikan sesi terhubung. Di **Media**, pastikan plugin dan balasan `hours` aktif. Kemudian kirim `!hours` dari akun lain lewat chat pribadi.
+- **Dashboard menolak audionya.** Konversi ulang rekaman dan pilih hasil unduhan yang baru. Audio harus berformat Ogg Opus mono.
+- **Dashboard menolak perintahnya.** Hapus balasan yang memakai nama itu, atau masukkan perintah lain.
+- **Balasan berhenti setelah diuji berkali-kali.** Tunggu satu menit. Plugin menerima paling banyak enam perintah per menit dalam satu chat.
+- **Satu balasan hilang setelah koneksi bermasalah.** Plugin tidak mengirim ulang balasan yang gagal. Kirim lagi kata kuncinya setelah sesi terhubung.

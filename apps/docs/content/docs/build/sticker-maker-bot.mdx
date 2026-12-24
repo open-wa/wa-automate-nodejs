@@ -1,0 +1,156 @@
+---
+title: "Build a sticker maker bot"
+seoTitle: "WhatsApp sticker maker bot in Node.js with !sticker | open-wa"
+description: "Build a WhatsApp sticker maker bot in Node.js. It turns a photo or video into a sticker, with crop commands, effects and your own pack name."
+---
+
+# Build a sticker maker bot
+
+Write a WhatsApp bot that turns photos and videos into stickers. A customer sends a photo with the caption `!sticker`, and the bot replies with the finished sticker.
+
+This page is for developers who want to own the code. To keep the sound of a video, see [Convert a video to a sound sticker](/docs/build/video-to-sound-sticker). To run a bot without code, see [Set up a sticker bot without code](/docs/build/sticker-bot-no-code).
+
+## Before you start
+
+- Install Node.js 22.21.1 or later.
+- Have one WhatsApp account to link and a second account for tests.
+
+The bot only replies to customers who write first, so you do not need a license.
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode sdk --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+## Write the bot
+
+Replace the contents of `index.js` with this code.
+
+```js title="index.js"
+import { create } from '@open-wa/wa-automate';
+import config from './wa.config.js';
+
+const styles = {
+  '!sticker': {},
+  '!fill': { fit: 'cover' },
+  '!circle': { circle: true },
+  '!comic': { effects: ['comic'] },
+};
+const busy = new Set();
+
+const client = await create(config);
+console.log('Sticker bot is ready.');
+
+client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg) return;
+  if (!/@(c\.us|lid)$/.test(message.from)) return;
+  if (message.type !== 'image' && message.type !== 'video') return;
+
+  const command = (message.caption ?? '').trim().toLowerCase();
+  if (!Object.hasOwn(styles, command) || busy.has(message.from)) return;
+
+  busy.add(message.from);
+  try {
+    const media = await client.decryptMedia(message);
+    await client.sendSticker(message.from, media, {
+      ...styles[command],
+      ...(message.type === 'video' && { trim: [0, 3000] }),
+      author: 'Muffin',
+      pack: 'Bakery pack',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error(error.code, error.message);
+    if (error.outcome !== 'unknown') {
+      await client.sendText(message.from, 'Sticker failed. Try a smaller photo or a shorter clip.')
+        .catch(console.error);
+    }
+  } finally {
+    busy.delete(message.from);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => void client.stop(signal).catch(console.error));
+}
+```
+
+```bash
+npm start
+```
+
+[Link your account](/docs/getting-started/custom-code) with the QR code. From the second account, send a photo with the caption `!sticker`. The sticker quotes the photo.
+
+## How the bot makes a sticker
+
+1. **Filter the message.** The bot ignores groups, its own messages and media without a known caption.
+2. **Get the file.** [`decryptMedia`](/docs/guides/media#save-incoming-media) returns a data URL, so the bot does not save the photo to disk.
+3. **Render and send.** [`sendSticker`](/docs/guides/media#send-a-sticker) fits the file into 512 by 512 pixels, makes a WebP and sends it.
+
+The `busy` set permits one sticker at a time in each chat. It stops one customer from filling the queue.
+
+`author` and `pack` are the labels in the sticker details. Each sticker also has a link to the Sticker Maker app, which sponsors sticker support. You cannot remove that link.
+
+## Change the crop, effects and length
+
+Each entry in `styles` maps a caption to `sendSticker` options.
+
+| Caption | Options | Result |
+| --- | --- | --- |
+| `!sticker` | None | Shows the full photo with clear space around it |
+| `!fill` | `fit: 'cover'` | Fills the square and crops the edges |
+| `!circle` | `circle: true` | Crops the photo to a circle |
+| `!comic` | `effects: ['comic']` | Draws dark outlines and flat colors |
+
+You can stack up to eight effects, and an effect can have options:
+
+```js
+'!party': { effects: ['comic', { name: 'tint', options: { color: '#e056ae' } }, 'sparkle'] },
+```
+
+Print the full list of effects and their options in the project folder:
+
+```bash
+npx --package @open-wa/stickers openwa-sticker effects
+```
+
+For a video, `trim` selects the part to use, in milliseconds. A sticker can be 10 seconds long, but a clip of 2 to 4 seconds keeps more detail.
+
+## Load a ready-made command handler
+
+The Media plugin has `!sticker`, `!sound` and `!voice` commands, so you do not have to maintain them. It also accepts a command that quotes an earlier photo or video. Install the package from its GitHub release:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+npm 12 and later block URL packages by default. If npm refuses the download, add `allow-remote=root` to `.npmrc` in the project folder and run the command again.
+
+Add these entries to the exported object in `wa.config.js`. open-wa imports the plugin from your local `node_modules` folder.
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: {
+    commands: true,
+    replies: { menu: './menu.pdf' },
+  },
+},
+```
+
+With this example, `!menu` sends `menu.pdf` from the project folder. Remove `!sticker` from your own `styles` first. If you keep it, the customer gets two stickers.
+
+To send a fixed set of stickers by name, [create a sticker pack for bot replies](/docs/build/sticker-pack-creator).
+
+An SDK project runs the commands but has no dashboard. To manage replies in a browser, use an [Easy API](/docs/getting-started/easy-api) project. The [Media plugin guide](/docs/plugins/media) has the full installation and settings.
+
+## Troubleshoot sticker errors
+
+- **The bot does not reply.** Send the photo from a different account, in a direct chat, with only the command as its caption.
+- **`INPUT_TOO_LARGE`.** The file is larger than 20 MB, or the image has more than 16 million pixels. Send a smaller file.
+- **"The animation is too detailed for a sticker of this length."** Set a shorter `trim` or a lower `fps`.
+- **`FFMPEG_MISSING`.** The video uses HEVC, which is common on iPhones. Install [ffmpeg](https://ffmpeg.org/download.html) on the computer that runs the bot.
+- **`RUNTIME_UNAVAILABLE`.** The session did not load sticker support. Restart the bot and wait for the ready message.
+- **`outcome` is `unknown`.** The sticker is possibly in the chat already. Look at the chat before you send it again.
+
+To see the size, frames and duration of a sticker file, open it in the [Animated WebP inspector](/docs/tools/webp-inspector). Before customers use the bot, read [Go to production](/docs/operations/go-to-production).

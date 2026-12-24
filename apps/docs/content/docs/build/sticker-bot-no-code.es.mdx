@@ -1,0 +1,140 @@
+---
+title: "Configura un bot de stickers sin programar"
+seoTitle: "Bot de stickers para WhatsApp sin programar, con panel | open-wa"
+description: "Configura un bot de stickers para WhatsApp sin programar. Copia cuatro comandos, crea stickers en tu navegador y administra las respuestas automáticas en el panel Neo."
+sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+---
+
+# Configura un bot de stickers sin programar
+
+Ejecuta un bot de stickers de WhatsApp en tu propia computadora y adminístralo desde un panel. Copias unos comandos y pegas un archivo de configuración. Después, trabajas en el navegador.
+
+El bot hace dos tareas en los chats directos:
+
+- **Crea stickers para tus clientes.** Ellos envían una foto con el texto `!sticker` y reciben un sticker.
+- **Envía tus respuestas guardadas.** Creas un sticker una vez y le pones el nombre `welcome`. Cada cliente que escribe `!welcome` lo recibe.
+
+Si quieres escribir el bot por tu cuenta, [crea un bot de stickers](/docs/build/sticker-maker-bot).
+
+## Qué necesitas [#what-you-need]
+
+- Una computadora que permanezca encendida mientras el bot trabaja.
+- [Node.js](https://nodejs.org/) 22.21.1 o posterior. Su instalador también agrega `npm`.
+- Un teléfono con la cuenta de WhatsApp que quieres usar para el bot.
+- Una segunda cuenta de WhatsApp para la prueba.
+
+No necesitas una licencia, porque el bot solo responde a clientes que escriben primero.
+
+## Configura el bot [#set-up-the-bot]
+
+Para empezar con el proyecto configurado, [descarga el ZIP de Media](/new?plugins=media). Extrae los archivos, incluidos los ocultos, ejecuta `npm install` en la carpeta y omite los tres primeros pasos.
+
+### 1. Crea el proyecto [#1-create-the-project]
+
+Abre Terminal en Mac o Símbolo del sistema en Windows. Copia estos comandos y ejecútalos uno por uno:
+
+```bash
+npm init @open-wa@latest sticker-bot -- --mode easy-api --language js --browser chrome --plugins none --yes
+cd sticker-bot
+```
+
+### 2. Agrega el plugin Media [#2-add-the-media-plugin]
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Este comando descarga la versión 0.1.0 desde GitHub en tu proyecto.
+
+De forma predeterminada, npm 12 y las versiones posteriores bloquean los paquetes que vienen de una URL. Si npm rechaza la descarga, ejecuta este comando e instala el plugin de nuevo:
+
+```bash
+npm config set allow-remote=root --location=project
+```
+
+La [guía del plugin Media](/docs/plugins/media) explica los detalles para otras configuraciones.
+
+### 3. Activa el plugin [#3-turn-the-plugin-on]
+
+Abre `wa.config.js` en un editor de texto. Reemplaza todo su texto con este y guarda el archivo:
+
+```js title="wa.config.js"
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+export default {
+  sessionId: 'sticker-bot',
+  host: '127.0.0.1',
+  apiKey: process.env.WA_API_KEY || undefined,
+  browser: { source: 'managed', kind: 'chrome', download: 'auto' },
+  plugins: ['@smashah/openwa-media'],
+};
+```
+
+### 4. Inicia el bot y vincula WhatsApp [#4-start-and-link-whatsapp]
+
+```bash
+npm start
+```
+
+El primer inicio descarga Chrome. Cuando aparezca el QR code, abre **WhatsApp → Dispositivos vinculados → Vincular un dispositivo** en tu teléfono y escanéalo. Mantén abierta la ventana de la terminal.
+
+### 5. Abre el panel [#5-open-the-dashboard]
+
+En la misma computadora, abre [el panel Neo](http://127.0.0.1:8080/dashboard/). En la barra lateral, selecciona **Media** debajo de **Plugins**.
+
+Desde tu segunda cuenta, envía al bot una foto con el texto `!sticker`. Cuando llegue el sticker, el bot funciona.
+
+## Guarda tu primer sticker automático [#save-your-first-automatic-sticker]
+
+1. Abre [Sound Sticker Studio](/docs/tools/sound-sticker-studio) en la computadora que ejecuta el bot.
+2. Agrega una imagen y un sonido corto, y luego selecciona **Crear sticker con sonido**.
+3. Debajo del sticker, escribe `welcome` en **Comando de respuesta**.
+4. Selecciona **Importar en mi OpenWA** y conserva la dirección `http://localhost:8080`.
+5. Marca la casilla para confiar en esa dirección y selecciona **Abrir panel**.
+6. En Neo, revisa la vista previa y selecciona **Save reply**.
+7. Desde tu segunda cuenta, escribe `!welcome` en el chat directo con el bot.
+
+También puedes seleccionar **Descargar archivo de importación** en Studio y luego **Import file** en la página **Media**.
+
+Studio crea el sticker en tu navegador. El archivo va de tu navegador a tu propio bot, así que no lo subes a este sitio web.
+
+El nombre puede tener letras minúsculas de la `a` a la `z`, números, `-` y `_`. Puede tener 48 caracteres como máximo. Los nombres `sticker`, `sound` y `voice` pertenecen a los comandos integrados.
+
+## Comandos que pueden usar los clientes [#commands-that-customers-can-use]
+
+| El cliente envía | El bot responde con |
+| --- | --- |
+| Una foto o un video con `!sticker` | Un sticker. Un video se convierte en un sticker animado |
+| Un video con `!sound` | Un sticker animado que conserva el sonido |
+| El texto `!voice` como respuesta a un mensaje de audio | Una nota de voz |
+| El texto `!welcome` u otro nombre que hayas guardado | El sticker, la nota de voz, la imagen o el PDF que guardaste |
+
+Los clientes también pueden responder a una foto o a un video anterior con el comando. Los comandos usan solo letras minúsculas. El bot acepta fotos de hasta 10 MB, y videos y archivos de audio de hasta 16 MB.
+
+Para ver consejos sobre clips y sonido, consulta [Convierte un video en un sticker con sonido](/docs/build/video-to-sound-sticker). Para responder con una grabación, [configura una respuesta con nota de voz](/docs/build/voice-note-auto-reply) y prepárala en el [convertidor de notas de voz](/docs/tools/voice-note-converter). Para agregar muchos stickers a la vez, [crea un paquete de stickers para el bot](/docs/build/sticker-pack-creator).
+
+## Administra el bot en Neo [#manage-the-bot-in-neo]
+
+En la página **Media**, puedes:
+
+- Desactivar **Answer messages** para detener todas las respuestas, por ejemplo, mientras respondes a mano.
+- Desactivar **Built-in commands** y mantener activas tus respuestas guardadas.
+- Seleccionar **Add reply** para guardar una imagen, un PDF, una nota de voz o un sticker terminado.
+- Desactivar una respuesta guardada o seleccionar **Remove** para eliminarla.
+
+El bot guarda hasta 100 respuestas por sesión. Están en la carpeta `.open-wa/media` de tu proyecto, así que incluye esa carpeta en tu copia de seguridad.
+
+Para detener el bot, presiona `Ctrl+C` en la terminal. Para iniciarlo de nuevo, abre la carpeta `sticker-bot` en una terminal y ejecuta `npm start`. Se conservan tu inicio de sesión y las respuestas guardadas.
+
+## Si algo no funciona [#if-something-does-not-work]
+
+- **No aparece la página Media.** Ejecuta de nuevo el comando de instalación en la carpeta `sticker-bot`, revisa la línea `plugins` y reinicia. La versión 0.1.0 viene de GitHub, así que open-wa no puede descargarla por su nombre desde el registro de npm.
+- **El bot no responde.** Escribe desde otra cuenta en un chat directo. El bot ignora los grupos, los archivos de visualización única y los mensajes de su propia cuenta. El mensaje debe contener solo el comando.
+- **El bot se detiene después de muchos comandos.** Responde hasta 6 comandos por minuto en un chat y 30 en total. Espera un minuto y vuelve a intentarlo.
+- **Un archivo no se convierte en sticker.** Mira la terminal. El bot escribe allí el motivo y no envía un error al cliente. Un video largo suele tener demasiado detalle, así que prueba con un clip de 2 a 4 segundos.
+- **"!welcome is already saved. Choose another name."** Ya tienes una respuesta con ese nombre. Elimina primero la anterior o elige otro nombre.
+- **El panel no recibe el sticker.** Permite las ventanas emergentes de openwa.dev. Comprueba que Studio y la ventana del panel muestren la misma dirección. También puedes descargar el archivo de importación.
+- **Falla un video de iPhone.** Instala [ffmpeg](https://ffmpeg.org/download.html) en la computadora que ejecuta el bot y envía el video de nuevo.
+- **El panel no se abre desde un teléfono.** Esta configuración solo acepta conexiones de la misma computadora. Lee [Pasa a producción](/docs/operations/go-to-production) antes de abrirlo a una red.
