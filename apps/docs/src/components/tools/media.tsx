@@ -1,4 +1,4 @@
-import { mediaCopy } from './media-copy';
+import { mediaCopy, studioAutomation, type StudioAutomation } from './media-copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
@@ -113,7 +113,7 @@ function soundExample(audioName: string) {
   return `import { create } from '@open-wa/wa-automate';
 
 const to = Bun.env.WA_CHAT_ID;
-if (!to) throw new Error('Set WA_CHAT_ID to a chat you control.');
+if (!to || to.includes('<')) throw new Error('Set WA_CHAT_ID to a chat you control.');
 
 const client = await create({ licenseKey: Bun.env.WA_LICENSE_KEY });
 try {
@@ -125,9 +125,92 @@ try {
 `;
 }
 
+// Uses the same default session as send.ts, so the account is linked once for both.
+function replyExample(audioName: string, ready: string) {
+  return `import { create } from '@open-wa/wa-automate';
+
+const client = await create();
+await client.onMessage(async (message) => {
+  if (message.fromMe || message.isGroupMsg || message.type !== 'chat') return;
+  if (!/@(c\\.us|lid)$/.test(message.from)) return;
+  if (message.body.trim().toUpperCase() !== 'STICKER') return;
+  try {
+    await client.sendSticker(message.from, './sticker.webp', {
+      audio: './${audioName}',
+      quotedMsgId: message.id,
+    });
+  } catch (error) {
+    console.error('Check the chat before sending again.', error);
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    void client.stop(signal).catch(console.error);
+  });
+}
+console.log(${JSON.stringify(ready)});
+`;
+}
+
+const replyCommands = 'bun add @open-wa/wa-automate\nbun reply.ts';
+
+// Links open in a new tab because leaving the page discards the finished sticker.
+function AutomationSteps({ copy, zip, onExample }: { copy: StudioAutomation; zip: string; onExample: () => void }) {
+  const locale = useLocale();
+  const t = useUiStrings().tools;
+  return (
+    <section className="tool-next" aria-labelledby="studio-next-step">
+      <h3 id="studio-next-step">{copy.title}</h3>
+      <p>{copy.intro}</p>
+      <ol>
+        <li>
+          <p>{copy.download}</p>
+          {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={copy.downloadZip} />}
+        </li>
+        <li>
+          <p><a href="https://bun.sh/docs/installation" target="_blank" rel="noopener">{copy.installBun}</a>{copy.run}</p>
+          <pre><code>{replyCommands}</code></pre>
+          <CopyButton value={replyCommands} label={copy.copyCommands} />
+        </li>
+        <li><p>{copy.link}</p></li>
+        <li><p>{copy.trigger}</p></li>
+      </ol>
+      <p>{copy.sendOne}</p>
+      <div className="tool-actions">
+        <a
+          className="tool-button"
+          href={localizePath('/docs/build/sound-sticker-reply', locale)}
+          target="_blank"
+          rel="noopener"
+          onClick={() => {
+            onExample();
+            recordGrowthEvent({ event: 'guide_next_step_click', source: 'sound_studio', target: 'sticker_reply', locale });
+          }}
+        >{copy.guideLink} {copy.newTab}</a>
+        <a
+          className="tool-button"
+          href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}
+          target="_blank"
+          rel="noopener"
+          onClick={onExample}
+        >{t.sendSticker} {copy.newTab}</a>
+      </div>
+      <p>{copy.license} <a
+        href={localizePath('/docs/licensing/pricing#paid-license-options', locale)}
+        target="_blank"
+        rel="noopener"
+        onClick={() => recordGrowthEvent({ event: 'guide_next_step_click', source: 'sound_studio', target: 'pricing', locale })}
+      >{copy.licenseLink} {copy.newTab}</a></p>
+      <p>{copy.local}</p>
+    </section>
+  );
+}
+
 function SoundResult({ result }: { result: StickerResult }) {
   const locale = useLocale();
   const copy = mediaCopy[locale];
+  const automation = studioAutomation[locale];
   const t = useUiStrings().tools;
   const audio = result.audio;
   const audioName = audio?.mime === 'audio/mp4' ? 'sound.m4a' : 'sound.ogg';
@@ -141,10 +224,11 @@ function SoundResult({ result }: { result: StickerResult }) {
       'sticker.webp': result.bytes,
       [audioName]: audio.bytes,
       'send.ts': strToU8(soundExample(audioName)),
-      'README.txt': strToU8('Install Bun, unzip the files and run bun add @open-wa/wa-automate in the extracted folder. Set WA_CHAT_ID to the ID of an existing chat you control. To start a new chat, also set WA_LICENSE_KEY to a key that covers new chats for the sending number. Run bun send.ts to send the sticker. For Node.js, see https://openwa.dev/docs/guides/media#send-a-sound-sticker'),
+      ...(automation ? { 'reply.ts': strToU8(replyExample(audioName, automation.ready)) } : {}),
+      'README.txt': strToU8(automation?.readme ?? 'Install Bun, unzip the files and run bun add @open-wa/wa-automate in the extracted folder. Set WA_CHAT_ID to the ID of an existing chat you control. To start a new chat, also set WA_LICENSE_KEY to a key that covers new chats for the sending number. Run bun send.ts to send the sticker. For Node.js, see https://openwa.dev/docs/guides/media#send-a-sound-sticker'),
     });
     return new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
-  }, [audio, audioName, result.bytes]);
+  }, [audio, audioName, automation, result.bytes]);
   const zip = useBlobUrl(archive);
   const enabled = useGrowthMetricsEnabled();
   const shown = useRef(false);
@@ -174,9 +258,12 @@ function SoundResult({ result }: { result: StickerResult }) {
       {imageUrl && <DownloadButton href={imageUrl} filename="sticker.webp" label={copy.sticker} />}
       {audioUrl && <DownloadButton href={audioUrl} filename={audioName} label={copy.audio} />}
       <CopyButton value={soundExample(audioName)} label={copy.copyExample} />
-      {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={copy.downloadZip} />}
-      {zip && <a className="tool-button" onClick={recordExample} href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
+      {!automation && <>
+        {zip && <DownloadButton href={zip} filename="openwa-sound-sticker.zip" label={copy.downloadZip} />}
+        {zip && <a className="tool-button" onClick={recordExample} href={localizePath('/docs/guides/media#send-a-sound-sticker', locale)}>{t.sendSticker}</a>}
+      </>}
     </div>
+    {automation && <AutomationSteps copy={automation} zip={zip} onExample={recordExample} />}
   </>;
 }
 

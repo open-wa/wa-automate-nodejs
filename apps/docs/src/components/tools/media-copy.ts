@@ -194,3 +194,90 @@ export const mediaCopy: Record<Locale, typeof en> = {
     sizeError: 'اختر ملفًا يتراوح حجمه بين بايت واحد و20 ميغابايت.',
   },
 };
+
+/** Steps shown under a finished sound sticker, with the reply bot added to its ZIP. */
+export type StudioAutomation = {
+  title: string;
+  intro: string;
+  download: string;
+  downloadZip: string;
+  installBun: string;
+  run: string;
+  copyCommands: string;
+  link: string;
+  trigger: string;
+  sendOne: string;
+  license: string;
+  licenseLink: string;
+  guideLink: string;
+  newTab: string;
+  local: string;
+  ready: string;
+  readme: string;
+};
+
+/** Languages without an entry keep the plain export buttons. */
+export const studioAutomation: Partial<Record<Locale, StudioAutomation>> = {
+  'id': {
+    title: 'Balas chat otomatis dengan stiker ini',
+    intro: 'ZIP ini berisi stiker dan suara yang baru Anda buat, ditambah bot open-wa yang siap dijalankan di komputer Anda.',
+    download: 'Unduh ZIP, lalu ekstrak isinya.',
+    downloadZip: 'Unduh ZIP stiker dan bot',
+    installBun: 'Pasang Bun',
+    run: ', buka terminal di folder hasil ekstrak, lalu jalankan:',
+    copyCommands: 'Salin perintah',
+    link: 'Pindai QR code yang muncul lewat WhatsApp → Perangkat tertaut → Tautkan perangkat.',
+    trigger: 'Dari nomor lain, kirim STICKER ke nomor yang Anda tautkan. Bot akan membalas dengan stiker Anda.',
+    sendOne: 'Ingin mengirimnya ke satu chat tertentu? Pakai send.ts di ZIP yang sama. Caranya ada di README.txt.',
+    license: 'Membalas chat yang masuk dan mengirim ke chat yang sudah ada tidak memerlukan lisensi. Untuk memulai chat dengan nomor baru, Anda memerlukan lisensi Restricted atau Premium untuk nomor pengirim.',
+    licenseLink: 'Lihat pilihan lisensi',
+    guideLink: 'Buka panduan balasan otomatis',
+    newTab: '(tab baru)',
+    local: 'Stiker dan ZIP dibuat di browser Anda. File Anda tidak diunggah ke situs ini.',
+    ready: 'Bot siap. Kirim STICKER dari nomor lain.',
+    readme: `STIKER BERSUARA ANDA + BOT OPEN-WA
+
+Isi folder ini:
+- sticker.webp dan file sound: stiker dan suara yang Anda buat
+- reply.ts: membalas pesan STICKER secara otomatis
+- send.ts: mengirim stiker ke satu chat
+
+PERSIAPAN
+1. Pasang Bun: https://bun.sh/docs/installation
+2. Buka terminal di folder ini, lalu jalankan:
+   bun add @open-wa/wa-automate
+
+BALAS OTOMATIS
+1. Jalankan:
+   bun reply.ts
+2. Pindai QR code lewat WhatsApp > Perangkat tertaut > Tautkan perangkat.
+3. Setelah terminal menampilkan "Bot siap", kirim STICKER dari nomor lain ke nomor yang Anda tautkan.
+Biarkan terminal tetap terbuka selama bot dipakai. Tekan Ctrl+C untuk menghentikannya.
+Bot hanya membalas chat pribadi dan mengabaikan grup.
+
+KIRIM KE SATU CHAT
+1. Hentikan reply.ts jika masih berjalan.
+2. Buat file bernama .env di folder ini. Isi dengan ID chat yang sudah ada, yaitu nomor lengkap dengan kode negara, tanpa + atau spasi:
+   WA_CHAT_ID=<nomor-dengan-kode-negara>@c.us
+   Ganti seluruh bagian <nomor-dengan-kode-negara> dengan angka.
+3. Jalankan:
+   bun send.ts
+Jika akun sudah ditautkan lewat reply.ts, Anda tidak perlu memindai QR code lagi.
+
+LISENSI
+Membalas chat yang masuk dan mengirim ke chat yang sudah ada tidak memerlukan lisensi.
+Untuk memulai chat dengan nomor baru, Anda memerlukan lisensi Restricted atau Premium untuk nomor pengirim. Tambahkan kuncinya ke .env:
+   WA_LICENSE_KEY=kunci-lisensi-anda
+Pilihan lisensi: https://openwa.dev/id/docs/licensing/pricing
+
+PENTING
+- Setelah akun ditautkan, folder ini menyimpan data login WhatsApp Anda. Jangan bagikan folder ini.
+- Suara hanya bisa diputar di akun dan versi WhatsApp yang mendukung stiker bersuara.
+- Jika terjadi error saat mengirim, periksa chat sebelum mencoba lagi.
+- Stiker yang dikirim open-wa memuat tautan ke Sticker Maker, sponsor fitur stiker.
+
+Panduan bot: https://openwa.dev/id/docs/build/sound-sticker-reply
+Contoh Node.js dan HTTP: https://openwa.dev/id/docs/guides/media#send-a-sound-sticker
+`,
+  },
+};

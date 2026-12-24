@@ -10,7 +10,7 @@ sourceHash: 587aeb6e5559b986a3860075295f9922c6247fc5
 
 ## Bagaimana cara membuat stiker WhatsApp bersuara? [#how-do-i-make-a-whatsapp-sticker-with-sound]
 
-Pilih gambar, animasi, atau video, lalu tambahkan file audio. Pilih **Buat stiker bersuara**. Pratinjau memutar kedua file secara bersamaan. Unduh WebP dan audio secara terpisah, atau ekspor ZIP yang menyertakan contoh Bun.
+Pilih gambar, animasi, atau video, lalu tambahkan file audio. Pilih **Buat stiker bersuara**. Pratinjau memutar kedua file secara bersamaan. Unduh WebP dan audio secara terpisah, atau unduh ZIP berisi keduanya beserta bot open-wa yang siap dijalankan.
 
 Durasi tiap frame dalam WebP animasi bisa berbeda. Gunakan [pemeriksa WebP animasi](/docs/tools/webp-inspector) untuk melihat durasi yang tepat pada stiker hasil ekspor.
 
@@ -18,7 +18,12 @@ Ingin mengirim suaranya saja? Gunakan [konverter pesan suara WhatsApp](/docs/too
 
 ## Bagaimana cara mengirim stiker? [#how-do-i-send-the-sticker]
 
-Studio menyiapkan file di browser Anda. Untuk memakai contoh Bun, ekstrak ZIP, jalankan `bun add @open-wa/wa-automate` di folder tersebut, isi `WA_CHAT_ID` dengan ID chat yang Anda kelola, lalu jalankan `bun send.ts`. Tautkan akun saat diminta.
+Studio menyiapkan file di browser Anda. Ekstrak ZIP, pasang Bun, lalu jalankan `bun add @open-wa/wa-automate` di folder hasil ekstrak. Setelah itu, pilih skrip yang Anda perlukan:
+
+- **Balas otomatis:** jalankan `bun reply.ts` dan pindai QR code untuk menautkan akun. Kirim `STICKER` dari nomor lain, dan bot membalas dengan stiker Anda.
+- **Kirim ke satu chat:** hentikan `reply.ts`, simpan `WA_CHAT_ID=<nomor>@c.us` di file `.env` dan ganti `<nomor>` dengan nomor dari chat yang sudah ada (sertakan kode negara, tanpa tanda + atau spasi), lalu jalankan `bun send.ts`.
+
+Kedua cara ini tidak memerlukan lisensi. Untuk memulai chat dengan nomor baru, Anda memerlukan lisensi Restricted atau Premium untuk nomor pengirim. Simpan kuncinya sebagai `WA_LICENSE_KEY` di `.env`.
 
 Untuk mengirim file yang sama dari Node.js, instal SDK dan [tautkan akun Anda](/docs/getting-started/custom-code). Jalankan contoh ini dari folder hasil ekstraksi dengan `client` yang sudah tertaut dan ID chat yang sudah ada sebagai `chatId`.
 
@@ -32,4 +37,4 @@ await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
 
 Jika Anda mengunduh `sound.m4a`, gunakan nama itu di `audio`. Lihat contoh video dan HTTP di [panduan stiker bersuara](/docs/guides/media#send-a-sound-sticker).
 
-Coba panduan → [Balas otomatis dengan stiker bersuara](/docs/build/sound-sticker-reply)
+Ubah kata pemicu atau aturan balasan → [Balas otomatis dengan stiker bersuara](/docs/build/sound-sticker-reply)

@@ -11,7 +11,9 @@ Kirim stiker bersuara saat pelanggan mengetik STICKER di chat pribadi WhatsApp. 
 
 ## Sebelum memulai [#before-you-start]
 
-Unduh ZIP dari [Sound Sticker Studio](/docs/tools/sound-sticker-studio) dan ekstrak isinya. Gunakan Bun di folder itu. Jika ada `sound.m4a`, ganti `sound.ogg` di skrip dengan nama tersebut. Balasan ini gratis karena pelanggan memulai chat.
+Unduh ZIP dari [Sound Sticker Studio](/docs/tools/sound-sticker-studio) dan ekstrak isinya. Gunakan Bun di folder itu. Jika ada `sound.m4a`, ganti `sound.ogg` di skrip dengan nama tersebut. Balasan ini gratis karena pelanggan memulai chat. Jika Anda ingin memulai chat dengan nomor baru, Anda memerlukan lisensi Restricted atau Premium.
+
+ZIP dari Studio berbahasa Indonesia sudah menyertakan `reply.ts` dengan nama file audio yang tepat. Untuk langsung mencobanya, instal SDK di bawah ini lalu jalankan `bun reply.ts`. Gunakan skrip di halaman ini jika Anda ingin mengubah kata pemicu atau aturan balasannya.
 
 ```bash
 bun add @open-wa/wa-automate
@@ -19,7 +21,7 @@ bun add @open-wa/wa-automate
 
 ## Jalankan skrip [#run-the-script]
 
-Simpan kode ini sebagai `sticker.mjs`.
+Hentikan `reply.ts` jika masih berjalan agar pelanggan tidak menerima dua balasan. Simpan kode ini sebagai `sticker.mjs`. Skrip ini memakai sesi `shop`, jadi Anda perlu memindai QR code meskipun sudah menautkan akun lewat `reply.ts`.
 
 ```js title="sticker.mjs"
 import { create } from '@open-wa/wa-automate';

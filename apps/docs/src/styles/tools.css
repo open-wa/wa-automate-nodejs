@@ -129,6 +129,11 @@
 .tool-frame-table th { position: sticky; top: 0; background: var(--tool-secondary); }
 .tool-panel ul { padding-inline-start: 1.1rem; list-style: disc; }
 .tool-panel li { margin-block: .2rem; overflow-wrap: anywhere; font-size: .88rem; }
+.tool-next { display: grid; gap: .85rem; min-width: 0; padding: 1rem; border: 1px solid var(--tool-accent); border-radius: .7rem; background: var(--tool-tint); }
+.tool-next h3 { font-size: 1.02rem; line-height: 1.4; }
+.tool-next ol { display: grid; gap: .8rem; min-width: 0; padding-inline-start: 1.25rem; list-style: decimal; }
+.tool-next li { min-width: 0; margin-block: 0; }
+.tool-next li > * + * { margin-top: .5rem; }
 .tool-panel a:not(.tool-button) { color: var(--tool-accent); text-decoration: underline; }
 @media (max-width: 1150px) { .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
