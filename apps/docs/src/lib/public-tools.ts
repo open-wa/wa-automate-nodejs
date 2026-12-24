@@ -19,13 +19,13 @@ export const findPublicTool = (path: string) => publicTools.find(({ id }) => pat
 export const publicToolText: Record<'id' | 'pt-br' | 'es' | 'ar', Record<ToolId, [title: string, description: string]>> = {
   ar: {
     'sound-sticker-studio': ['صانع ملصقات واتساب بصوت', 'حوّل صورة أو مقطع فيديو إلى ملصق واتساب بصوت.'],
-    'message-studio': ['استوديو الرسائل', 'أنشئ أزرارًا وقوائم وبطاقات وعاين الرسالة.'],
-    'webp-inspector': ['فحص ملفات WebP', 'راجع توقيت الإطارات وحجم الملف.'],
+    'message-studio': ['استوديو رسائل واتساب', 'صمّم أزرار رد وقوائم ونماذج وبطاقات وعاين الرسالة.'],
+    'webp-inspector': ['فحص ملصقات WebP المتحركة', 'راجع توقيت الإطارات وحجم الملف وحدود الملصقات.'],
     'voice-note-converter': ['محوّل الرسائل الصوتية', 'حوّل ملف MP3 أو WAV إلى رسالة صوتية لواتساب، ثم استمع إليها ونزّلها بصيغة Ogg Opus.'],
-    'whatsapp-link-builder': ['روابط واتساب', 'أنشئ رابط محادثة ورمز QR مع رسالة جاهزة.'],
-    'message-templates': ['قوالب الرسائل', 'جرّب قوالب الحجوزات والطلبات والدعم.'],
-    'webhook-inspector': ['فحص Webhook', 'حدّد نوع الحدث وافحص بياناته.'],
-    'config-checker': ['فحص الإعدادات', 'راجع ملف JSON ومتغيرات البيئة.'],
+    'whatsapp-link-builder': ['إنشاء رابط واتساب مباشر', 'أنشئ رابط محادثة ورمز QR مع رسالة جاهزة.'],
+    'message-templates': ['قوالب رسائل واتساب التفاعلية', 'ابدأ بقالب جاهز للحجوزات أو الطلبات أو الدعم.'],
+    'webhook-inspector': ['فحص بيانات Webhook', 'حدّد نوع حدث واتساب وافحص بياناته.'],
+    'config-checker': ['فحص إعدادات open-wa', 'راجع ملف JSON ومتغيرات البيئة.'],
   },
   'pt-br': {
     'sound-sticker-studio': ['Sound Sticker Studio', 'Transforme uma imagem ou animação e um áudio em uma figurinha com som para WhatsApp.'],

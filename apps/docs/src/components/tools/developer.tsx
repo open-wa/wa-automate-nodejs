@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { configManifest } from '@/generated/config-manifest';
+import { localizePath } from '@/lib/i18n';
+import { useLocale } from '@/lib/ui-strings';
 import { CopyButton, Panel, RunButton, ToolError, Workspace, useToolJob } from './shared';
 
 const webhookSample = {
@@ -125,6 +127,7 @@ export function WebhookInspector() {
 type ConfigInspection = { issues: string[]; unknownEnv: string[]; missingEnv: string[] };
 
 export function ConfigChecker() {
+  const locale = useLocale();
   const [source, setSource] = useState('');
   const [envNames, setEnvNames] = useState('');
   const job = useToolJob<ConfigInspection>();
@@ -170,7 +173,7 @@ export function ConfigChecker() {
           {job.result.issues.length ? <ul>{job.result.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul> : <p role="status">Config matches the open-wa schema.</p>}
           {job.result.unknownEnv.length > 0 && <p>These names do not match the config adapter: {job.result.unknownEnv.join(', ')}.</p>}
           {job.result.missingEnv.length > 0 && <p>Referenced names missing from your list: {job.result.missingEnv.join(', ')}.</p>}
-          <p><a href="/docs/guides/config-explorer">Open Config Explorer</a> for default values and CLI flags.</p>
+          <p><a href={localizePath('/docs/guides/config-explorer', locale)}>Open Config Explorer</a> for default values and CLI flags.</p>
         </> : <p className="tools-empty" role="status">Check a config to see invalid fields and environment name mismatches.</p>}
       </Panel>
     </Workspace>
