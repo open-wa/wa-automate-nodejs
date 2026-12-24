@@ -59,6 +59,14 @@ export function delocalizePath(path: string): string {
   return path.slice(locale.length + 1) || '/';
 }
 
+/**
+ * Where "API reference" links go. The client reference is generated in English,
+ * so its /ar URL is a noindex copy; Arabic links start at the translated overview.
+ */
+export function apiReferencePath(locale: Locale): string {
+  return locale === 'ar' ? '/docs/reference' : '/docs/reference/client';
+}
+
 /** A translated page file is `name.<code>.mdx`; anything else in a locale is the English fallback. */
 export function isTranslatedPagePath(path: string, locale: string): boolean {
   return locale !== DEFAULT_LOCALE && path.endsWith(`.${locale}.mdx`);

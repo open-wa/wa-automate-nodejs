@@ -40,7 +40,9 @@ export type LocalHomeCopy = {
   shortcuts: { label: string; client: string; events: string; troubleshooting: string };
   jobsTitle: string;
   jobsLink: string;
-  /** Title, description, link label per job, in the order of `HOMEPAGE_JOBS`. */
+  /** Jobs to show instead of `HOMEPAGE_JOBS`, for a language whose readers look for different ones. */
+  jobHrefs?: readonly string[];
+  /** Title, description, link label per job, in the order of `jobHrefs`, or else `HOMEPAGE_JOBS`. */
   jobs: Array<[string, string, string]>;
   guidesTitle: string;
   guidesLink: string;
@@ -418,6 +420,139 @@ export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
       licensing: 'Licencias',
       history: 'OpenWA y open-wa',
       label: 'Pie de página',
+    },
+  },
+  ar: {
+    title: 'واجهة واتساب API لإرسال الرسائل وإنشاء البوتات | open-wa (OpenWA)',
+    description:
+      'اربط رقم واتساب بتطبيقك عبر واجهة API تستضيفها على خادمك. أرسل الرسائل برمجيًا، وأنشئ بوتًا للرد التلقائي، واصنع ملصقات بصوت باستخدام HTTP أو Node.js.',
+    h1: ['اربط رقمك', 'بتطبيقك.', 'على خادمك.'],
+    lead:
+      'يوفّر open-wa واجهة واتساب API تستضيفها بنفسك ومكتبة لتطبيقات Node.js. أرسل الرسائل واستقبلها، وأنشئ بوتًا للرد التلقائي، واربط واتساب بنظامك من PHP أو Python أو n8n أو أي لغة ترسل طلبات HTTP.',
+    requirements: ['تحتاج إلى ', 'Node.js 22.21.1 أو أحدث', ' وهاتف عليه واتساب.'],
+    steps: ['أنشئ المشروع', 'اربط واتساب', 'أرسل رسالة'],
+    stepsLabel: 'خطوات البدء',
+    commandLabel: ['أنشئ مشروع Easy API من الطرفية، أو ', 'اختر الإعدادات من المتصفح'],
+    copy: { copy: 'نسخ', copied: 'تم النسخ', failed: 'حدّد النص لنسخه', code: 'نسخ الكود', command: 'نسخ الأمر' },
+    primary: 'أرسل رسالتك الأولى',
+    secondary: 'تصفّح مرجع API',
+    setup: ['ثم نفّذ ', ' و', '. مع Easy API، ', 'افتح لوحة التحكم المحلية', '. يشرح ', 'دليل البدء السريع', ' كيفية ربط واتساب وإرسال رسالة.'],
+    example: {
+      language: 'لغة المثال',
+      http: ['بعد ', 'ربط حسابك', ' و', 'التأكد من أنه جاهز', '، استدعِ ', ' من نافذة طرفية ثانية.'],
+      node: ['ابدأ بخطوة ', 'إنشاء Client متصل', ' في تطبيق Node.js، ثم استدعِ '],
+      instructions: ['استبدل ', ' بـ', 'الرقم الدولي متبوعًا بـ @c.us', ' لمحادثة قائمة لديك، من دون علامة + أو مسافات. واكتب نص رسالتك بدلًا من نص المثال.'],
+      recipient: '9665XXXXXXXX@c.us',
+      message: 'طلبك جاهز للاستلام!',
+      illustration: 'مثال على الرسالة',
+      footer: 'اتبع دليل الإعداد قبل إرسال رسالتك الأولى.',
+    },
+    shortcuts: { label: 'روابط سريعة', client: 'مرجع API', events: 'أحداث الجلسة', troubleshooting: 'حل المشكلات' },
+    jobsTitle: 'ماذا يمكنك أن تبني؟',
+    jobsLink: 'جميع الأمثلة',
+    jobHrefs: [
+      '/docs/tools/sound-sticker-studio',
+      '/docs/build/sound-sticker-reply',
+      '/docs/build/send-voice-note',
+      DOCS_PATHS.supportBot,
+      '/docs/build/group-moderation',
+      '/docs/guides/n8n-whatsapp',
+      DOCS_PATHS.bookingConfirmation,
+      DOCS_PATHS.sendOtp,
+      '/docs/guides/chatgpt-always-on',
+    ],
+    jobs: [
+      ['ملصقات واتساب بصوت', 'اجمع صورة أو فيديو مع تسجيل قصير، وعاين الملصق في متصفحك ثم نزّل ملفاته.', 'افتح صانع الملصقات'],
+      ['الرد التلقائي بملصق صوتي', 'شغّل بوتًا يرسل ملصقًا بصوت عندما يطلبه العميل في محادثة خاصة.', 'أنشئ بوت الملصقات'],
+      ['إرسال رسالة صوتية', 'أرسل ملف MP3 ليظهر كرسالة صوتية في محادثة واتساب.', 'أرسل رسالة صوتية'],
+      ['بوت لخدمة العملاء', 'أجب عن الأسئلة الشائعة تلقائيًا وحوّل المحادثة إلى موظف عند الحاجة.', 'أنشئ البوت'],
+      ['بوت لإدارة المجموعات', 'رحّب بالأعضاء الجدد ونبّه من ينشر روابط دعوة أو كلمات محظورة.', 'أنشئ بوت المجموعة'],
+      ['ربط واتساب مع n8n', 'استورد سير عمل جاهزًا يستقبل الرسائل عبر Webhook ويرد عليها من n8n.', 'اربط n8n'],
+      ['تأكيد الحجوزات', 'أرسل بطاقة حجز بأزرار وتذكيرًا قبل الموعد. يتطلب إرسال الأزرار ترخيصًا.', 'أكّد حجزًا'],
+      ['إرسال رمز تحقق OTP', 'أرسل رمزًا لمرة واحدة لعميل طلبه. يتطلب بدء محادثة جديدة ترخيصًا.', 'أرسل رمز تحقق'],
+      ['ربط ChatGPT برقمك', 'شغّل Easy API على جهاز يظل قيد التشغيل واربطه بـ ChatGPT. يتطلب عنوان الموجّه ترخيصًا.', 'اربط ChatGPT'],
+    ],
+    guidesTitle: 'بعد رسالتك الأولى',
+    guidesLink: 'التوثيق بالعربية',
+    guides: [
+      { title: 'إرسال الرسائل والملفات', description: 'أرسل تحديثًا أو مستندًا، أو ردّ عندما تصلك رسالة.', links: ['أنواع رسائل واتساب', 'إرسال الصور والفيديو والملصقات', 'مرجع API'] },
+      { title: 'ربط واتساب بأدواتك', description: 'مرّر الرسائل الواردة إلى تطبيقك أو مكتب الدعم، أو اربط واتساب بمساعد ذكاء اصطناعي عبر MCP.', links: ['متابعة أحداث الجلسة', 'استقبال الرسائل عبر Webhook', 'ربط Chatwoot', 'إعداد خادم MCP'] },
+      { title: 'إدارة الجلسات', description: 'شغّل أكثر من حساب، واضبط الإعدادات، وعالج مشكلات الاتصال.', links: ['تشغيل عدة حسابات واتساب', 'الإعدادات وسطر الأوامر', 'معالجة الأخطاء'] },
+    ],
+    license: {
+      title: 'ما الميزات التي تتطلب ترخيصًا؟',
+      text: 'الرد بنص عادي في محادثة قائمة مجاني. تحتاج إلى ترخيص لبدء محادثة مع رقم جديد أو لإرسال الأزرار والقوائم. راجع الميزات ومتطلباتها قبل الشراء.',
+      link: 'قارن الميزات والتراخيص',
+    },
+    faqTitle: 'أسئلة شائعة عن واجهة واتساب API',
+    faqLink: 'الأسعار والتراخيص',
+    faqs: [
+      {
+        question: 'ما هو open-wa؟',
+        answer:
+          'open-wa هو واجهة واتساب API تستضيفها على خادمك ومكتبة Node.js للمطورين. يتيح لك إرسال الرسائل واستقبال الأحداث وربط واتساب بتطبيقك.',
+        href: DOCS_PATHS.runtimeModel,
+        label: 'كيف يعمل open-wa',
+      },
+      {
+        question: 'كيف أنشئ بوت واتساب للرد التلقائي؟',
+        answer:
+          'أنشئ مشروع SDK واربط حساب واتساب، ثم استخدم client.onMessage لقراءة الرسائل الواردة وclient.reply للرد عليها. يجب أن يظل البرنامج قيد التشغيل حتى يستقبل البوت الرسائل.',
+        href: DOCS_PATHS.whatsappBot,
+        label: 'دليل إنشاء بوت واتساب',
+      },
+      {
+        question: 'كيف أصنع ملصقات واتساب بصوت؟',
+        answer:
+          'اختر صورة أو فيديو ومقطعًا صوتيًا قصيرًا في صانع الملصقات، وعاين النتيجة في متصفحك ثم نزّل الملفات. لإرسال الملصق مع صوته، استخدم مثال Bun المرفق أو client.sendSticker من جلسة مرتبطة.',
+        href: '/docs/tools/sound-sticker-studio',
+        label: 'اصنع ملصقًا بصوت',
+      },
+      {
+        question: 'كيف أرسل رسائل واتساب من Node.js؟',
+        answer:
+          'ثبّت @open-wa/wa-automate وأنشئ Client متصلًا واربط حساب واتساب، ثم استدعِ client.sendText مع معرّف المستلم ونص الرسالة. يشرح دليل Node.js كل خطوة.',
+        href: DOCS_PATHS.customCode,
+        label: 'أرسل رسالة من Node.js',
+      },
+      {
+        question: 'هل يمكنني استخدام open-wa مع PHP أو Python أو لغة أخرى؟',
+        answer:
+          'نعم. شغّل Easy API على جهاز مثبّت عليه Node.js واربط واتساب، ثم أرسل طلبات HTTP من تطبيقك. تعمل أي لغة تستطيع إرسال طلبات HTTP.',
+        href: '/docs/build/send-whatsapp-message-php',
+        label: 'أرسل رسالة من PHP',
+      },
+      {
+        question: 'هل واجهة واتساب API من open-wa مجانية؟',
+        answer:
+          'يمكنك تشغيل open-wa وقراءة المحادثات والرد بنص عادي في محادثة قائمة من دون ترخيص. لبدء محادثة مع رقم جديد تحتاج إلى Restricted أو Premium. يتيح Insiders إرسال الأزرار والقوائم في المحادثات القائمة، لكنه لا يتيح بدء محادثات جديدة.',
+        href: DOCS_PATHS.pricing,
+        label: 'الأسعار والميزات المدفوعة',
+      },
+      {
+        question: 'هل open-wa هو واجهة WhatsApp Business API الرسمية؟',
+        answer:
+          'لا. open-wa مشروع غير رسمي ولا يتبع واتساب أو Meta. يتصل عبر WhatsApp Web، وقد تؤدي الأتمتة إلى تقييد الحساب أو حظره.',
+        href: DOCS_PATHS.bestPractices,
+        label: 'إرشادات التشغيل',
+      },
+      {
+        question: 'هل open-wa (OpenWA) هو نفسه مشروع OpenWA على open-wa.org؟',
+        answer:
+          'لا. يُنشر open-wa، ويُكتب أيضًا OpenWA، منذ عام 2019 على npm باسم @open-wa/wa-automate وعلى GitHub في github.com/open-wa/wa-automate-nodejs. أما البوابة ذات الاسم المشابه على open-wa.org، من تطوير rmyndharis، فقد بدأت في 2026. لا يشترك المشروعان في الكود أو في فريق التطوير.',
+        href: '/openwa',
+        label: 'تاريخ اسم open-wa (بالإنجليزية)',
+      },
+    ],
+    footer: {
+      name: 'open-wa على openwa.dev',
+      tagline: 'أتمتة واتساب على خادمك.',
+      version: 'الإصدار',
+      docs: 'التوثيق',
+      community: 'المجتمع',
+      licensing: 'التراخيص',
+      history: 'OpenWA وopen-wa (بالإنجليزية)',
+      label: 'تذييل الصفحة',
     },
   },
 };
