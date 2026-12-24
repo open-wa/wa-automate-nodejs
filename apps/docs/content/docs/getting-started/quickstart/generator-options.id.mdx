@@ -1,7 +1,7 @@
 ---
 title: "Opsi generator"
 description: "Jalankan generator proyek dari skrip dengan flag dan lihat apa yang ditulis setiap opsi ke proyek Anda."
-sourceHash: 0717821906d5dbd10e2c633f44067760c6737248
+sourceHash: ae3a7f04fe5d421075cc3b8e99e2d440a0181f30
 ---
 
 # Opsi generator
@@ -36,8 +36,11 @@ Browser diunduh saat Anda pertama kali menjalankan `npm start`. Untuk menjalanka
 | Voxtral | `voxtral` | Asisten suara untuk pesan suara, panggilan, atau keduanya (`--voxtral-mode`). Panggilan memerlukan lisensi yang mencakup fitur panggilan. |
 | Webhook | `webhook` | Mengirim pesan masuk melalui POST ke URL di `WEBHOOK_URL`. |
 | Chatwoot | `chatwoot` | Menghubungkan kotak masuk Chatwoot. Hanya tersedia di Easy API. |
+| Media replies | `media` | Membuat stiker dan pesan suara di chat pribadi serta mengirim media tersimpan dengan perintah seperti `!menu`. Tidak memerlukan kunci. |
 
 Generator menulis pengaturan plugin ke file konfigurasi dan mencantumkan variabel yang diperlukan di `.env.example`. Salin file itu ke `.env` lalu isi nilainya. Konfigurasi yang dihasilkan memuat `.env` jika file itu tersedia. Variabel yang sudah ditetapkan di shell memiliki prioritas lebih tinggi. Plugin diunduh saat `npm start` pertama dan disimpan di cache proyek.
+
+[Media replies](https://github.com/smashah/openwa-media) bekerja dengan cara berbeda. Generator mengunci versi rilis GitHub-nya di `package.json`, sehingga plugin ini diinstal oleh `npm install`. Proyek Easy API mengelola balasan tersimpan di Neo. Proyek SDK mengaturnya di `pluginConfig.media.replies`. Jika Anda juga memilih Jev, kedua plugin dapat menjawab perintah `!` yang sama karena Jev menjawab setiap pesan teks pribadi.
 
 Lihat fungsi setiap plugin saat dijalankan di [Jev](/docs/guides/jev), [Voxtral](/docs/guides/voxtral), [Terima webhook](/docs/guides/receive-webhooks), dan [Chatwoot](/docs/guides/chatwoot).
 
@@ -60,7 +63,7 @@ npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome 
 | `--mode` | `easy-api`, `sdk` |
 | `--language` | `js`, `ts` |
 | `--browser` | `auto`, `system-chrome`, `chrome`, `chromium` |
-| `--plugins` | `jev`, `voxtral`, `webhook`, `chatwoot` yang dipisahkan dengan koma, atau `none` |
+| `--plugins` | `jev`, `voxtral`, `webhook`, `chatwoot`, `media` yang dipisahkan dengan koma, atau `none` |
 | `--voxtral-mode` | `voice-notes`, `calls`, `both` |
 | `--no-install` | Tulis file dan lewati `npm install`. |
 | `--yes` | Pakai nilai default untuk pilihan yang tidak Anda teruskan. |
@@ -77,11 +80,39 @@ Secara default, generator memilih Easy API dan JavaScript, mendeteksi browser, m
 | `index.js` atau `index.ts` | Pada proyek SDK. |
 | `tsconfig.json` | Pada proyek TypeScript. |
 | `.env.example` | Saat proyek memerlukan kunci, misalnya `WA_API_KEY` untuk Easy API. |
+| `.npmrc` | Saat Anda memilih Media replies. Mengizinkan npm 12 dan yang lebih baru menginstal URL di `package.json`. |
 | `.gitignore` | Selalu. Mengecualikan `.env`, `node_modules`, cache browser, dan file sesi tersimpan. |
 | `README.md` | Selalu. |
 
 Generator tidak menimpa file yang sudah ada. Jika `npm install` gagal, pertahankan file yang dihasilkan dan perbaiki error npm. Lalu jalankan `npm install` di direktori proyek.
 
 Data login disimpan di direktori proyek dalam file sesuai nama sesi, misalnya `my-bot.data.json`. Perlakukan file itu dan `.env` sebagai kredensial.
+
+## Tambahkan Media replies ke proyek yang sudah ada [#add-media-replies-to-an-existing-project]
+
+Ikuti langkah ini jika Anda sudah memiliki proyek. Langkah ini juga berlaku jika generator menampilkan `Unknown plugin: media`, yang berarti versi Anda belum memiliki pilihan ini. Dalam kasus itu, buat proyek dengan `--plugins none` terlebih dahulu.
+
+Tambahkan baris ini ke `.npmrc` di direktori proyek. Tanpa baris ini, npm 12 dan yang lebih baru memblokir dependensi dari URL:
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+Instal plugin:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Tambahkan plugin ke file konfigurasi. Pertahankan plugin dan pengaturan yang sudah ada:
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Mulai ulang proyek untuk memuat plugin.
 
 Kembali ke [panduan mulai cepat](/docs/getting-started/quickstart).

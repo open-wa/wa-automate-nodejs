@@ -42,12 +42,19 @@ created. Choose `chrome` or `chromium` for an unattended first start, because
 | Voxtral | `voxtral` | A voice assistant for voice notes, calls or both (`--voxtral-mode`). Calls need a license with calling. |
 | Webhooks | `webhook` | Posts incoming messages to the URL in `WEBHOOK_URL`. |
 | Chatwoot | `chatwoot` | Connects a Chatwoot inbox. Easy API only. |
+| Media replies | `media` | Makes stickers and voice notes in private chats and sends saved media with commands such as `!menu`. Needs no keys. |
 
 The generator writes plugin settings into the config file and lists the
 variables they need in `.env.example`. Copy it to `.env` and fill it in. The
 generated config loads `.env` when the file exists, and variables already set
 in your shell take precedence. Plugins download on the first `npm start` and are
 cached in the project.
+
+[Media replies](https://github.com/smashah/openwa-media) is different. The
+generator pins its GitHub release in `package.json`, so `npm install` installs it.
+Easy API projects manage saved replies in Neo. SDK projects set them in
+`pluginConfig.media.replies`. If you also choose Jev, both plugins can answer the
+same `!` command, because Jev answers every private text message.
 
 See [Jev](/docs/guides/jev), [Voxtral](/docs/guides/voxtral),
 [Receive webhooks](/docs/guides/receive-webhooks) and
@@ -73,7 +80,7 @@ npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome 
 | `--mode` | `easy-api`, `sdk` |
 | `--language` | `js`, `ts` |
 | `--browser` | `auto`, `system-chrome`, `chrome`, `chromium` |
-| `--plugins` | Comma-separated `jev`, `voxtral`, `webhook`, `chatwoot`, or `none` |
+| `--plugins` | Comma-separated `jev`, `voxtral`, `webhook`, `chatwoot`, `media`, or `none` |
 | `--voxtral-mode` | `voice-notes`, `calls`, `both` |
 | `--no-install` | Write the files and skip `npm install`. |
 | `--yes` | Use defaults for any choice you didn't pass. |
@@ -92,6 +99,7 @@ directory. `npx @open-wa/wa-automate init my-bot` opens the same generator.
 | `index.js` or `index.ts` | SDK projects. |
 | `tsconfig.json` | TypeScript projects. |
 | `.env.example` | When the project needs keys, such as `WA_API_KEY` for Easy API. |
+| `.npmrc` | When you choose Media replies. Lets npm 12 and newer install the URL in `package.json`. |
 | `.gitignore` | Always. Ignores `.env`, `node_modules`, the browser cache and the saved session file. |
 | `README.md` | Always. |
 
@@ -100,5 +108,35 @@ fails, keep the files, fix the npm error and run `npm install` in the folder.
 
 The saved login is a file named after the session, such as `my-bot.data.json`,
 in the project folder. Treat it and `.env` as credentials.
+
+## Add Media replies to an existing project
+
+Use these steps for a project you already have. Use them too if the generator
+reports `Unknown plugin: media`, which means your version predates this choice. In
+that case, create the project with `--plugins none` first.
+
+Add this line to `.npmrc` in the project folder. npm 12 and newer block URL
+dependencies without it:
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+Install the plugin:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Add the plugin to your config file. Keep any plugins and settings already there:
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Restart the project to load it.
 
 Back to the [quick start](/docs/getting-started/quickstart).

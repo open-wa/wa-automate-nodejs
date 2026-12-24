@@ -1,7 +1,7 @@
 ---
 title: خيارات مولّد المشاريع
 description: شغّل مولّد المشاريع من سكربت باستخدام خيارات سطر الأوامر وتعرّف على ما يضيفه كل خيار إلى ملفات مشروعك.
-sourceHash: 0717821906d5dbd10e2c633f44067760c6737248
+sourceHash: ae3a7f04fe5d421075cc3b8e99e2d440a0181f30
 ---
 
 # خيارات مولّد المشاريع
@@ -36,8 +36,11 @@ sourceHash: 0717821906d5dbd10e2c633f44067760c6737248
 | Voxtral | `voxtral` | مساعد صوتي للرسائل الصوتية أو المكالمات أو كليهما (`--voxtral-mode`). تحتاج المكالمات إلى ترخيص يشمل إجراء المكالمات. |
 | Webhooks | `webhook` | يرسل الرسائل الواردة بطلب POST إلى العنوان المحدد في `WEBHOOK_URL`. |
 | Chatwoot | `chatwoot` | يربط صندوق وارد في Chatwoot. متاح مع Easy API فقط. |
+| Media replies | `media` | ينشئ ملصقات ورسائل صوتية في المحادثات الخاصة ويرسل وسائط محفوظة بأوامر مثل `!menu`. لا يحتاج إلى مفاتيح. |
 
 يكتب المولّد إعدادات الإضافات في ملف الإعدادات ويسرد المتغيرات المطلوبة في ملف `.env.example`. انسخ هذا الملف باسم `.env` وأدخل القيم. تحمّل الإعدادات التي أنشأها المولّد ملف `.env` إذا كان موجودًا، وللمتغيرات التي ضبطتها مسبقًا في بيئة سطر الأوامر الأولوية. ينزّل البرنامج الإضافات عند أول تشغيل للأمر `npm start` ويحتفظ بنسخة منها في ذاكرة التخزين المؤقت للمشروع.
+
+تختلف إضافة [Media replies](https://github.com/smashah/openwa-media) عن غيرها. يثبّت المولّد رقم إصدارها على GitHub في ملف `package.json`، لذلك يتولى الأمر `npm install` تثبيتها. تدير مشاريع Easy API الردود المحفوظة من لوحة Neo. تحدّد مشاريع SDK هذه الردود في `pluginConfig.media.replies`. إذا اخترت Jev أيضًا، فقد ترد الإضافتان على أمر `!` نفسه لأن Jev يرد على كل رسالة نصية خاصة.
 
 لمعرفة ما تفعله كل إضافة عند تشغيلها، راجع أدلة [Jev](/docs/guides/jev) و[Voxtral](/docs/guides/voxtral) و[استقبال إشعارات الويب](/docs/guides/receive-webhooks) و[Chatwoot](/docs/guides/chatwoot).
 
@@ -60,7 +63,7 @@ npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome 
 | `--mode` | `easy-api`، `sdk` |
 | `--language` | `js`، `ts` |
 | `--browser` | `auto`، `system-chrome`، `chrome`، `chromium` |
-| `--plugins` | قائمة تفصل بين عناصرها فواصل إنجليزية وتضمّ ما تختاره من `jev` و`voxtral` و`webhook` و`chatwoot`، أو `none` من دون إضافات |
+| `--plugins` | قائمة تفصل بين عناصرها فواصل إنجليزية وتضمّ ما تختاره من `jev` و`voxtral` و`webhook` و`chatwoot` و`media`، أو `none` من دون إضافات |
 | `--voxtral-mode` | `voice-notes`، `calls`، `both` |
 | `--no-install` | إنشاء الملفات وتخطّي `npm install`. |
 | `--yes` | استخدام القيم الافتراضية للخيارات التي لم تحدّدها. |
@@ -77,11 +80,39 @@ npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome 
 | `index.js` أو `index.ts` | في مشاريع SDK. |
 | `tsconfig.json` | في مشاريع TypeScript. |
 | `.env.example` | عندما يحتاج المشروع إلى مفاتيح، مثل `WA_API_KEY` في Easy API. |
+| `.npmrc` | عند اختيار Media replies. يسمح لإصدار npm 12 والإصدارات الأحدث بتثبيت الرابط الموجود في `package.json`. |
 | `.gitignore` | دائمًا. يستبعد `.env` و`node_modules` وذاكرة التخزين المؤقت للمتصفح وملف الجلسة المحفوظ. |
 | `README.md` | دائمًا. |
 
 يرفض المولّد الكتابة فوق الملفات الموجودة. إذا فشل الأمر `npm install`، فاحتفظ بالملفات وأصلح خطأ npm ثم شغّل `npm install` داخل مجلد المشروع.
 
 يحفظ البرنامج بيانات الدخول في مجلد المشروع في ملف يحمل اسم الجلسة، مثل `my-bot.data.json`. تعامل مع هذا الملف وملف `.env` على أنهما بيانات اعتماد سرية.
+
+## إضافة Media replies إلى مشروع قائم [#add-media-replies-to-an-existing-project]
+
+اتبع هذه الخطوات إذا كان لديك مشروع بالفعل. تنطبق أيضًا إذا عرض المولّد الرسالة `Unknown plugin: media`، فهي تعني أن إصدارك أقدم من هذا الخيار. في هذه الحالة، أنشئ المشروع أولًا باستخدام `--plugins none`.
+
+أضف هذا السطر إلى ملف `.npmrc` في مجلد المشروع. من دونه يحظر npm 12 والإصدارات الأحدث التبعيات المثبّتة من رابط:
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+ثبّت الإضافة:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+أضفها إلى ملف الإعدادات واحتفظ بأي إضافات وإعدادات موجودة فيه:
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+أعد تشغيل المشروع لتحميلها.
 
 العودة إلى [دليل البدء السريع](/docs/getting-started/quickstart).

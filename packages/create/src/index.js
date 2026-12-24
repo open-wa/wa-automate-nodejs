@@ -118,5 +118,5 @@ export async function initProject(args = process.argv.slice(2)) {
   }
   console.log(`Created ${directory}\n${Object.keys(files).map(file => `  ${file}`).join('\n')}`);
   if (options.install) await install(directory);
-  console.log(`\nNext:\n  cd ${options.directory}\n${options.install ? '' : '  npm install\n'}${files['.env.example'] ? '  Copy .env.example to .env and fill in your integration settings\n' : ''}  npm start\n\nBrowsers and configured plugins are downloaded only when needed at startup.\n`);
+  console.log(`\nNext:\n  cd ${options.directory}\n${options.install ? '' : '  npm install\n'}${files['.env.example'] ? '  Copy .env.example to .env and fill in your integration settings\n' : ''}  npm start\n\nBrowsers and ${options.plugins.includes('media') ? 'other ' : ''}configured plugins are downloaded only when needed at startup.\n`);
 }

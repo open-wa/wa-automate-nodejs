@@ -9,7 +9,7 @@ export interface SetupOptions {
 }
 export interface Choice<T extends string = string> { value: T; label: string; description: string }
 export const choices: { [K in 'mode' | 'language' | 'browser' | 'voxtralMode']: Choice<SetupOptions[K]>[] };
-export const pluginChoices: (Choice & { package: string; modes: string[] })[];
+export const pluginChoices: (Choice & { package: string; source?: string; modes: string[] })[];
 export const defaults: SetupOptions;
 export const flags: Record<string, { key: keyof SetupOptions; description: string }>;
 export function normalizeOptions(input?: Partial<SetupOptions>): SetupOptions;

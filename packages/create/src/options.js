@@ -31,6 +31,8 @@ export const pluginChoices = [
   { value: 'voxtral', label: 'Voxtral', description: 'A conversational voice assistant using your Mistral account.', package: '@open-wa/integration-voxtral', modes: ['easy-api', 'sdk'] },
   { value: 'webhook', label: 'Webhooks', description: 'Forward WhatsApp events to your HTTP endpoint.', package: '@open-wa/integration-webhook', modes: ['easy-api', 'sdk'] },
   { value: 'chatwoot', label: 'Chatwoot', description: 'Connect a Chatwoot inbox through Easy API webhook routes.', package: '@open-wa/integration-chatwoot', modes: ['easy-api'] },
+  // Installed from its GitHub release: `source` becomes a project dependency, so the startup installer never looks for it on npm.
+  { value: 'media', label: 'Media replies', description: 'Make stickers and voice notes in chat, and send saved media with commands such as !menu.', package: '@smashah/openwa-media', source: 'https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz', modes: ['easy-api', 'sdk'] },
 ];
 
 /** @type {SetupOptions} */
@@ -40,7 +42,7 @@ export const flags = {
   mode: { key: 'mode', description: 'easy-api or sdk' },
   language: { key: 'language', description: 'js or ts' },
   browser: { key: 'browser', description: 'auto, system-chrome, chrome or chromium' },
-  plugins: { key: 'plugins', description: 'Comma-separated jev, voxtral, webhook, chatwoot; or none' },
+  plugins: { key: 'plugins', description: 'Comma-separated jev, voxtral, webhook, chatwoot, media; or none' },
   'voxtral-mode': { key: 'voxtralMode', description: 'voice-notes, calls or both' },
 };
 

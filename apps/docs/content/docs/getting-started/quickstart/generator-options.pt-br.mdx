@@ -1,7 +1,7 @@
 ---
 title: "Opções do gerador"
 description: "Automatize o gerador de projetos com opções de linha de comando e veja o que cada escolha adiciona ao projeto."
-sourceHash: 0717821906d5dbd10e2c633f44067760c6737248
+sourceHash: ae3a7f04fe5d421075cc3b8e99e2d440a0181f30
 ---
 
 # Opções do gerador
@@ -36,8 +36,11 @@ O download ocorre na primeira execução de `npm start`, depois da criação do 
 | Voxtral | `voxtral` | Assistente de voz para mensagens de voz, chamadas ou ambos (`--voxtral-mode`). Para chamadas, exige uma licença que inclua esse recurso. |
 | Webhooks | `webhook` | Envia as mensagens recebidas por POST para a URL em `WEBHOOK_URL`. |
 | Chatwoot | `chatwoot` | Conecta uma caixa de entrada do Chatwoot. Disponível apenas com a Easy API. |
+| Media replies | `media` | Cria figurinhas e mensagens de voz em chats privados e envia mídias salvas com comandos como `!menu`. Não precisa de chaves. |
 
 O gerador grava as configurações dos plugins no arquivo de configuração e lista as variáveis de que eles precisam em `.env.example`. Copie esse arquivo para `.env` e preencha os valores. A configuração gerada carrega `.env` quando o arquivo existe. Variáveis já definidas no shell têm prioridade. O primeiro `npm start` baixa os plugins e os guarda no cache do projeto.
+
+[Media replies](https://github.com/smashah/openwa-media) funciona de outra forma. O gerador fixa a versão do GitHub em `package.json`, então a instalação ocorre com `npm install`. Projetos com a Easy API gerenciam as respostas salvas no Neo. Projetos com o SDK as definem em `pluginConfig.media.replies`. Se você também escolher o Jev, os dois plugins podem responder ao mesmo comando com `!`, porque o Jev responde a todas as mensagens de texto privadas.
 
 Veja [Jev](/docs/guides/jev), [Voxtral](/docs/guides/voxtral), [Receba webhooks](/docs/guides/receive-webhooks) e [Chatwoot](/docs/guides/chatwoot) para saber o que cada plugin faz quando entra em execução.
 
@@ -60,7 +63,7 @@ npm init @open-wa@latest voice-bot -- --mode sdk --language ts --browser chrome 
 | `--mode` | `easy-api`, `sdk` |
 | `--language` | `js`, `ts` |
 | `--browser` | `auto`, `system-chrome`, `chrome`, `chromium` |
-| `--plugins` | Lista separada por vírgulas de `jev`, `voxtral`, `webhook` e `chatwoot`, ou `none` |
+| `--plugins` | Lista separada por vírgulas de `jev`, `voxtral`, `webhook`, `chatwoot` e `media`, ou `none` |
 | `--voxtral-mode` | `voice-notes`, `calls`, `both` |
 | `--no-install` | Grava os arquivos e pula `npm install`. |
 | `--yes` | Usa os padrões para as escolhas que você não informou. |
@@ -77,12 +80,40 @@ Por padrão, o gerador escolhe Easy API, JavaScript, detecção do navegador e n
 | `index.js` ou `index.ts` | Em projetos com o SDK. |
 | `tsconfig.json` | Em projetos TypeScript. |
 | `.env.example` | Quando o projeto precisa de chaves, como `WA_API_KEY` para a Easy API. |
+| `.npmrc` | Quando você escolhe Media replies. Permite que o npm 12 e versões posteriores instalem a URL de `package.json`. |
 | `.gitignore` | Sempre. Ignora `.env`, `node_modules`, o cache do navegador e o arquivo de sessão salvo. |
 | `README.md` | Sempre. |
 
 O gerador não sobrescreve arquivos existentes. Se `npm install` falhar, mantenha os arquivos, corrija o erro do npm e execute `npm install` na pasta.
 
 O login fica em um arquivo com o nome da sessão, como `my-bot.data.json`, na pasta do projeto. Proteja esse arquivo e `.env` como credenciais.
+
+## Adicione Media replies a um projeto existente [#add-media-replies-to-an-existing-project]
+
+Siga estas etapas se você já tem um projeto. Elas também servem se o gerador exibir `Unknown plugin: media`, ou seja, se a sua versão for anterior a essa opção. Nesse caso, crie primeiro o projeto com `--plugins none`.
+
+Adicione esta linha ao `.npmrc` na pasta do projeto. Sem ela, o npm 12 e versões posteriores bloqueiam dependências instaladas por URL:
+
+```text title=".npmrc"
+allow-remote=root
+```
+
+Instale o plugin:
+
+```bash
+npm install https://github.com/smashah/openwa-media/archive/refs/tags/v0.1.0.tar.gz
+```
+
+Adicione o plugin ao arquivo de configuração. Mantenha os plugins e as configurações que já estão lá:
+
+```js title="wa.config.js"
+plugins: ['@smashah/openwa-media'],
+pluginConfig: {
+  media: { enabled: true, commands: true },
+},
+```
+
+Reinicie o projeto para carregá-lo.
 
 Volte ao [guia de início rápido](/docs/getting-started/quickstart).
 
