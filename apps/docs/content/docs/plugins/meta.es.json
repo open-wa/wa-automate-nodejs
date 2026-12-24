@@ -5,9 +5,10 @@
   "pages": [
     "---Primeros pasos---",
     "getting-started",
-    "media",
     "security-model",
     "reference-plugin-walkthrough",
+    "---Plugins de la comunidad---",
+    "media",
     "---Ejemplos---",
     "example-dictation",
     "example-moderation",

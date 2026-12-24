@@ -1,7 +1,7 @@
 ---
 title: Crie seu primeiro plugin
 description: Crie um plugin JavaScript simples que escuta mensagens, disponibiliza uma rota de integridade e aparece no painel.
-sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
+sourceHash: 0187083fac0704ca47ac235a52958b1180b31e48
 ---
 
 # Crie seu primeiro plugin
@@ -9,6 +9,8 @@ sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
 Use um plugin quando quiser rodar lógica reutilizável dentro do processo do open-wa, ao lado da Easy API ou de uma aplicação que usa o SDK. Um plugin pode escutar eventos, chamar métodos do cliente, montar rotas HTTP, adicionar metadados ao painel ou registrar ferramentas de IA.
 
 Plugins são módulos confiáveis que o host importa dinamicamente no próprio processo. O SDK filtra o emissor de eventos e disponibiliza um proxy do cliente. O código Node.js roda sem sandbox, por isso revise o plugin e suas dependências antes de carregá-lo. Consulte o [modelo de segurança](/docs/plugins/security-model) para entender os limites dessa proteção.
+
+Se quiser usar um plugin pronto, o [OpenWA Media](/docs/plugins/media) transforma fotos em figurinhas e responde a `!menu` com um arquivo salvo. Você pode instalá-lo sem escrever código.
 
 ## Instale o SDK [#install-the-sdk]
 

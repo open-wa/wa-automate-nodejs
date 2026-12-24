@@ -9,6 +9,8 @@ Use a plugin when you want reusable logic to run inside the open-wa process, alo
 
 Plugins are trusted, dynamically imported modules in the host process. The SDK filters the event emitter and exposes a client proxy, but it does not sandbox Node.js code. Review a plugin and its dependencies before loading it; see the [security model](/docs/plugins/security-model) for the boundary that actually exists.
 
+For a ready-made example, [OpenWA Media](/docs/plugins/media) turns photos into stickers and replies to `!menu` with a saved file. You can install it without writing a plugin.
+
 ## Install the SDK
 
 ```bash

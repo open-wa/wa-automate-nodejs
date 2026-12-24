@@ -5,9 +5,10 @@
   "pages": [
     "---Start here---",
     "getting-started",
-    "media",
     "security-model",
     "reference-plugin-walkthrough",
+    "---Community Plugins---",
+    "media",
     "---Examples---",
     "example-dictation",
     "example-moderation",

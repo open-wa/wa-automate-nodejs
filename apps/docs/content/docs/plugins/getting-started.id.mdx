@@ -1,7 +1,7 @@
 ---
 title: Buat plugin pertama Anda
 description: Buat plugin JavaScript sederhana yang mendengarkan pesan, menyediakan rute pemeriksaan kesehatan, dan muncul di dasbor.
-sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
+sourceHash: 0187083fac0704ca47ac235a52958b1180b31e48
 ---
 
 # Buat plugin pertama Anda
@@ -9,6 +9,8 @@ sourceHash: d1561c04a7b8e95b2fb026a24bba7893819b647b
 Gunakan plugin untuk menjalankan logika yang dapat dipakai kembali di dalam proses open-wa, bersama Easy API atau aplikasi SDK. Plugin dapat mendengarkan event, memanggil metode klien, memasang rute HTTP, menambahkan metadata dasbor, atau mendaftarkan alat AI.
 
 Plugin adalah modul tepercaya yang diimpor secara dinamis ke proses host. SDK menyaring event emitter dan menyediakan proxy klien. Kode Node.js berjalan tanpa sandbox. Tinjau plugin dan dependensinya sebelum memuatnya. Lihat [model keamanan](/docs/plugins/security-model) untuk mengetahui batas yang berlaku.
+
+Jika Anda ingin memakai plugin siap pakai, [OpenWA Media](/docs/plugins/media) mengubah foto menjadi stiker dan membalas `!menu` dengan berkas tersimpan. Anda dapat memasangnya tanpa menulis kode.
 
 ## Pasang SDK [#install-the-sdk]
 

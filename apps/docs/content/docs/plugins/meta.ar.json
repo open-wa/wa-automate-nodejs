@@ -5,9 +5,10 @@
   "pages": [
     "---ابدأ هنا---",
     "getting-started",
-    "media",
     "security-model",
     "reference-plugin-walkthrough",
+    "---إضافات المجتمع---",
+    "media",
     "---أمثلة---",
     "example-dictation",
     "example-moderation",
