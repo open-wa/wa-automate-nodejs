@@ -2,7 +2,7 @@
 title: "Enviar e receber mídia"
 seoTitle: "Enviar imagens, áudios e figurinhas com som no WhatsApp | open-wa"
 description: "Envie imagens, vídeos, áudios, documentos, figurinhas com som, mídia de visualização única e mensagens de vídeo pela API do WhatsApp. Salve também a mídia que você recebe."
-sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
+sourceHash: fc56bcec41db9a70ec58c661e69e2be290df0f14
 ---
 
 # Enviar e receber mídia
@@ -111,6 +111,10 @@ await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
 ```
 
 Use o tipo MIME real do arquivo. Se você usar `application/octet-stream`, o open-wa tenta identificar o tipo pela extensão do nome ou pela assinatura do arquivo. Se não identificar o tipo, envia o arquivo como documento. A codificação em base64 aumenta o tamanho do arquivo em cerca de um terço e o mantém na memória. Para arquivos grandes, faça o streaming a partir de uma URL.
+
+Escolha uma imagem JPEG pequena de exemplo no [conversor de imagens para Base64 do Piko](https://piko.tools/encode/image-to-base64). Mantenha a opção **Include data URL prefix** ativada. O resultado deve começar com `data:image/jpeg;base64,`, como no exemplo acima.
+
+<PikoExample example="image" label="Criar uma URL de dados a partir de uma imagem JPEG" />
 
 ## Salve a mídia recebida [#save-incoming-media]
 

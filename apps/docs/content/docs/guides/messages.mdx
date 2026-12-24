@@ -50,6 +50,10 @@ Messages are plain objects. WhatsApp can add fields, so treat the shape as exten
 | `ack` | Delivery state of an outgoing message; see [acknowledgements](#acknowledgements). |
 | `quotedMsg` / `quotedMsgObj` | The quoted message, when available. |
 
+Enter `1763560000` in [Piko’s Unix timestamp converter](https://piko.tools/time/unix-timestamp-converter). Then enter `1763560000000`. Both show the same time because the first value uses seconds and the second uses milliseconds.
+
+<PikoExample example="timestamp" label="Compare seconds and milliseconds" />
+
 ## Send text and replies
 
 ```ts

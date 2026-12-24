@@ -2,7 +2,7 @@
 title: Kirim dan terima media
 seoTitle: "Kirim gambar, video, dokumen, dan stiker WhatsApp | open-wa"
 description: "Kirim gambar, video, audio, dokumen, stiker bersuara, media sekali lihat, dan pesan video lewat API WhatsApp, lalu simpan media yang Anda terima."
-sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
+sourceHash: fc56bcec41db9a70ec58c661e69e2be290df0f14
 ---
 
 # Kirim dan terima media
@@ -111,6 +111,10 @@ await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
 ```
 
 Gunakan tipe MIME asli file. Untuk `application/octet-stream`, open-wa mencoba mengenali file dari ekstensi nama atau pola byte penandanya. File yang tidak dikenali dikirim sebagai dokumen. Base64 menambah ukuran file sekitar sepertiga dan menyimpan seluruhnya di memori. Untuk file besar, gunakan streaming dari URL.
+
+Pilih contoh gambar JPEG berukuran kecil di [konverter gambar ke Base64 Piko](https://piko.tools/encode/image-to-base64). Biarkan **Include data URL prefix** aktif. Hasilnya harus diawali dengan `data:image/jpeg;base64,` seperti pada contoh di atas.
+
+<PikoExample example="image" label="Buat URL data dari gambar JPEG" />
 
 ## Simpan media yang diterima [#save-incoming-media]
 

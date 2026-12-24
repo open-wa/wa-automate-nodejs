@@ -2,7 +2,7 @@
 title: Tipe pesan dan event
 seoTitle: "Tipe pesan WhatsApp, balasan, dan event pengiriman | open-wa"
 description: "Kenali kolom pada pesan WhatsApp, semua jenis pesan yang bisa Anda kirim (balasan, mention, lampiran, album, polling, lokasi), dan event untuk melacak status pengiriman di Node.js."
-sourceHash: 046a97224ffdaf1a8e95c059ede18338446606c3
+sourceHash: a76edc00e1d90c8730d810c164d5ce63459bf79f
 ---
 
 # Tipe pesan dan event
@@ -50,6 +50,10 @@ Pesan berbentuk objek biasa. WhatsApp bisa menambahkan kolom baru, jadi anggap s
 | `mentionedJidList` | ID kontak yang di-mention dalam pesan. |
 | `ack` | Status pengiriman pesan keluar. Lihat [konfirmasi pengiriman](#acknowledgements). |
 | `quotedMsg` / `quotedMsgObj` | Pesan yang dikutip, jika tersedia. |
+
+Masukkan `1763560000` ke [konverter timestamp Unix Piko](https://piko.tools/time/unix-timestamp-converter). Lalu masukkan `1763560000000`. Keduanya menunjukkan waktu yang sama. Nilai pertama menggunakan detik dan nilai kedua menggunakan milidetik.
+
+<PikoExample example="timestamp" label="Bandingkan detik dan milidetik" />
 
 ## Kirim teks dan balasan [#send-text-and-replies]
 

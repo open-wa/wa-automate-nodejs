@@ -1,7 +1,7 @@
 ---
 title: "استقبال إشعارات واتساب عبر webhook باستخدام Node.js وExpress"
 description: "استقبل حدثًا من open-wa في Express، وتحقّق من السرّ المشترك وتأكّد من أن المستقبِل يعيد رمز HTTP 204."
-sourceHash: bdbca74a05563177befc3989040af816667ae3df
+sourceHash: 4d8374989e85684868ebfa7cc6383ddf3e0f889f
 ---
 
 # استقبال إشعارات واتساب عبر webhook باستخدام Node.js وExpress
@@ -151,6 +151,10 @@ npx wa-automate --config ./wa.config.mjs
 | المرسل الذي تريد الرد عليه | `payload.message.from` |
 | النص | `payload.message.body` أو `payload.message.caption` للوسائط |
 | مفتاح لتجاهل التكرارات | `payload.message.id` أو الترويسة `Idempotency-Key` عند تفعيل التخزين الدائم |
+
+شغّل `$.payload.message.body` في [أداة اختبار JSONPath من Piko](https://piko.tools/dev/json-path-tester) لقراءة نص المثال. استبدل `body` بـ `from` للحصول على معرّف محادثة المرسِل. استخدم بيانات تجريبية فقط.
+
+<PikoExample example="webhook" label="تحديد المرسِل في مثال webhook" />
 
 تحصل الإضافة على `webhookId` عند تهيئتها وتستخدمه لجميع أحداثها، لذا لا يمكنك الاعتماد عليه للتمييز بين حدثين. تستخدم معظم عمليات التكامل الأحداث التالية.
 

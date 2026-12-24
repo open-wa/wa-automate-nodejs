@@ -111,6 +111,10 @@ await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
 
 Use the file's real MIME type. For `application/octet-stream`, open-wa falls back to the filename extension or the file's signature, and an unrecognised file goes as a document. Base64 makes a file about a third larger and holds it in memory, so stream large files from a URL instead.
 
+Choose a small sample JPEG in [Piko’s image to Base64 converter](https://piko.tools/encode/image-to-base64). Keep **Include data URL prefix** on. The result should start with `data:image/jpeg;base64,`, as in the example above.
+
+<PikoExample example="image" label="Create a data URL from a JPEG" />
+
 ## Save incoming media
 
 [`client.decryptMedia(message)`](/docs/reference/client/media#decryptmedia) returns the media as a data URL, ready to send back or decode:

@@ -22,6 +22,7 @@ import {
   Steps,
   PackageManagerTabs,
 } from '@/components/docs-primitives';
+import { PikoExample } from '@/components/piko-example';
 import { ConfigExplorer } from '@/components/config-explorer';
 import {
   InterfacePreference,
@@ -188,6 +189,7 @@ export const docsMdxComponents = {
   Steps,
   PackageManagerTabs,
   ConfigExplorer,
+  PikoExample,
   InterfacePreference,
   InterfaceTabs,
   InterfaceTab,

@@ -2,7 +2,7 @@
 title: "Tipos de mensagens e eventos"
 seoTitle: "Tipos de mensagem do WhatsApp e eventos de entrega | open-wa"
 description: "Conheça os campos de uma mensagem do WhatsApp, os tipos que você pode enviar (respostas, menções, anexos, álbuns, enquetes e localizações) e os eventos para acompanhar a entrega no Node.js."
-sourceHash: 046a97224ffdaf1a8e95c059ede18338446606c3
+sourceHash: a76edc00e1d90c8730d810c164d5ce63459bf79f
 ---
 
 # Tipos de mensagens e eventos
@@ -50,6 +50,10 @@ As mensagens são objetos simples. O WhatsApp pode adicionar campos, então cons
 | `mentionedJidList` | IDs dos contatos mencionados na mensagem. |
 | `ack` | Estado de entrega da mensagem enviada. Veja [confirmações](#acknowledgements). |
 | `quotedMsg` / `quotedMsgObj` | Mensagem citada, quando disponível. |
+
+Digite `1763560000` no [conversor de timestamps Unix do Piko](https://piko.tools/time/unix-timestamp-converter). Depois, digite `1763560000000`. Os dois valores indicam o mesmo instante. O primeiro está em segundos e o segundo em milissegundos.
+
+<PikoExample example="timestamp" label="Comparar segundos e milissegundos" />
 
 ## Envie texto e respostas [#send-text-and-replies]
 

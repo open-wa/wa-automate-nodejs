@@ -2,7 +2,7 @@
 title: Terima webhook dengan Node.js dan Express
 seoTitle: "Webhook WhatsApp dengan Node.js dan Express | open-wa"
 description: "Terima webhook WhatsApp dari open-wa di Express, periksa secret bersama, dan pastikan penerima mengembalikan HTTP 204."
-sourceHash: bdbca74a05563177befc3989040af816667ae3df
+sourceHash: 4d8374989e85684868ebfa7cc6383ddf3e0f889f
 ---
 
 # Terima webhook WhatsApp dengan Node.js dan Express
@@ -182,6 +182,10 @@ Setiap pengiriman memiliki body JSON dengan kolom luar yang sama. Contoh ini men
 | Pengirim yang akan dibalas | `payload.message.from` |
 | Teks | `payload.message.body`, atau `payload.message.caption` untuk media |
 | Kunci untuk mengabaikan duplikat | `payload.message.id`, atau header `Idempotency-Key` jika pengiriman persisten aktif |
+
+Jalankan `$.payload.message.body` di [penguji JSONPath Piko](https://piko.tools/dev/json-path-tester) untuk membaca teks contoh. Ganti `body` dengan `from` untuk mendapatkan ID chat pengirim. Gunakan data contoh saja.
+
+<PikoExample example="webhook" label="Cari pengirim dalam contoh webhook" />
 
 `webhookId` ditetapkan saat plugin diinisialisasi dan dipakai ulang untuk setiap event. Karena itu, nilainya tidak bisa membedakan dua event. Berikut event yang paling sering dipakai integrasi.
 

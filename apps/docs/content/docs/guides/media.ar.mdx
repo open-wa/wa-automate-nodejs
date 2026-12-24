@@ -2,7 +2,7 @@
 title: "إرسال الوسائط واستقبالها"
 seoTitle: "إرسال الصور والفيديو والرسائل الصوتية والمستندات والملصقات بصوت عبر واتساب | open-wa"
 description: "أرسل الصور والفيديو والصوت والمستندات والملصقات بصوت والوسائط التي تُعرض مرة واحدة ورسائل الفيديو، واحفظ الوسائط التي تصلك."
-sourceHash: b3a7b0fd73f8e52ce877a18c1b643c54f529c863
+sourceHash: fc56bcec41db9a70ec58c661e69e2be290df0f14
 ---
 
 # إرسال الوسائط واستقبالها
@@ -111,6 +111,10 @@ await client.sendImage(chatId, dataUrl, 'photo.jpg', { viewOnce: true });
 ```
 
 استخدم نوع MIME الفعلي للملف. إذا كان النوع `application/octet-stream`، يستعين open-wa بامتداد اسم الملف أو بتوقيع الملف لتحديد نوعه. وإذا لم يتعرّف عليه، يُرسله كمستند. يزيد ترميز base64 حجم الملف بنحو الثلث ويحتفظ به في الذاكرة، لذا استخدم عنوان URL لبثّ الملفات الكبيرة.
+
+اختر صورة JPEG تجريبية صغيرة في [محوّل الصور إلى Base64 من Piko](https://piko.tools/encode/image-to-base64). اترك خيار **Include data URL prefix** مفعّلًا. يجب أن تبدأ النتيجة بـ `data:image/jpeg;base64,` كما في المثال أعلاه.
+
+<PikoExample example="image" label="إنشاء عنوان URL للبيانات من صورة JPEG" />
 
 ## حفظ الوسائط الواردة [#save-incoming-media]
 

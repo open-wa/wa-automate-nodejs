@@ -181,6 +181,10 @@ Every delivery is a JSON body with the same outer fields. This example shows sel
 | The text | `payload.message.body`, or `payload.message.caption` for media |
 | A key to ignore duplicates | `payload.message.id`, or the `Idempotency-Key` header when durability is on |
 
+Run `$.payload.message.body` in [Piko’s JSONPath tester](https://piko.tools/dev/json-path-tester) to read the sample text. Change `body` to `from` to get the sender’s chat ID. Use sample data only.
+
+<PikoExample example="webhook" label="Find the sender in a sample webhook" />
+
 `webhookId` is assigned when the plugin initializes and reused across its events, so it can't tell two events apart. These events are the ones most integrations use:
 
 | Event | Payload |

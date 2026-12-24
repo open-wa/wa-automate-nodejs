@@ -2,7 +2,7 @@
 title: "Receber webhooks com Node.js e Express"
 seoTitle: "Webhook do WhatsApp com Node.js e Express | open-wa"
 description: "Receba o webhook do WhatsApp do open-wa no Express, confira o segredo compartilhado e confirme que o receptor retorna HTTP 204."
-sourceHash: bdbca74a05563177befc3989040af816667ae3df
+sourceHash: 4d8374989e85684868ebfa7cc6383ddf3e0f889f
 ---
 
 # Receber webhooks do WhatsApp com Node.js e Express
@@ -152,6 +152,10 @@ Cada entrega tem um corpo JSON com os mesmos campos externos. Este exemplo mostr
 | O remetente, para responder | `payload.message.from` |
 | O texto | `payload.message.body` ou `payload.message.caption` para mídia |
 | Uma chave para ignorar duplicatas | `payload.message.id` ou o cabeçalho `Idempotency-Key` quando a persistência está ativa |
+
+Execute `$.payload.message.body` no [testador de JSONPath do Piko](https://piko.tools/dev/json-path-tester) para ler o texto de exemplo. Troque `body` por `from` para obter o ID do chat do remetente. Use apenas dados de exemplo.
+
+<PikoExample example="webhook" label="Identificar o remetente em um webhook de exemplo" />
 
 O plugin atribui `webhookId` ao iniciar e reutiliza o valor nos eventos. Por isso, esse ID não distingue um evento de outro. Estes são os eventos que a maioria das integrações usa.
 
