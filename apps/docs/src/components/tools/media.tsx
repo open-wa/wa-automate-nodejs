@@ -1,4 +1,5 @@
 import { mediaCopy, studioAutomation, type StudioAutomation } from './media-copy';
+import { voiceNoteCopy } from './voice-note-copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { StickerAudio, StickerResult } from '@open-wa/stickers';
@@ -310,7 +311,7 @@ export function SoundStickerStudio() {
 export function WebpInspector() {
   const [file, setFile] = useState<File | null>(null);
   const job = useToolJob<ReturnType<typeof parseWebp> & { bytes: number; delays: number[]; limits: string[] }>();
-  const url = useBlobUrl(file ?? undefined);
+  const url = useBlobUrl(file && file.size <= maxUploadBytes ? file : undefined);
   const result = job.result;
   return (
     <Workspace>
@@ -359,13 +360,51 @@ export function WebpInspector() {
   );
 }
 
+/** Name the download after the source file, without replacing it. The name also goes in the example's quoted path. */
+function voiceNoteFilename(name: string) {
+  const base = name.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '');
+  return base ? `${Array.from(base).slice(0, 55).join('')}-voice-note.ogg` : 'voice-note.ogg';
+}
+
+function voiceNoteExample(filename: string) {
+  return `import { create } from '@open-wa/wa-automate';
+
+const to = Bun.env.WA_CHAT_ID;
+if (!to || !/@(c\\.us|lid|g\\.us)$/.test(to)) throw new Error('Set WA_CHAT_ID');
+
+const client = await create({ sessionId: 'voice' });
+try {
+  await client.sendPtt(to, './${filename}');
+  console.log('Voice note submitted');
+} finally {
+  await client.stop();
+}
+`;
+}
+
+function voiceNoteError(cause: unknown, copy: (typeof voiceNoteCopy)['en']) {
+  const { code, detail } = (cause ?? {}) as { code?: string; detail?: { reason?: string } };
+  if (detail?.reason === 'AUDIO_TOO_LONG') return copy.tooLong;
+  if (detail?.reason === 'AUDIO_UNREADABLE') return copy.unreadable;
+  if (code === 'AUDIO_UNAVAILABLE' || detail?.reason === 'AUDIO_UNSUPPORTED') return copy.unsupported;
+  return copy.failed;
+}
+
+function lengthLabel(durationMs: number) {
+  const seconds = Math.max(1, Math.round(durationMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function VoiceNoteConverter() {
   const locale = useLocale();
   const copy = mediaCopy[locale];
+  const voice = voiceNoteCopy[locale];
   const [file, setFile] = useState<File | null>(null);
   const job = useToolJob<StickerAudio>();
   const blob = useMemo(() => job.result && new Blob([new Uint8Array(job.result.bytes)], { type: job.result.mime }), [job.result]);
   const url = useBlobUrl(blob);
+  const originalUrl = useBlobUrl(file && file.size <= maxUploadBytes ? file : undefined);
+  const filename = voiceNoteFilename(file?.name ?? '');
   return (
     <Workspace>
       <Panel title={copy.chooseAudio}>
@@ -374,22 +413,40 @@ export function VoiceNoteConverter() {
           if (!file) return;
           void job.run(async (signal) => {
             checkFile(file, copy.sizeError);
-            const { createBrowserStickerRuntime } = await import('@open-wa/stickers/browser');
-            const runtime = createBrowserStickerRuntime();
-            try { return await runtime.convertAudio(file, { maxSeconds: 600, maxBytes: 4_000_000, bitrate: 48_000, signal }); }
-            finally { await runtime.dispose(); }
+            try {
+              const { createBrowserStickerRuntime } = await import('@open-wa/stickers/browser');
+              const runtime = createBrowserStickerRuntime();
+              try { return await runtime.convertAudio(file, { maxSeconds: 600, maxBytes: 4_000_000, bitrate: 48_000, signal }); }
+              finally { await runtime.dispose(); }
+            } catch (cause) { throw new Error(voiceNoteError(cause, voice), { cause }); }
           });
         }}>
           <FileField label={copy.audioFile} accept={audioFormats} value={file} onChange={(value) => { setFile(value); job.reset(); }} />
+          <p>{voice.limits}</p>
+          {file && originalUrl && <div>
+            <p>{voice.original}</p>
+            <audio controls src={originalUrl} preload="metadata" aria-label={voice.original} />
+          </div>}
           <RunButton label={copy.convert} disabled={!file} running={job.running} />
           <ToolError error={job.error} />
         </form>
       </Panel>
       <Panel title={copy.voiceNote}>
-        {job.result && url ? <>
+        {job.result && file && url ? <>
           <audio controls src={url} preload="metadata" aria-label={copy.converted} />
-          <Facts values={ [[copy.format, 'Mono Ogg Opus · 48 kHz'], [copy.fileSize, sizeLabel(job.result.bytes.length)]] } />
-          <div><DownloadButton href={url} filename="voice-note.ogg" label={copy.downloadVoice} /></div>
+          <Facts values={[
+            [copy.format, 'Mono Ogg Opus · 48 kHz'],
+            ...(job.result.durationMs !== undefined ? [[voice.length, lengthLabel(job.result.durationMs)] as [string, string]] : []),
+            [voice.originalSize, sizeLabel(file.size)],
+            [copy.fileSize, sizeLabel(job.result.bytes.length)],
+          ]} />
+          {/* The converter reports a length only for audio it converted. Mono Ogg Opus comes back as it is. */}
+          {job.result.durationMs === undefined && <p>{voice.unchanged}</p>}
+          <div className="tool-actions">
+            <DownloadButton href={url} filename={filename} label={copy.downloadVoice} />
+            <CopyButton value={voiceNoteExample(filename)} label={copy.copyExample} />
+          </div>
+          <p>{voice.sendNote}</p>
           <p><a
             href={localizePath('/docs/build/send-voice-note', locale)}
             onClick={() => recordGrowthEvent({ event: 'guide_next_step_click', source: 'voice_converter', target: 'voice_note', locale })}
