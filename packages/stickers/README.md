@@ -123,6 +123,22 @@ browser reads is converted, and a sound longer than `maxSeconds` or a result
 larger than `maxBytes` is refused. Without options the limits are those of
 sticker sound: five minutes, 1 MB and a bitrate of at most 48 kbit/s.
 
+An explicit runtime can keep finished results in memory and reuse them:
+
+```js
+const stickers = createStickerRuntime({
+  browser: createBrowserBackend(page),
+  resultCacheBytes: 16 * 1024 * 1024,
+});
+```
+
+It is off by default, and the SDK turns it on for each session. Inputs are still
+read or downloaded every time, and results are matched on a SHA-256 of the media
+and its sound plus the rendering options, so a changed file is rendered again.
+`author` and `pack` can differ between uses of one result. The least recently used
+results are dropped first, source media is not kept, and `dispose()` clears the
+cache. A job with `onProgress` always renders.
+
 Bursts wait in arrival order before inputs are read, downloaded or copied, rather
 than failing when four requests are queued. Node prepares at most two jobs at
 once and lazily starts up to two standalone workers, leaving a CPU core available

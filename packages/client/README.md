@@ -64,6 +64,20 @@ await client.editMessage(messageId, 'Updated text');
 
 `sendPtt` sends a voice note. Audio that is not already mono Ogg Opus is converted to it in the session's browser first, so that it plays on every phone. It converts files of up to 20 MB and 10 minutes. `sendVideoAsGif` accepts video and enables WhatsApp's looping GIF presentation. Media and poll sends return a serialized message ID or a boolean submission result. Neither confirms recipient delivery; an uncertain result should be checked in the chat before retrying.
 
+Prepare media once when the same reply goes out often:
+
+```typescript
+const welcome = await client.prepareSticker('./welcome.mp4', { trim: [0, 3000], audio: true });
+await client.sendPreparedSticker(chatId, welcome, { quotedMsgId: messageId });
+
+const greeting = await client.prepareVoiceNote('./greeting.mp3');
+await client.sendPtt(chatId, greeting, { quotedMsgId: messageId });
+```
+
+`prepareSticker` accepts the `sendSticker` options except `quotedMsgId`, and renders without sending. Its result can only be sent by the client that prepared it, until that client stops or logs out. `sendPreparedSticker` makes the same checks as `sendSticker`, throws the same `SendStickerError` and never retries; its `signal` cancels up to submission. `prepareVoiceNote` returns a mono Ogg Opus data URL. These methods are part of the in-process client and are not HTTP actions.
+
+Repeated `sendSticker` and voice note calls are quicker too. Each client keeps up to 16 MB of finished stickers and converted voice notes in memory, matched on the file's contents and options, so a changed file is rendered again. Stopping the client or logging out clears them.
+
 `sendVCard(chatId, vcard, contactName?, contactNumber?)` sends supplied vCard content. `sendMultipleContacts(chatId, contactIds)` sends one contact bundle, while `sendContact` sends each supplied contact separately and returns the individual results.
 
 `postTextStatus(text, backgroundColor?, font?)`, `postImageStatus(image, caption?)` and `postVideoStatus(video, caption?)` use the corresponding licensed story payloads. Text backgrounds accept RGB or RGBA hex colors, and fonts are numbered 0–5. Missing common or licensed methods produce an error when called; these methods require the current patch delivery.

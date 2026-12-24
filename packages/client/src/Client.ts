@@ -138,7 +138,7 @@ export class Client implements InteractiveMethods, MessagingMethods, MediaMethod
       const fn = (this as unknown as Record<string, unknown>)[method];
       if (typeof fn !== 'function') throw new Error(`Host method ${method} is unavailable.`);
       return Reflect.apply(fn, this, args);
-    });
+    }, true);
 
     this._client.registerFinalizationHook(() => this.loaded());
   }
@@ -534,6 +534,8 @@ export class Client implements InteractiveMethods, MessagingMethods, MediaMethod
   }
 
   private async _runLogoutCleanup(): Promise<void> {
+    // Another account may link next, so prepared media goes now. The page is navigating, so its cleanup is not awaited.
+    void disposeClientStickers(this).catch(() => {});
     if (this._client.config.killClientOnLogout) await this._client.stop('LOGGED_OUT');
   }
 
@@ -551,6 +553,7 @@ export class Client implements InteractiveMethods, MessagingMethods, MediaMethod
   declare sendFile: MessagingMethods['sendFile'];
   declare sendAudio: MessagingMethods['sendAudio'];
   declare sendPtt: MessagingMethods['sendPtt'];
+  declare prepareVoiceNote: MessagingMethods['prepareVoiceNote'];
   declare sendVideoAsGif: MessagingMethods['sendVideoAsGif'];
   declare sendPoll: MessagingMethods['sendPoll'];
   declare voteOnPoll: MessagingMethods['voteOnPoll'];
@@ -562,6 +565,8 @@ export class Client implements InteractiveMethods, MessagingMethods, MediaMethod
   declare sendMultipleContacts: MessagingMethods['sendMultipleContacts'];
   declare sendVCard: MessagingMethods['sendVCard'];
   declare sendSticker: MessagingMethods['sendSticker'];
+  declare prepareSticker: MessagingMethods['prepareSticker'];
+  declare sendPreparedSticker: MessagingMethods['sendPreparedSticker'];
   declare reply: MessagingMethods['reply'];
   declare sendTextWithMentions: MessagingMethods['sendTextWithMentions'];
   declare sendReplyWithMentions: MessagingMethods['sendReplyWithMentions'];

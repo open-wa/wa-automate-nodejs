@@ -59,6 +59,18 @@ export function mediaSendResult(result: unknown): MediaSendResult {
   throw new Error(typeof result === 'string' ? result : 'Media submission did not return a message ID or success status; check the chat before retrying.');
 }
 
+/**
+ * Turn audio into the data URL of a mono Ogg Opus voice note, which `sendPtt` sends without converting it again.
+ * Nothing is sent.
+ */
+export async function prepareVoiceNote(client: Client, file: MediaInput): Promise<string> {
+  const media = await voiceNoteMedia(client, await resolveMediaInput(file));
+  const bytes = Buffer.from(media.dataUrl.slice(media.dataUrl.indexOf(',') + 1), 'base64');
+  const { isMonoOggOpus } = await import('@open-wa/stickers');
+  if (!isMonoOggOpus(bytes)) throw new Error('A voice note requires audio media.');
+  return `data:audio/ogg;base64,${bytes.toString('base64')}`;
+}
+
 export async function sendMedia(
   client: Client, to: ChatId, input: MediaInput, filename?: string,
   options: MediaSendOptions = {},

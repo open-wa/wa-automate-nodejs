@@ -15,9 +15,9 @@ import type {
 import { implementMethod, sendTextWithMentions as sendTextWithMentionsSchema, sendReplyWithMentions as sendReplyWithMentionsSchema, editMessage as editMessageSchema, react as reactSchema, SendTextResultSchema, AlbumSendResultSchema, sendAlbum as sendAlbumSchema, sendPoll as sendPollSchema, AudioAttachmentOptionsSchema, VoiceNoteOptionsSchema, GifSendOptionsSchema, PollResultsSchema, voteOnPoll as voteOnPollSchema, getPollResults as getPollResultsMethodSchema, pinMessage as pinMessageSchema, unpinMessage as unpinMessageSchema } from '@open-wa/schema';
 import { SendTextError, type SendTextErrorCode } from '../SendTextError';
 import type { StickerInput, StickerJob } from '@open-wa/stickers';
-import { sendClientSticker } from '../stickers';
+import { prepareClientSticker, sendClientSticker, sendPreparedClientSticker, type PreparedSticker, type PreparedStickerSendOptions, type StickerPreparation } from '../stickers';
 import { invokePatch } from '../patchRuntime';
-import { sendMedia, mediaSendResult, type MediaInput, type MediaSendResult } from '../mediaInput';
+import { prepareVoiceNote, sendMedia, mediaSendResult, type MediaInput, type MediaSendResult } from '../mediaInput';
 
 declare const WAPI: {
   sendMessage: (to: string, content: string) => Promise<unknown>;
@@ -137,6 +137,11 @@ export interface MessagingMethods {
   sendAudio(to: ChatId, file: MediaInput, filename?: string, options?: AudioAttachmentOptions): Promise<MediaSendResult>;
   /** Sends a voice note. Audio that is not already mono Ogg Opus is converted in the session's browser first, so that it plays on every phone. */
   sendPtt(to: ChatId, file: MediaInput, options?: VoiceNoteOptions): Promise<MediaSendResult>;
+  /**
+   * Converts audio to a mono Ogg Opus data URL without sending it. Pass the result to `sendPtt`, as often as needed,
+   * and it goes out without another conversion.
+   */
+  prepareVoiceNote(file: MediaInput): Promise<string>;
   /** Sends video with WhatsApp's looping GIF flag. */
   sendVideoAsGif(to: ChatId, file: MediaInput, filename?: string, options?: GifSendOptions): Promise<MediaSendResult>;
   /** Zero allows all options; otherwise the count is the selection limit. */
@@ -154,6 +159,13 @@ export interface MessagingMethods {
   sendVCard(to: ChatId, vcard: string, contactName?: string, contactNumber?: string): Promise<MessageId | boolean>;
   /** Turn an image or video into a sticker and send it. `job.audio` attaches a sound the recipient can play. */
   sendSticker(to: ChatId, input: StickerInput, job?: StickerJob): Promise<MessageId>;
+  /**
+   * Render a sticker without sending it. The result works with `sendPreparedSticker` on this client until the client
+   * stops or logs out, and it cannot be read, copied or serialized. A reply is chosen when the sticker is sent.
+   */
+  prepareSticker(input: StickerInput, job?: StickerPreparation): Promise<PreparedSticker>;
+  /** Send a sticker from `prepareSticker` without rendering it again. Throws SendStickerError and never retries an uncertain send. */
+  sendPreparedSticker(to: ChatId, prepared: PreparedSticker, options?: PreparedStickerSendOptions): Promise<MessageId>;
   reply(to: ChatId, content: string, quotedMsgId: MessageId): Promise<MessageId | boolean>;
   /**
    * Mentions everyone tagged as `@number` in the text, plus the listed contacts.
@@ -251,6 +263,10 @@ export function messagingMethods(client: Client): MessagingMethods {
       return sendMedia(client, to, file, undefined, { type: 'audio', ptt: true, ...VoiceNoteOptionsSchema.parse(options) });
     },
 
+    async prepareVoiceNote(file) {
+      return prepareVoiceNote(client, file);
+    },
+
     async sendVideoAsGif(to, file, filename, options = {}) {
       return sendMedia(client, to, file, filename, { type: 'video', isGif: true, ...GifSendOptionsSchema.parse(options) });
     },
@@ -314,6 +330,14 @@ export function messagingMethods(client: Client): MessagingMethods {
       job?: StickerJob
     ): Promise<MessageId> {
       return sendClientSticker(client, to, input, job);
+    },
+
+    async prepareSticker(input, job) {
+      return prepareClientSticker(client, input, job);
+    },
+
+    async sendPreparedSticker(to, prepared, options) {
+      return sendPreparedClientSticker(client, to, prepared, options);
     },
     
     async reply(to: ChatId, content: string, quotedMsgId: MessageId): Promise<MessageId | boolean> {

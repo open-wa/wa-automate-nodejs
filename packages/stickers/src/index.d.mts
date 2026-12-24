@@ -79,7 +79,19 @@ export function createSticker(input: StickerInput, job?: StickerJob): Promise<St
 export function isMonoOggOpus(bytes: Uint8Array): boolean;
 /** Validate a job without decoding media or starting a renderer. */
 export function validateStickerJob(job?: StickerJob): void;
-export function createStickerRuntime(options?: { browser?: BrowserBackend; cacheDirectory?: string; offline?: boolean }): StickerRuntime;
+export interface StickerRuntimeOptions {
+  browser?: BrowserBackend;
+  /** Where downloaded renderer resources are kept. */
+  cacheDirectory?: string;
+  offline?: boolean;
+  /**
+   * Keep finished stickers and converted sounds in memory, up to this many bytes, and reuse them when the same
+   * media is prepared again with the same options. Off by default. The least recently used results go first, and
+   * `dispose()` clears them. A job with `onProgress` always renders.
+   */
+  resultCacheBytes?: number;
+}
+export function createStickerRuntime(options?: StickerRuntimeOptions): StickerRuntime;
 export function disposeStickerRuntime(): Promise<void>;
 export function listEffects(options?: { backend?: StickerBackend; availableOnly?: boolean }): EffectDescriptor[];
 export const effectCatalogue: Readonly<Record<string, EffectDescriptor>>;

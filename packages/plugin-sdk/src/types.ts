@@ -67,6 +67,8 @@ export interface PluginServices {
 }
 
 export interface PluginRuntime {
+  /** True when this attached Client supports reusing prepared sticker and voice replies. */
+  readonly preparedMedia?: boolean;
   invoke<T = unknown>(method: string, args?: unknown[]): Promise<T>;
 }
 

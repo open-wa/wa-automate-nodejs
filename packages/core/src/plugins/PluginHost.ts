@@ -16,7 +16,7 @@ import type {
 } from '@open-wa/plugin-sdk';
 import { createEventGateway, getPublicEvents } from './EventGateway';
 import { validatePluginConfig } from './PluginLoader';
-import { HookPipeline } from './HookPipeline';
+import { HookPipeline, HookRejectedError } from './HookPipeline';
 
 // ============================================================================
 // Hook → Event mapping
@@ -65,6 +65,7 @@ export class PluginHost {
   private plugins = new Map<string, PluginEntry>();
   private serviceController = new AbortController();
   private services = new Map<string, Promise<{ value: unknown; dispose: () => void | Promise<void> }>>();
+  private preparedMedia = false;
   private runtimeInvoker?: (method: string, args: unknown[]) => Promise<unknown>;
   private readonly logger: Logger;
   private readonly events: HyperEmitter<OpenWAEventMap>;
@@ -79,8 +80,10 @@ export class PluginHost {
   }
 
   /** Bound by the public Client facade; core never imports that package. */
-  bindRuntime(invoke: (method: string, args: unknown[]) => Promise<unknown>): void {
+  bindRuntime(invoke: (method: string, args: unknown[]) => Promise<unknown>, preparedMedia = false): void {
     this.runtimeInvoker = invoke;
+    // Hosts with policy hooks must see ordinary sends and their original inputs.
+    this.preparedMedia = preparedMedia && !this.hasHostHooks;
   }
 
   /**
@@ -119,6 +122,7 @@ export class PluginHost {
     );
 
     // Build the plugin input
+    const host = this;
     const input: PluginInput = {
       events: gateway,
       logger: this.createScopedLogger(name),
@@ -126,9 +130,13 @@ export class PluginHost {
       sessionId: options.sessionId,
       client: this.guardedClient(options.client, name, options.sessionId, abortController.signal),
       runtime: {
+        get preparedMedia() { return host.preparedMedia; },
         invoke: async <T = unknown>(method: string, args: unknown[] = []): Promise<T> => {
           if (abortController.signal.aborted) throw new Error('Plugin has stopped.');
           if (!this.runtimeInvoker) throw new Error('The host Client facade is not attached.');
+          if (!this.preparedMedia && ['prepareSticker', 'sendPreparedSticker', 'prepareVoiceNote'].includes(method)) {
+            throw new HookRejectedError();
+          }
           const context = { plugin: name, sessionId: options.sessionId, method, args };
           await this.hookPipeline.beforeAction(context);
           abortController.signal.throwIfAborted();
@@ -387,6 +395,7 @@ export class PluginHost {
       catch (error) { this.logger.error('plugin_service_dispose_error', { error }); }
     }
     this.services.clear();
+    this.preparedMedia = false;
     this.runtimeInvoker = undefined;
   }
 

@@ -8,6 +8,7 @@ export type { LicenseFeatures } from '@open-wa/schema';
 export { SendTextError } from './SendTextError';
 export type { SendTextErrorCode, SendTextOutcome } from './SendTextError';
 export { SendStickerError } from './SendStickerError';
+export type { PreparedSticker, PreparedStickerSendOptions, StickerPreparation } from './stickers';
 export type { StickerInput, StickerJob, StickerEffect, StickerResult } from '@open-wa/stickers';
 
 export type { MessagingMethods } from './methods/messaging';
