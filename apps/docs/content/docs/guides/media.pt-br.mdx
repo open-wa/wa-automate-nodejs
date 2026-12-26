@@ -2,7 +2,7 @@
 title: "Enviar e receber mídia"
 seoTitle: "Enviar imagens, áudios e figurinhas com som no WhatsApp | open-wa"
 description: "Envie imagens, vídeos, áudios, documentos, figurinhas com som, mídia de visualização única e mensagens de vídeo pela API do WhatsApp. Salve também a mídia que você recebe."
-sourceHash: b20cbe0a9809379005937aa122bac02783e5faf2
+sourceHash: ab43277b262f79c564c153797f0075d672442610
 ---
 
 # Enviar e receber mídia
@@ -153,10 +153,10 @@ Os links de mídia expiram, então salve os arquivos assim que chegarem. Talvez 
 
 ### Converta uma mensagem de voz salva para MP3 [#convert-a-saved-voice-note-to-mp3]
 
-As mensagens de voz do WhatsApp chegam em Ogg Opus, por isso o exemplo acima as salva como `.oga`. Muitos players, serviços de transcrição e formulários de envio não aceitam esse formato. Em um servidor, converta o arquivo com o [ffmpeg](https://ffmpeg.org/download.html):
+As mensagens de voz do WhatsApp chegam em Ogg Opus, por isso o exemplo acima as salva como `.oga`. Muitos players, serviços de transcrição e formulários de envio não aceitam esse formato. Em um servidor, converta o arquivo com o [ffmpeg](https://ffmpeg.org/download.html). Substitua `MESSAGE_ID` pelo nome do arquivo salvo:
 
 ```bash
-ffmpeg -i media/voice.oga -c:a libmp3lame -q:a 4 voice.mp3
+ffmpeg -i media/MESSAGE_ID.oga -c:a libmp3lame -q:a 4 voice.mp3
 ```
 
 Para conferir uma única mensagem de voz sem instalar nada, use o [conversor de Opus para MP3 do Piko](https://piko.tools/audio/opus-to-mp3). Ele funciona no seu navegador, então a gravação não é enviada a nenhum servidor.
