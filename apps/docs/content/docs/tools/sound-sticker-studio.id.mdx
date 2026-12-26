@@ -3,7 +3,7 @@ title: Sound Sticker Studio untuk stiker bersuara
 sidebarTitle: Sound Sticker Studio
 seoTitle: "Buat stiker WhatsApp bersuara secara online | open-wa"
 description: "Buat stiker WhatsApp bersuara dengan menggabungkan gambar atau animasi dan audio. Lihat pratinjau, lalu unduh WebP, audio, dan contoh Bun untuk open-wa."
-sourceHash: 587aeb6e5559b986a3860075295f9922c6247fc5
+sourceHash: faa88c615daa82570b09e5e8d11a1df68480b561
 ---
 
 # Sound Sticker Studio untuk WhatsApp
@@ -36,5 +36,28 @@ await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
 ```
 
 Jika Anda mengunduh `sound.m4a`, gunakan nama itu di `audio`. Lihat contoh video dan HTTP di [panduan stiker bersuara](/docs/guides/media#send-a-sound-sticker).
+
+## Pertanyaan [#questions]
+
+<FAQ
+  items={[
+    {
+      question: 'Apakah stiker WhatsApp bisa bersuara?',
+      answer: 'Bisa. Stiker bersuara adalah stiker dengan klip audio pendek yang diputar saat stiker dibuka. Orang yang memakai versi WhatsApp tanpa fitur ini akan melihat stiker biasa.',
+    },
+    {
+      question: 'Berapa lama suaranya boleh?',
+      answer: 'Cukup beberapa detik. Klip Ogg Opus mono dan M4A sampai 1 MB dikirim apa adanya, sedangkan MP3, WAV, dan audio lain dikonversi otomatis.',
+    },
+    {
+      question: 'Apakah saya perlu memasang aplikasi?',
+      answer: 'Tidak. Studio berjalan di browser ponsel atau komputer dan menyiapkan file di sana. Untuk mengirim stiker, gunakan bot open-wa di dalam ZIP, yang berjalan di komputer.',
+    },
+    {
+      question: 'Apakah gratis?',
+      answer: 'Ya. Studio dan bot di dalam ZIP gratis. Memulai chat dengan nomor baru memerlukan lisensi open-wa.',
+    },
+  ]}
+/>
 
 Ubah kata pemicu atau aturan balasan → [Balas otomatis dengan stiker bersuara](/docs/build/sound-sticker-reply)

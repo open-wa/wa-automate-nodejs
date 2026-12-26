@@ -3,7 +3,7 @@ title: Estudio de stickers con sonido
 sidebarTitle: Estudio de stickers con sonido
 seoTitle: "Cómo hacer stickers con audio para WhatsApp en línea | open-wa"
 description: "Crea un sticker con sonido para WhatsApp combinando una imagen o animación con audio. Reproduce la vista previa y descarga el WebP, el audio y un ejemplo de open-wa con Bun."
-sourceHash: 587aeb6e5559b986a3860075295f9922c6247fc5
+sourceHash: faa88c615daa82570b09e5e8d11a1df68480b561
 ---
 
 # Estudio de stickers con sonido
@@ -31,5 +31,28 @@ await client.sendSticker(chatId, './sticker.webp', { audio: './sound.ogg' });
 ```
 
 Si descargaste `sound.m4a`, usa ese nombre en `audio`. Consulta la [guía de stickers con sonido](/docs/guides/media#send-a-sound-sticker) para ver ejemplos con video y HTTP.
+
+## Preguntas frecuentes [#questions]
+
+<FAQ
+  items={[
+    {
+      question: '¿Un sticker de WhatsApp puede tener sonido?',
+      answer: 'Sí. Un sticker con sonido lleva un clip de audio corto que se reproduce al abrirlo. Quien use una versión de WhatsApp sin esta función verá un sticker normal.',
+    },
+    {
+      question: '¿Cuánto puede durar el sonido?',
+      answer: 'Unos pocos segundos. Los clips Ogg Opus mono y M4A de hasta 1 MB se envían tal cual, y los MP3, WAV y otros audios se convierten automáticamente.',
+    },
+    {
+      question: '¿Necesito instalar una aplicación?',
+      answer: 'No. El estudio funciona en el navegador del móvil o del ordenador y prepara los archivos ahí mismo. Para enviar el sticker se usa el ejemplo de open-wa incluido en la descarga, que se ejecuta en un ordenador.',
+    },
+    {
+      question: '¿Es gratis?',
+      answer: 'Sí. El estudio y el ejemplo de la descarga son gratuitos. Para iniciar un chat con un número nuevo hace falta una licencia de open-wa.',
+    },
+  ]}
+/>
 
 Prueba la receta → [Responder con un sticker con sonido](/docs/build/sound-sticker-reply)
