@@ -150,6 +150,18 @@ For object storage, upload the same bytes and keep the MIME type as metadata, or
 
 Media links expire, so save media when it arrives. Older messages that weren't downloaded at the time may no longer be retrievable.
 
+### Convert a saved voice note to MP3
+
+WhatsApp voice notes arrive as Ogg Opus, so the example above saves them as `.oga`. Many media players, transcription services and upload forms do not accept that format. On a server, convert the file with [ffmpeg](https://ffmpeg.org/download.html). Replace `MESSAGE_ID` with the name of the saved file:
+
+```bash
+ffmpeg -i media/MESSAGE_ID.oga -c:a libmp3lame -q:a 4 voice.mp3
+```
+
+To check a single voice note without installing anything, use [Piko’s Opus to MP3 converter](https://piko.tools/audio/opus-to-mp3). It runs in your browser, so the recording stays on your computer.
+
+<PikoExample example="voice" label="Convert a voice note to MP3" />
+
 ## Send a sticker
 
 [`sendSticker(to, input, job?)`](/docs/reference/client/messages#sendsticker) turns an image or a video into a sticker and sends it. The input takes a local path, URL, data URL or bytes.

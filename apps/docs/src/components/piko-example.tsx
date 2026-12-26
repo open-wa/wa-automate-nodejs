@@ -28,6 +28,10 @@ const examples = {
     path: 'encode/image-to-base64',
     input: { dataUrl: true },
   },
+  voice: {
+    path: 'audio/opus-to-mp3',
+    input: {},
+  },
 };
 
 type Example = keyof typeof examples;
