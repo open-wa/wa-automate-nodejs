@@ -84,28 +84,43 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <script
           dangerouslySetInnerHTML={{
             __html: `
-              if (typeof navigator !== 'undefined' && 'modelContext' in navigator) {
-                // @ts-ignore
-                navigator.modelContext.provideContext({
-                  tools: [
-                    {
-                      name: "search_docs",
-                      description: "Search open-wa developer documentation",
-                      inputSchema: {
-                        type: "object",
-                        properties: {
-                          query: { type: "string", description: "Search query" }
-                        },
-                        required: ["query"]
+              (function () {
+                // Chrome exposes WebMCP on document.modelContext; older polyfills use navigator.
+                var modelContext = (typeof document !== 'undefined' && document.modelContext) ||
+                  (typeof navigator !== 'undefined' && navigator.modelContext);
+                if (!modelContext) return;
+                var tools = [
+                  {
+                    name: "search_docs",
+                    description: "Search open-wa developer documentation",
+                    inputSchema: {
+                      type: "object",
+                      properties: {
+                        query: { type: "string", description: "Search query" }
                       },
-                      execute: async (args) => {
-                        window.location.href = '/docs?search=' + encodeURIComponent(args.query);
-                        return { result: "Redirected to search results." };
-                      }
+                      required: ["query"]
+                    },
+                    execute: async (args) => {
+                      window.location.href = '/docs?search=' + encodeURIComponent(args.query);
+                      return { result: "Redirected to search results." };
                     }
-                  ]
-                }).catch(console.error);
-              }
+                  }
+                ];
+                try {
+                  if (typeof modelContext.registerTool === 'function') {
+                    // registerTool throws on a name that is already registered, so drop the old ones first.
+                    if (window.__openWaWebMcp) window.__openWaWebMcp.abort();
+                    window.__openWaWebMcp = new AbortController();
+                    tools.forEach(function (tool) {
+                      modelContext.registerTool(tool, { signal: window.__openWaWebMcp.signal });
+                    });
+                  } else if (typeof modelContext.provideContext === 'function') {
+                    Promise.resolve(modelContext.provideContext({ tools: tools })).catch(console.error);
+                  }
+                } catch (error) {
+                  console.error(error);
+                }
+              })();
             `,
           }}
         />
