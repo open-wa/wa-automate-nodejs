@@ -1,13 +1,13 @@
 ---
 title: "Configure um bot de figurinhas sem programar"
-seoTitle: "Bot de figurinhas para WhatsApp sem programar, com painel | open-wa"
-description: "Configure um bot de figurinhas para WhatsApp sem programar. Copie quatro comandos, crie figurinhas no navegador e gerencie as respostas automáticas no painel Neo."
-sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+seoTitle: "Bot de figurinhas para WhatsApp com áudio, sem programar | open-wa"
+description: "Crie seu próprio bot de figurinhas para WhatsApp sem programar. Ele transforma fotos e vídeos em figurinhas, mantém o áudio dos vídeos e envia respostas salvas. Grátis."
+sourceHash: e5e2b2dfc58ffa3f40f84969f9bceed85dfc9a53
 ---
 
 # Configure um bot de figurinhas sem programar
 
-Execute um bot de figurinhas do WhatsApp no seu computador e gerencie tudo em um painel. Você copia alguns comandos e cola um arquivo de configuração. Depois disso, trabalha no navegador.
+Um bot de figurinhas para WhatsApp é um número do WhatsApp que responde com uma figurinha quando alguém envia uma foto ou um vídeo. Esta página configura um bot assim no seu computador, sem programar. Você copia alguns comandos e cola um arquivo de configuração. Depois disso, gerencia o bot em um painel no navegador.
 
 O bot faz duas coisas em conversas diretas:
 
@@ -138,3 +138,30 @@ Para parar o bot, pressione `Ctrl+C` no terminal. Para iniciá-lo de novo, abra 
 - **O painel não recebe a figurinha.** Permita pop-ups do openwa.dev. Confira se o Studio e a janela do painel mostram o mesmo endereço. Você também pode baixar o arquivo de importação.
 - **Um vídeo do iPhone falha.** Instale o [ffmpeg](https://ffmpeg.org/download.html) no computador que executa o bot e envie o vídeo de novo.
 - **O painel não abre no celular.** Esta configuração só aceita conexões do mesmo computador. Leia [Entrada em produção](/docs/operations/go-to-production) antes de abri-lo para uma rede.
+
+## Perguntas frequentes [#questions]
+
+<FAQ
+  items={[
+    {
+      question: "O que é um bot de figurinhas para WhatsApp?",
+      answer: "Uma conta do WhatsApp que responde com figurinhas. Alguém envia uma foto ou um vídeo com um comando, e o bot devolve uma figurinha. Este bot roda no seu computador e usa a sua própria conta do WhatsApp, conectada em Dispositivos conectados.",
+    },
+    {
+      question: "O bot faz figurinhas com áudio?",
+      answer: "Sim. Envie um vídeo com a legenda !sound e o bot responde com uma figurinha animada que mantém o som. Você também pode criar uma figurinha com áudio no Sound Sticker Studio e salvá-la como resposta.",
+    },
+    {
+      question: "É grátis?",
+      answer: "Sim. O bot e o plugin Media são gratuitos. Você não precisa de licença, porque o bot só responde a quem escreve primeiro.",
+    },
+    {
+      question: "Funciona em grupos?",
+      answer: "Não. O bot responde apenas em conversas diretas e ignora grupos.",
+    },
+    {
+      question: "O computador precisa ficar ligado?",
+      answer: "Sim. O bot roda no seu computador, então só responde enquanto o computador estiver ligado e a janela do terminal estiver aberta.",
+    },
+  ]}
+/>

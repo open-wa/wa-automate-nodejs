@@ -1,13 +1,13 @@
 ---
 title: "Configura un bot de stickers sin programar"
-seoTitle: "Bot de stickers para WhatsApp sin programar, con panel | open-wa"
-description: "Configura un bot de stickers para WhatsApp sin programar. Copia cuatro comandos, crea stickers en tu navegador y administra las respuestas automáticas en el panel Neo."
-sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+seoTitle: "Bot de stickers para WhatsApp con sonido, sin programar | open-wa"
+description: "Crea tu propio bot de stickers para WhatsApp sin programar. Convierte fotos y videos en stickers, mantiene el sonido de los videos y envía tus respuestas guardadas. Gratis."
+sourceHash: e5e2b2dfc58ffa3f40f84969f9bceed85dfc9a53
 ---
 
 # Configura un bot de stickers sin programar
 
-Ejecuta un bot de stickers de WhatsApp en tu propia computadora y adminístralo desde un panel. Copias unos comandos y pegas un archivo de configuración. Después, trabajas en el navegador.
+Un bot de stickers para WhatsApp es un número de WhatsApp que responde con un sticker cuando alguien le envía una foto o un video. Esta página configura uno en tu propia computadora, sin programar. Copias unos comandos y pegas un archivo de configuración. Después, administras el bot desde un panel en tu navegador.
 
 El bot hace dos tareas en los chats directos:
 
@@ -138,3 +138,30 @@ Para detener el bot, presiona `Ctrl+C` en la terminal. Para iniciarlo de nuevo, 
 - **El panel no recibe el sticker.** Permite las ventanas emergentes de openwa.dev. Comprueba que Studio y la ventana del panel muestren la misma dirección. También puedes descargar el archivo de importación.
 - **Falla un video de iPhone.** Instala [ffmpeg](https://ffmpeg.org/download.html) en la computadora que ejecuta el bot y envía el video de nuevo.
 - **El panel no se abre desde un teléfono.** Esta configuración solo acepta conexiones de la misma computadora. Lee [Pasa a producción](/docs/operations/go-to-production) antes de abrirlo a una red.
+
+## Preguntas frecuentes [#questions]
+
+<FAQ
+  items={[
+    {
+      question: "¿Qué es un bot de stickers para WhatsApp?",
+      answer: "Una cuenta de WhatsApp que responde con stickers. Alguien le envía una foto o un video con un comando y el bot le devuelve un sticker. Este bot se ejecuta en tu computadora y usa tu propia cuenta de WhatsApp, vinculada en Dispositivos vinculados.",
+    },
+    {
+      question: "¿El bot puede hacer stickers con sonido?",
+      answer: "Sí. Envía un video con el texto !sound y el bot responde con un sticker animado que mantiene el sonido. También puedes crear un sticker con sonido en Sound Sticker Studio y guardarlo como respuesta.",
+    },
+    {
+      question: "¿Es gratis?",
+      answer: "Sí. El bot y el plugin Media son gratuitos. No necesitas una licencia, porque el bot solo responde a quien escribe primero.",
+    },
+    {
+      question: "¿Funciona en grupos?",
+      answer: "No. El bot solo responde en chats directos e ignora los grupos.",
+    },
+    {
+      question: "¿La computadora tiene que estar encendida?",
+      answer: "Sí. El bot se ejecuta en tu computadora, así que solo responde mientras la computadora esté encendida y la ventana de la terminal siga abierta.",
+    },
+  ]}
+/>

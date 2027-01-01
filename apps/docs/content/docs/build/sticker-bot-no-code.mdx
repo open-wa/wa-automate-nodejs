@@ -1,12 +1,12 @@
 ---
 title: "Set up a sticker bot without code"
-seoTitle: "WhatsApp sticker bot without coding, with a dashboard | open-wa"
-description: "Set up a WhatsApp sticker bot without coding. Copy four commands, make stickers in your browser and manage automatic replies in the Neo dashboard."
+seoTitle: "WhatsApp sticker bot with sound, without coding | open-wa"
+description: "Run your own WhatsApp sticker bot without coding. It turns photos and videos into stickers, keeps the sound on video stickers and sends your saved replies. Free."
 ---
 
 # Set up a sticker bot without code
 
-Run a WhatsApp sticker bot on your own computer and manage it in a dashboard. You copy a few commands and paste one settings file. After that, you work in the browser.
+A WhatsApp sticker bot is a WhatsApp number that answers with a sticker when someone sends it a photo or video. This page sets one up on your own computer without code. You copy a few commands and paste one settings file. After that, you manage the bot in a dashboard in your browser.
 
 The bot does two jobs in direct chats:
 
@@ -137,3 +137,30 @@ To stop the bot, press `Ctrl+C` in the terminal. To start it again, open the `st
 - **The dashboard does not receive the sticker.** Allow pop-ups for openwa.dev. Check that Studio and the dashboard window show the same address. You can also download the import file.
 - **An iPhone video fails.** Install [ffmpeg](https://ffmpeg.org/download.html) on the computer that runs the bot, then send the video again.
 - **The dashboard does not open from a phone.** This setup accepts connections only from the same computer. Read [Go to production](/docs/operations/go-to-production) before you open it to a network.
+
+## Questions
+
+<FAQ
+  items={[
+    {
+      question: "What is a WhatsApp sticker bot?",
+      answer: "A WhatsApp account that replies with stickers. Someone sends it a photo or video with a command, and the bot sends a sticker back. This bot runs on your computer and uses your own WhatsApp account, linked under Linked devices.",
+    },
+    {
+      question: "Can the bot make stickers with sound?",
+      answer: "Yes. Send a video with the caption !sound and the bot replies with an animated sticker that keeps the sound. You can also make a sound sticker in Sound Sticker Studio and save it as a reply.",
+    },
+    {
+      question: "Is it free?",
+      answer: "Yes. The bot and the Media plugin are free. You do not need a license, because the bot only answers people who write first.",
+    },
+    {
+      question: "Does it work in groups?",
+      answer: "No. The bot answers in direct chats only and ignores groups.",
+    },
+    {
+      question: "Does my computer need to stay on?",
+      answer: "Yes. The bot runs on your computer, so it answers only while the computer is on and the terminal window is open.",
+    },
+  ]}
+/>

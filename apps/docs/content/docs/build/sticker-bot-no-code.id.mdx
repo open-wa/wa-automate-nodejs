@@ -1,13 +1,13 @@
 ---
 title: "Siapkan bot stiker tanpa coding"
-seoTitle: "Bot stiker WA tanpa coding, lengkap dengan dasbor | open-wa"
-description: "Buat bot stiker WhatsApp tanpa coding. Salin empat perintah, buat stiker di browser, dan kelola balasan otomatis dari dasbor Neo."
-sourceHash: 72a185f4a3d4884fbfe9e521b1b8429364ec08ba
+seoTitle: "Bot stiker WA bersuara tanpa coding, dengan dasbor | open-wa"
+description: "Buat bot stiker WhatsApp sendiri tanpa coding. Bot mengubah foto dan video jadi stiker, termasuk stiker bersuara dari video, dan mengirim balasan tersimpan. Gratis."
+sourceHash: e5e2b2dfc58ffa3f40f84969f9bceed85dfc9a53
 ---
 
 # Siapkan bot stiker tanpa coding
 
-Jalankan bot stiker WhatsApp di komputer Anda sendiri dan kelola lewat dasbor. Anda cukup menyalin beberapa perintah dan menempelkan satu file pengaturan. Setelah itu, semuanya dilakukan di browser.
+Bot stiker WA adalah nomor WhatsApp yang membalas dengan stiker saat seseorang mengirim foto atau video. Halaman ini menyiapkan bot seperti itu di komputer Anda sendiri tanpa coding. Anda cukup menyalin beberapa perintah dan menempelkan satu file pengaturan. Setelah itu, Anda mengelola bot lewat dasbor di browser.
 
 Bot melakukan dua hal di chat pribadi:
 
@@ -138,3 +138,30 @@ Untuk menghentikan bot, tekan `Ctrl+C` di terminal. Untuk memulainya lagi, buka 
 - **Dasbor tidak menerima stiker.** Izinkan pop-up untuk openwa.dev. Pastikan Studio dan jendela dasbor menampilkan alamat yang sama. Anda juga bisa mengunduh file impor.
 - **Video iPhone gagal.** Instal [ffmpeg](https://ffmpeg.org/download.html) di komputer yang menjalankan bot, lalu kirim videonya lagi.
 - **Dasbor tidak bisa dibuka dari ponsel.** Pengaturan ini hanya menerima koneksi dari komputer yang sama. Baca [Masuk ke produksi](/docs/operations/go-to-production) sebelum membukanya ke jaringan.
+
+## Pertanyaan [#questions]
+
+<FAQ
+  items={[
+    {
+      question: "Apa itu bot stiker WA?",
+      answer: "Akun WhatsApp yang membalas dengan stiker. Seseorang mengirim foto atau video dengan perintah, lalu bot mengirim stiker sebagai balasan. Bot ini berjalan di komputer Anda dan memakai akun WhatsApp Anda sendiri, yang ditautkan lewat Perangkat tertaut.",
+    },
+    {
+      question: "Apakah bot bisa membuat stiker bersuara?",
+      answer: "Bisa. Kirim video dengan keterangan !sound, lalu bot membalas dengan stiker animasi yang tetap bersuara. Anda juga bisa membuat stiker bersuara di Sound Sticker Studio dan menyimpannya sebagai balasan.",
+    },
+    {
+      question: "Apakah gratis?",
+      answer: "Ya. Bot dan plugin Media gratis. Anda tidak memerlukan lisensi karena bot hanya menjawab orang yang mengirim pesan lebih dulu.",
+    },
+    {
+      question: "Apakah bot bekerja di grup?",
+      answer: "Tidak. Bot hanya menjawab di chat pribadi dan mengabaikan grup.",
+    },
+    {
+      question: "Apakah komputer harus tetap menyala?",
+      answer: "Ya. Bot berjalan di komputer Anda, jadi bot hanya menjawab selama komputer menyala dan jendela terminal tetap terbuka.",
+    },
+  ]}
+/>
