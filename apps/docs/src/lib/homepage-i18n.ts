@@ -73,9 +73,9 @@ export const GUIDE_GROUPS = [
 
 export const LOCAL_HOMEPAGES: Partial<Record<HomepageLocale, LocalHomeCopy>> = {
   'pt-br': {
-    title: 'API WhatsApp auto-hospedada desde 2019 | open-wa (OpenWA)',
+    title: 'API WhatsApp grátis e não oficial, auto-hospedada | open-wa (OpenWA)',
     description:
-      'Use a API WhatsApp do open-wa no seu próprio servidor. Envie mensagens, receba webhooks e conecte sua conta ao seu sistema por HTTP ou Node.js. Comece com um comando.',
+      'open-wa é uma API WhatsApp grátis e não oficial que roda no seu próprio servidor desde 2019. Envie mensagens, receba webhooks e crie bots com HTTP ou Node.js. Comece com um comando.',
     h1: ['Conecte o seu número', 'ao seu código.', 'No seu servidor.'],
     lead:
       'O open-wa é uma API WhatsApp auto-hospedada e uma biblioteca para Node.js. Envie mensagens, receba eventos e conecte o WhatsApp ao seu sistema no seu próprio servidor.',
