@@ -1,8 +1,8 @@
 ---
 title: "Bot em Python"
-seoTitle: "Como criar um bot de WhatsApp em Python | open-wa"
-description: "Crie um bot de WhatsApp em Python: seu aplicativo recebe um webhook e responde às mensagens pela Easy API auto-hospedada."
-sourceHash: 1bca95b92bdca74c89fab055674d377f7b40028b
+seoTitle: "Como criar um bot de WhatsApp em Python, grátis no seu número | open-wa"
+description: "Crie um bot de WhatsApp em Python com Flask no seu próprio número, sem conta da API Business. Seu app recebe cada mensagem por webhook e responde por HTTP. Grátis."
+sourceHash: 6a898870696091c25df3b426b0d1682d580c9603
 ---
 
 # Crie um bot em Python
@@ -174,6 +174,33 @@ Veja [como enviar uma mensagem pelo WhatsApp com a API](/docs/guides/send-messag
 <Callout type="warning">
 A chave da API dá controle total sobre a conta do WhatsApp. Mantenha a porta `8080` fora do alcance da internet. Restrinja a Easy API a `127.0.0.1` ou a uma rede privada.
 </Callout>
+
+## Perguntas frequentes [#questions]
+
+<FAQ
+  items={[
+    {
+      question: "Preciso da API do WhatsApp Business?",
+      answer: "Não. O open-wa conecta a sua conta do WhatsApp em Dispositivos conectados, então o bot responde do seu próprio número sem conta de desenvolvedor da Meta.",
+    },
+    {
+      question: "É grátis?",
+      answer: "Sim. Responder a quem manda mensagem para o bot é grátis. Iniciar uma conversa com um número novo exige uma licença do open-wa.",
+    },
+    {
+      question: "Por que um bot em Python precisa do Node.js?",
+      answer: "O open-wa executa a sessão do WhatsApp no Node.js. Seu app em Python só recebe webhooks e chama a API HTTP, então toda a lógica do bot fica em Python.",
+    },
+    {
+      question: "Posso usar FastAPI ou Django em vez de Flask?",
+      answer: "Sim. Qualquer framework que aceite uma requisição POST funciona. Confira o cabeçalho X-Webhook-Secret, responda 204 rápido e chame /api/messages/sendText para responder.",
+    },
+    {
+      question: "O bot pode responder com IA?",
+      answer: "Sim. Chame o seu modelo no handler do webhook e envie a resposta com send_text. Se o modelo for lento, coloque a mensagem em uma fila e responda a partir de um worker, como explica a seção sobre responder rápido.",
+    },
+  ]}
+/>
 
 ## Conteúdo relacionado [#related]
 

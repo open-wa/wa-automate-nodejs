@@ -1,7 +1,7 @@
 ---
 title: Bot in Python
-seoTitle: "WhatsApp bot in Python with a self-hosted API | open-wa"
-description: Answer WhatsApp messages from a Python app that receives a webhook and replies through the Easy API.
+seoTitle: "WhatsApp bot in Python on your own number, free | open-wa"
+description: "Build a WhatsApp bot in Python with Flask on your own WhatsApp number, with no Business API account. Your app gets each message by webhook and replies over HTTP. Free."
 ---
 
 # Build a WhatsApp bot in Python
@@ -173,6 +173,33 @@ Read [send a WhatsApp message with the API](/docs/guides/send-message-api) for t
 <Callout type="warning">
 The API key gives full control of the WhatsApp account. Do not expose port `8080` to the internet. Keep the Easy API on `127.0.0.1` or behind a private network.
 </Callout>
+
+## Questions
+
+<FAQ
+  items={[
+    {
+      question: "Do I need the WhatsApp Business API?",
+      answer: "No. open-wa links your existing WhatsApp account under Linked devices, so the bot answers from your own number without a Meta developer account.",
+    },
+    {
+      question: "Is it free?",
+      answer: "Yes. Replying to people who message the bot is free. Starting a chat with a new number needs an open-wa license.",
+    },
+    {
+      question: "Why does a Python bot need Node.js?",
+      answer: "open-wa runs the WhatsApp session in Node.js. Your Python app only receives webhooks and calls the HTTP API, so all the bot logic stays in Python.",
+    },
+    {
+      question: "Can I use FastAPI or Django instead of Flask?",
+      answer: "Yes. Any framework that accepts a POST request works. Check the X-Webhook-Secret header, return 204 quickly and call /api/messages/sendText to reply.",
+    },
+    {
+      question: "Can the bot answer with AI?",
+      answer: "Yes. Call your model in the webhook handler and send its answer with send_text. For slow model calls, queue the message and reply from a worker, as Respond quickly explains.",
+    },
+  ]}
+/>
 
 ## Related
 

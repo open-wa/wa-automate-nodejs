@@ -1,8 +1,8 @@
 ---
 title: "Bot dengan Python"
-seoTitle: "Cara membuat bot WhatsApp dengan Python | open-wa"
-description: "Cara membuat bot WA dengan Python: aplikasi Anda menerima webhook dan membalas pesan WhatsApp melalui Easy API yang self-hosted."
-sourceHash: 1bca95b92bdca74c89fab055674d377f7b40028b
+seoTitle: "Cara membuat bot WA dengan Python, gratis di nomor sendiri | open-wa"
+description: "Cara membuat bot WhatsApp dengan Python dan Flask di nomor WhatsApp Anda sendiri, tanpa akun Business API. Aplikasi menerima pesan lewat webhook dan membalas lewat HTTP. Gratis."
+sourceHash: 6a898870696091c25df3b426b0d1682d580c9603
 ---
 
 # Buat bot dengan Python
@@ -174,6 +174,33 @@ Lihat format ID chat dan aturan lisensi di panduan [kirim pesan WhatsApp dengan 
 <Callout type="warning">
 Kunci API memberikan kendali penuh atas akun WhatsApp. Cegah akses internet ke port `8080`. Jalankan Easy API di `127.0.0.1` atau di balik jaringan privat.
 </Callout>
+
+## Pertanyaan [#questions]
+
+<FAQ
+  items={[
+    {
+      question: "Apakah saya memerlukan WhatsApp Business API?",
+      answer: "Tidak. open-wa menautkan akun WhatsApp Anda yang sudah ada lewat Perangkat tertaut, jadi bot menjawab dari nomor Anda sendiri tanpa akun developer Meta.",
+    },
+    {
+      question: "Apakah gratis?",
+      answer: "Ya. Membalas orang yang mengirim pesan ke bot itu gratis. Untuk memulai chat dengan nomor baru, Anda memerlukan lisensi open-wa.",
+    },
+    {
+      question: "Kenapa bot Python memerlukan Node.js?",
+      answer: "open-wa menjalankan sesi WhatsApp di Node.js. Aplikasi Python Anda hanya menerima webhook dan memanggil API HTTP, jadi seluruh logika bot tetap di Python.",
+    },
+    {
+      question: "Bisakah memakai FastAPI atau Django, bukan Flask?",
+      answer: "Bisa. Framework apa pun yang menerima permintaan POST bisa dipakai. Periksa header X-Webhook-Secret, kembalikan 204 dengan cepat, lalu panggil /api/messages/sendText untuk membalas.",
+    },
+    {
+      question: "Bisakah bot menjawab dengan AI?",
+      answer: "Bisa. Panggil model Anda di handler webhook dan kirim jawabannya dengan send_text. Jika model lambat, masukkan pesan ke antrean dan balas dari worker, seperti dijelaskan di bagian tentang respons cepat.",
+    },
+  ]}
+/>
 
 ## Bacaan terkait [#related]
 
