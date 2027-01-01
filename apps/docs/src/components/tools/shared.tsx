@@ -42,7 +42,7 @@ export function ToolError({ error }: { error?: string }) {
   return error ? <p className="tool-error" role="alert">{error}</p> : null;
 }
 
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+export function CopyButton({ value, label = 'Copy', onCopied }: { value: string; label?: string; onCopied?: () => void }) {
   const copy = mediaCopy[useLocale()];
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   useEffect(() => setStatus('idle'), [value]);
@@ -50,7 +50,8 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
     <div>
       <button className="tool-button" type="button" onClick={async () => {
         try { await navigator.clipboard.writeText(value); setStatus('copied'); }
-        catch { setStatus('error'); }
+        catch { setStatus('error'); return; }
+        onCopied?.();
       }}>
         {status === 'copied' ? <Check aria-hidden size={16} /> : <ClipboardCopy aria-hidden size={16} />}
         {status === 'copied' ? copy.copied : label}
@@ -60,8 +61,8 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
   );
 }
 
-export function DownloadButton({ label, href, filename }: { label: string; href: string; filename: string }) {
-  return <a className="tool-button tool-primary" href={href} download={filename}><Download aria-hidden size={16} />{label}</a>;
+export function DownloadButton({ label, href, filename, onClick }: { label: string; href: string; filename: string; onClick?: () => void }) {
+  return <a className="tool-button tool-primary" href={href} download={filename} onClick={onClick}><Download aria-hidden size={16} />{label}</a>;
 }
 
 export function useBlobUrl(blob?: Blob) {

@@ -46,6 +46,13 @@ export const growthEventSchema = z.discriminatedUnion('event', [
   z.strictObject({ event: z.literal('guide_open'), source: guide, locale }),
   z.strictObject({ event: z.literal('studio_result'), source: z.literal('sound_studio'), locale }),
   z.strictObject({ event: z.literal('studio_example_click'), source: z.literal('sound_studio'), locale }),
+  // Counts local handoff actions only. The downloaded scripts never report execution.
+  z.strictObject({
+    event: z.enum(['studio_zip_click', 'studio_command_copy']),
+    source: z.literal('sound_studio'),
+    setup: z.enum(['reply', 'send']),
+    locale,
+  }),
   // Counts only the browser handoff. Confirmation and saving happen privately in Neo.
   z.strictObject({ event: z.enum(['media_pack_download', 'media_pack_sent']), source: z.enum(['sound_studio', 'voice_converter']), locale }),
   z.strictObject({ event: z.literal('media_project_download'), source: z.literal('project_builder'), setup: z.enum(['easy-api', 'sdk']) }),

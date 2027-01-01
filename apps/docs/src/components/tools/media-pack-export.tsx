@@ -69,7 +69,6 @@ export function MediaPackExport({ source, defaultName }: { source: MediaPackSour
       if (outcome === 'sent') countTransfer('media_pack_sent');
       if (!controller.signal.aborted) setStatus(outcome === 'cancelled' ? undefined : outcome);
     } catch {
-      if (outcome === 'sent') countTransfer('media_pack_sent');
       if (!controller.signal.aborted) setStatus('failed');
     }
   }

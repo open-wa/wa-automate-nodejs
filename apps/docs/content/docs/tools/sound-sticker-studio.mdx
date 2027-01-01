@@ -19,6 +19,8 @@ Want to send the audio on its own? Use the [WhatsApp voice note converter](/docs
 
 The Studio prepares the files in your browser. To use the Bun example, unzip the download, run `bun add @open-wa/wa-automate` in that folder, set `WA_CHAT_ID` to an existing chat you control and run `bun send.ts`. Link your account when prompted.
 
+To try a free automatic reply, run `bun reply.ts` instead. Link WhatsApp, then send `STICKER` from a second number in a private chat. The bot replies with your sticker and audio. Stop it with Ctrl+C before switching scripts. Keep the linked folder private.
+
 To send the same files from Node.js, install the SDK and [link your account](/docs/getting-started/custom-code). Run this from the extracted folder with your linked `client` and an existing chat’s ID as `chatId`.
 
 ```bash

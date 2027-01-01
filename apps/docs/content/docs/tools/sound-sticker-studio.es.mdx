@@ -3,7 +3,7 @@ title: Estudio de stickers con sonido
 sidebarTitle: Estudio de stickers con sonido
 seoTitle: "Cómo hacer stickers con audio para WhatsApp en línea | open-wa"
 description: "Crea un sticker con sonido para WhatsApp combinando una imagen o animación con audio. Reproduce la vista previa y descarga el WebP, el audio y un ejemplo de open-wa con Bun."
-sourceHash: faa88c615daa82570b09e5e8d11a1df68480b561
+sourceHash: 5acc2676d26b5f3b2b6abcad6684f03d598502d1
 ---
 
 # Estudio de stickers con sonido
@@ -19,6 +19,8 @@ Cada fotograma de un WebP animado puede tener una duración diferente. Usa el [i
 ## Enviar el sticker [#how-do-i-send-the-sticker]
 
 El estudio prepara los archivos en tu navegador. Para usar el ejemplo de Bun, descomprime el ZIP, ejecuta `bun add @open-wa/wa-automate` en esa carpeta, asigna a `WA_CHAT_ID` el ID de un chat existente que controles y ejecuta `bun send.ts`. Vincula tu cuenta cuando se te solicite.
+
+Para probar una respuesta automática gratuita, ejecuta `bun reply.ts` en su lugar. Vincula WhatsApp y envía `STICKER` desde otro número en un chat privado. El bot responde con tu sticker y su audio. Detén el bot con Ctrl+C antes de cambiar de script. No compartas la carpeta tras vincular tu cuenta.
 
 Para enviar los mismos archivos desde Node.js, instala el SDK y [vincula tu cuenta](/docs/getting-started/custom-code). Ejecuta el ejemplo desde la carpeta descomprimida con el `client` vinculado y el ID de un chat existente como `chatId`.
 
