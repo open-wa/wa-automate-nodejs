@@ -485,6 +485,12 @@ If you prefer HTTP, give your agent the Easy API docs surface instead:
 - `http://localhost:8080/meta/swagger.json`
 - `http://localhost:8080/meta/postman.json`
 
+### Directory listing
+
+open-wa's MCP server is listed on [Glama](https://glama.ai/mcp/servers/open-wa/wa-automate-nodejs), where you can browse its tools and quality score and try it with the [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
+
+[![open-wa/wa-automate-nodejs MCP server](https://glama.ai/mcp/servers/open-wa/wa-automate-nodejs/badges/card.svg)](https://glama.ai/mcp/servers/open-wa/wa-automate-nodejs)
+
 ## Migrating from v4 to v5
 
 The npm `latest` tag now selects v5. Pin v4 explicitly while migrating an existing application:
