@@ -13,14 +13,18 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiExplorerRouteImport } from './routes/api-explorer'
 import { Route as AuthDotmdRouteImport } from './routes/auth[.]md'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as OpenwaRouteImport } from './routes/openwa'
 import { Route as PricingDotmdRouteImport } from './routes/pricing[.]md'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WhatsappWebApiRouteImport } from './routes/whatsapp-web-api'
 import { Route as LangIndexRouteImport } from './routes/$lang/index'
 import { Route as LangLlmsDottxtRouteImport } from './routes/$lang/llms[.]txt'
@@ -64,6 +68,11 @@ const CheckoutRoute = CheckoutRouteImport.update({
   path: '/checkout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
   id: '/llms-full.txt',
   path: '/llms-full.txt',
@@ -94,6 +103,16 @@ const PricingDotmdRoute = PricingDotmdRouteImport.update({
   path: '/pricing.md',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundsRoute = RefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
@@ -102,6 +121,11 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WhatsappWebApiRoute = WhatsappWebApiRouteImport.update({
@@ -224,14 +248,18 @@ export interface FileRoutesByFullPath {
   '/api-explorer': typeof ApiExplorerRoute
   '/auth.md': typeof AuthDotmdRoute
   '/checkout': typeof CheckoutRoute
+  '/contact': typeof ContactRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
   '/openwa': typeof OpenwaRoute
   '/pricing.md': typeof PricingDotmdRoute
+  '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
   '/$lang/llms.txt': typeof LangLlmsDottxtRoute
   '/$lang/openwa': typeof LangOpenwaRoute
@@ -260,14 +288,18 @@ export interface FileRoutesByTo {
   '/api-explorer': typeof ApiExplorerRoute
   '/auth.md': typeof AuthDotmdRoute
   '/checkout': typeof CheckoutRoute
+  '/contact': typeof ContactRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
   '/openwa': typeof OpenwaRoute
   '/pricing.md': typeof PricingDotmdRoute
+  '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
   '/$lang/llms.txt': typeof LangLlmsDottxtRoute
   '/$lang/openwa': typeof LangOpenwaRoute
@@ -297,14 +329,18 @@ export interface FileRoutesById {
   '/api-explorer': typeof ApiExplorerRoute
   '/auth.md': typeof AuthDotmdRoute
   '/checkout': typeof CheckoutRoute
+  '/contact': typeof ContactRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/mcp': typeof McpRoute
   '/new': typeof NewRoute
   '/openwa': typeof OpenwaRoute
   '/pricing.md': typeof PricingDotmdRoute
+  '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/whatsapp-web-api': typeof WhatsappWebApiRoute
   '/$lang/llms.txt': typeof LangLlmsDottxtRoute
   '/$lang/openwa': typeof LangOpenwaRoute
@@ -335,14 +371,18 @@ export interface FileRouteTypes {
     | '/api-explorer'
     | '/auth.md'
     | '/checkout'
+    | '/contact'
     | '/llms-full.txt'
     | '/llms.txt'
     | '/mcp'
     | '/new'
     | '/openwa'
     | '/pricing.md'
+    | '/privacy'
+    | '/refunds'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/terms'
     | '/whatsapp-web-api'
     | '/$lang/llms.txt'
     | '/$lang/openwa'
@@ -371,14 +411,18 @@ export interface FileRouteTypes {
     | '/api-explorer'
     | '/auth.md'
     | '/checkout'
+    | '/contact'
     | '/llms-full.txt'
     | '/llms.txt'
     | '/mcp'
     | '/new'
     | '/openwa'
     | '/pricing.md'
+    | '/privacy'
+    | '/refunds'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/terms'
     | '/whatsapp-web-api'
     | '/$lang/llms.txt'
     | '/$lang/openwa'
@@ -407,14 +451,18 @@ export interface FileRouteTypes {
     | '/api-explorer'
     | '/auth.md'
     | '/checkout'
+    | '/contact'
     | '/llms-full.txt'
     | '/llms.txt'
     | '/mcp'
     | '/new'
     | '/openwa'
     | '/pricing.md'
+    | '/privacy'
+    | '/refunds'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/terms'
     | '/whatsapp-web-api'
     | '/$lang/llms.txt'
     | '/$lang/openwa'
@@ -444,14 +492,18 @@ export interface RootRouteChildren {
   ApiExplorerRoute: typeof ApiExplorerRoute
   AuthDotmdRoute: typeof AuthDotmdRoute
   CheckoutRoute: typeof CheckoutRoute
+  ContactRoute: typeof ContactRoute
   LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   McpRoute: typeof McpRoute
   NewRoute: typeof NewRoute
   OpenwaRoute: typeof OpenwaRoute
   PricingDotmdRoute: typeof PricingDotmdRoute
+  PrivacyRoute: typeof PrivacyRoute
+  RefundsRoute: typeof RefundsRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TermsRoute: typeof TermsRoute
   WhatsappWebApiRoute: typeof WhatsappWebApiRoute
   LangLlmsDottxtRoute: typeof LangLlmsDottxtRoute
   LangOpenwaRoute: typeof LangOpenwaRoute
@@ -506,6 +558,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CheckoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/llms-full.txt': {
       id: '/llms-full.txt'
       path: '/llms-full.txt'
@@ -548,6 +607,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PricingDotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refunds': {
+      id: '/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof RefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/robots.txt': {
       id: '/robots.txt'
       path: '/robots.txt'
@@ -560,6 +633,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/whatsapp-web-api': {
@@ -724,14 +804,18 @@ const rootRouteChildren: RootRouteChildren = {
   ApiExplorerRoute: ApiExplorerRoute,
   AuthDotmdRoute: AuthDotmdRoute,
   CheckoutRoute: CheckoutRoute,
+  ContactRoute: ContactRoute,
   LlmsFullDottxtRoute: LlmsFullDottxtRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   McpRoute: McpRoute,
   NewRoute: NewRoute,
   OpenwaRoute: OpenwaRoute,
   PricingDotmdRoute: PricingDotmdRoute,
+  PrivacyRoute: PrivacyRoute,
+  RefundsRoute: RefundsRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TermsRoute: TermsRoute,
   WhatsappWebApiRoute: WhatsappWebApiRoute,
   LangLlmsDottxtRoute: LangLlmsDottxtRoute,
   LangOpenwaRoute: LangOpenwaRoute,

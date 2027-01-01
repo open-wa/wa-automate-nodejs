@@ -6,6 +6,7 @@ import { TOOL_PAGES } from '@/lib/og';
 import { getEditorialSource } from '@/lib/editorial.server';
 import { DEFAULT_LOCALE, LOCALE_TAGS, i18n, isTranslatedPagePath } from '@/lib/i18n';
 import { homepageAlternates } from '@/lib/homepage-i18n';
+import { LEGAL_PAGES } from '@/lib/company';
 import { CHECKED_DATE, openWaAlternates } from '@/lib/openwa-history';
 
 type SitemapEntry = { path: string; lastmod?: string | null; alternates?: { hreflang: string; path: string }[] };
@@ -77,6 +78,7 @@ export const Route = createFileRoute('/sitemap.xml')({
           { path: '/blog' },
           ...(await blogEntries()),
           ...docsEntries(),
+          ...LEGAL_PAGES.map(({ path }) => ({ path })),
         ];
         const seen = new Set<string>();
         const urls = entries

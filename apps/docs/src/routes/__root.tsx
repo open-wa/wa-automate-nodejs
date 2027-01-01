@@ -14,6 +14,7 @@ import { RootProvider } from 'fumadocs-ui/provider/tanstack';
 import SearchDialog from '@/components/search';
 import { SITE_NAME } from '@/lib/site';
 import { NotFound } from '@/components/not-found';
+import { CompanyFooter } from '@/components/company-footer';
 import { getLegacyDocsRedirect } from '@/lib/legacy-docs';
 import { LicenseCheckoutProvider } from '@/components/license-checkout';
 import { LOCALE_TAGS, delocalizePath, i18nUI, localeFromPath, localizePath, type Locale } from '@/lib/i18n';
@@ -111,7 +112,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         />
       </head>
       <body className="flex flex-col min-h-screen">
-        <RootProvider search={{ SearchDialog }} i18n={i18n}><LicenseCheckoutProvider>{children}</LicenseCheckoutProvider></RootProvider>
+        <RootProvider search={{ SearchDialog }} i18n={i18n}><LicenseCheckoutProvider>{children}<CompanyFooter /></LicenseCheckoutProvider></RootProvider>
         <Scripts />
       </body>
     </html>
